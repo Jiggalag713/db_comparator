@@ -37,9 +37,6 @@ def update_variables(variables) -> None:
         variables.sql_variables.tables.all = table_calculation.calculate_table_list()
         variables.sql_variables.tables.get_compare()
         table_calculation.calculate_includes_excludes()
-        hard_excluded = variables.sql_variables.tables.hard_excluded
-        common_excluded_tables = variables.sql_variables.tables.excluded.copy()
-        common_excluded_tables.update(hard_excluded)
 
 
 def main() -> None:
