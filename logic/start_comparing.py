@@ -23,8 +23,11 @@ def start(variables, progress_window=None) -> None:
 
 def check_tables_metadata(variables, tables, progress_window):
     """Method compares table's metadata"""
-    schema_start_time = datetime.now(timezone.utc)
     logger: logging.Logger = variables.sql_variables.logger
+    if not tables:
+        logger.warning('Tables list is empty, there is nothing to compare...')
+        return timedelta(0)
+    schema_start_time = datetime.now(timezone.utc)
     if progress_window is not None:
         progress_window.setWindowTitle("Comparing metadata...")
     for table in tables:
@@ -43,16 +46,14 @@ def check_table_metadata(table, tables, variables, progress_window):
     result = variables.sql_variables.compare_table_metadata(table, schema_columns)
     metadata_dir = variables.system_config.directories.metadata_dir
     logger: logging.Logger = variables.sql_variables.logger
-    write_to_file(result, table, metadata_dir, logger)
+    diff_wrote = write_to_file(result, table, metadata_dir, logger)
     completed = (100 // len(tables)) * (tables.index(table) + 1)
     if tables.index(table) + 1 == len(tables):
         completed = 100
     if progress_window is not None:
         progress_window.progress_schema.setValue(completed)
         progress_window.schema_label.setText(f'Processing of {table} table...')
-    logger.info(f'Checked table {table}, {completed}% of total tables')
-    if progress_window is not None:
-        if write_to_file(result, table, metadata_dir, logger):
+        if diff_wrote:
             progress_window.result_label.setOpenExternalLinks(True)
             link = f'<a href={metadata_dir}{table}.html>{metadata_dir}{table}.html</a>'
             progress_window.result_label.setText(f' Result of comparing wrote to {link}')
@@ -62,8 +63,11 @@ def check_table_metadata(table, tables, variables, progress_window):
 
 def check_tables_data(variables, tables, progress_window):
     """Method compares table's data"""
-    data_start_time = datetime.now(timezone.utc)
     logger: logging.Logger = variables.sql_variables.logger
+    if not tables:
+        logger.warning('Tables list is empty, there is nothing to compare...')
+        return timedelta(0)
+    data_start_time = datetime.now(timezone.utc)
     if progress_window is not None:
         progress_window.setWindowTitle("Comparing data...")
     for table in tables:
@@ -81,16 +85,14 @@ def check_table_data(table, tables, variables, progress_window):
     result = variables.sql_variables.compare_data(table)
     data_dir = variables.system_config.directories.data_dir
     logger: logging.Logger = variables.sql_variables.logger
-    write_to_file(result, table, data_dir, logger)
+    diff_wrote = write_to_file(result, table, data_dir, logger)
     completed = (100 // len(tables)) * (tables.index(table) + 1)
     if tables.index(table) + 1 == len(tables):
         completed = 100
     if progress_window is not None:
         progress_window.progress_data.setValue(completed)
         progress_window.data_label.setText(f'Processing of {table} table...')
-    result = variables.sql_variables.compare_data(table)
-    if write_to_file(result, table, data_dir, logger):
-        if progress_window is not None:
+        if diff_wrote:
             progress_window.result_label.setOpenExternalLinks(True)
             link = f'<a href={data_dir}{table}.html>{data_dir}{table}.html</a>'
             progress_window.result_label.setText(f' Result of comparing wrote to {link}')
