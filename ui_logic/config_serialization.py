@@ -142,9 +142,17 @@ def deserialize_config(variables, config: Dict) -> None:
             apply_default_value(variables, key, value)
 
 
+TABLES_ATTR = {
+    'included': 'included',
+    'included_tables': 'included',
+    'excluded': 'excluded',
+    'excluded_tables': 'excluded',
+}
+
+
 def tables_attr(key: str) -> str:
     """Maps a config key to the Tables attribute it fills"""
-    return 'included' if 'included' in key else 'excluded'
+    return TABLES_ATTR[key]
 
 
 def proc_tables_key(tables, key, value) -> None:
