@@ -114,7 +114,7 @@ class TableCalculation:
         """Method calculates list of excluded column"""
         for table in self.sql_variables.tables.all:
             if table in self.sql_variables.tables.excluded:
-                columns = self.sql_variables.tables.all
+                columns = self.sql_variables.tables.all.get(table, [])
                 for column in columns:
                     excluded_columns = self.sql_variables.columns.excluded
                     if column not in excluded_columns:
