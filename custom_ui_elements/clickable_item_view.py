@@ -22,15 +22,16 @@ class ClickableItemsView(QDialog):
         self.model: QStandardItemModel = QStandardItemModel()
 
         btn_ok: QPushButton = QPushButton('OK', self)
-        btn_ok.clicked.connect(lambda: self.ok_pressed(include))
+        btn_ok.clicked.connect(self.ok_pressed)
         btn_cancel: QPushButton = QPushButton('Cancel', self)
         btn_cancel.clicked.connect(self.cancel_pressed)
         btn_clear_all: QPushButton = QPushButton('Clear all', self)
-        btn_clear_all.clicked.connect(lambda: self.clear_all(include))
+        btn_clear_all.clicked.connect(self.clear_all)
 
-        view: QListView = self.init_items(include)
+        self.view: QListView = QListView()
+        self.init_items(include)
 
-        grid.addWidget(view, 0, 0)
+        grid.addWidget(self.view, 0, 0)
         grid.addWidget(btn_clear_all, 0, 1)
         grid.addWidget(btn_ok, 1, 1)
         grid.addWidget(btn_cancel, 1, 2)
@@ -47,7 +48,7 @@ class ClickableItemsView(QDialog):
             return sorted(item_list, key=str.lower)
         return item_list
 
-    def init_items(self, include) -> QListView:
+    def init_items(self, include) -> None:
         """Method init items"""
         self.model = QStandardItemModel()
         for table in self.item_list:
@@ -67,9 +68,7 @@ class ClickableItemsView(QDialog):
             item.setCheckable(True)
             self.model.appendRow(item)
 
-        view = QListView()
-        view.setModel(self.model)
-        return view
+        self.view.setModel(self.model)
 
     @staticmethod
     def get_included_state(include) -> int:
@@ -78,27 +77,22 @@ class ClickableItemsView(QDialog):
             return 0
         return 2
 
-    def ok_pressed(self, include) -> None:
+    def ok_pressed(self) -> None:
         """Method saves changes which user made in UI and closes form"""
-        amount = self.model.rowCount()
         checked_tables = []
-        for idx in range(amount):
+        for idx in range(self.model.rowCount()):
             item = self.model.item(idx, 0)
             if item and item.checkState() == 2:
                 checked_tables.append(item.text())
         self.selected_items = checked_tables
-        self.init_items(include)
         self.close()
 
-    def clear_all(self, include) -> None:
-        """Method clears all"""
-        amount = self.model.rowCount()
-        for idx in range(amount):
+    def clear_all(self) -> None:
+        """Method unchecks all items; changes are applied only on OK"""
+        for idx in range(self.model.rowCount()):
             item = self.model.item(idx, 0)
             if item and item.checkState() == 2:
                 item.setCheckState(Qt.CheckState(0))
-        self.selected_items = []
-        self.init_items(include)
 
     def cancel_pressed(self) -> None:
         """Method closes form"""

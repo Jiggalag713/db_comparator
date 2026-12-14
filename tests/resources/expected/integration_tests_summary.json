@@ -1,0 +1,24 @@
+{
+    "tables": {
+        "different_columns": {
+            "schema_diff_rows": 1,
+            "data_diff_rows": 0
+        },
+        "different_column_names": {
+            "schema_diff_rows": 2,
+            "data_diff_rows": 0
+        },
+        "different_types": {
+            "schema_diff_rows": 2,
+            "data_diff_rows": 0
+        },
+        "one_addition_record": {
+            "schema_diff_rows": 0,
+            "data_diff_rows": 1
+        },
+        "one_differ_record": {
+            "schema_diff_rows": 0,
+            "data_diff_rows": 2
+        }
+    }
+}

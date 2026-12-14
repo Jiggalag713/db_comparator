@@ -67,7 +67,7 @@ class AdvancedSettingsItem(QDialog):
         default_values = self.default_values.__dict__
         schema_columns.textChanged.connect(lambda: set_value(schema_columns,
                                                              default_values,
-                                                             'schema_columns',
+                                                             'selected_schema_columns',
                                                              list))
 
     def set_combo_boxes_variables(self) -> None:

@@ -8,8 +8,7 @@ class DefaultValues:
         self.checks_customization = {'check_schema': True,
                                      'fail_fast': False,
                                      'check_reports': True,
-                                     'check_entities': True,
-                                     'report_check_type': 'detailed'}
+                                     'check_entities': True}
         self.constants = {
             'comparing_step': 10000,
             'depth_report_check': 7,
@@ -53,7 +52,8 @@ class DefaultValues:
 
     @staticmethod
     def radio_buttons_default_values(radio_buttons) -> None:
-        """Method sets default values for radio_buttons"""
-        radio_buttons.get('day-sum').setChecked(True)
+        """Method sets default values for radio_buttons.
+        UI default is aligned with default_values.mode ('detailed')"""
+        radio_buttons.get('day-sum').setChecked(False)
         radio_buttons.get('section-sum').setChecked(False)
-        radio_buttons.get('detailed').setChecked(False)
+        radio_buttons.get('detailed').setChecked(True)

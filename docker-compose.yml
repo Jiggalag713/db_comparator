@@ -1,11 +1,13 @@
-version: "3.9"
 services:
   comparator:
     build: .
     depends_on:
-      - mysql
-    links:
-      - mysql
+      mysql:
+        condition: service_healthy
+    environment:
+      COMPARATOR_RESULTS_DIR: /comparator/test_results
+    volumes:
+      - './it-results:/comparator/test_results'
 
   mysql:
     image: "mysql"
@@ -14,7 +16,16 @@ services:
       MYSQL_ROOT_PASSWORD: test1
     ports:
       - '33006:3306'
-    expose:
-      - '3306'
+    healthcheck:
+      # mysqladmin ping exits 0 even when access is denied (documented quirk),
+      # so it reports healthy during first-boot init before the root password
+      # is applied. Run a real credentialed query over TCP instead: the
+      # init-phase temp server is skip-networking (TCP refused), so the
+      # service is healthy only when the real server accepts root/test1.
+      test: ["CMD", "mysql", "-h", "127.0.0.1", "-uroot", "-ptest1", "-e", "SELECT 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
     # volumes:
     #   - './.mysql-data/db:/var/lib/mysql'

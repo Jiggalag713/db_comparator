@@ -1,32 +1,53 @@
 """Module intended to store progress window class"""
-import datetime
 import logging
-from typing import List
 
-from PyQt5.QtWidgets import QDialog, QProgressBar, QGridLayout, QLabel, QApplication, QPushButton
+from PyQt5.QtCore import QThread, pyqtSignal
+from PyQt5.QtWidgets import (QDialog, QGridLayout, QLabel, QProgressBar,
+                             QPushButton)
 from configuration.sql_variables import SqlVariables
-from helpers.helper import write_to_file
+from configuration.variables import Variables
+from logic.start_comparing import start
 
 
-class ProgressWindow(QDialog):
+class ComparingThread(QThread):
+    """Thread intended to run comparing task out of the UI thread"""
+    def __init__(self, variables: Variables, progress_window):
+        super().__init__()
+        self.variables = variables
+        self.progress_window = progress_window
+
+    def run(self) -> None:
+        """Method performs comparing in separate thread"""
+        start(self.variables, self.progress_window)
+
+
+class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
     """Class contained implementation of progress window"""
-    def __init__(self, sql_variables: SqlVariables, check_schema: bool,
-                 schema_columns: List[str], result_dir):
+
+    title_changed = pyqtSignal(str)
+    schema_progress_changed = pyqtSignal(int)
+    data_progress_changed = pyqtSignal(int)
+    schema_label_changed = pyqtSignal(str)
+    data_label_changed = pyqtSignal(str)
+    result_label_changed = pyqtSignal(str)
+    result_label_linkified = pyqtSignal(bool)
+
+    def __init__(self, variables: Variables, check_schema: bool):
         super().__init__()
         self.setGeometry(50, 50, 500, 300)
         grid: QGridLayout = QGridLayout()
         grid.setSpacing(5)
         self.setLayout(grid)
-        self.sql_variables: SqlVariables = sql_variables
+        self.sql_variables: SqlVariables = variables.sql_variables
         self.progress_schema: QProgressBar = QProgressBar(self)
         self.progress_data: QProgressBar = QProgressBar(self)
         self.schema_label: QLabel = QLabel()
         self.data_label: QLabel = QLabel()
         self.result_label: QLabel = QLabel()
-        btn_ok: QPushButton = QPushButton('OK')
-        if isinstance(btn_ok, QPushButton):
-            btn_ok.clicked.connect(self.ok_pressed)
-        self.logger: logging.Logger = sql_variables.logger
+        self.btn_ok: QPushButton = QPushButton('OK')
+        if isinstance(self.btn_ok, QPushButton):
+            self.btn_ok.clicked.connect(self.ok_pressed)
+        self.logger: logging.Logger = variables.sql_variables.logger
         schema_checking: QLabel = QLabel('Schema checking')
         data_checking: QLabel = QLabel('Data checking')
         grid.addWidget(schema_checking, 0, 0, 1, 1)
@@ -36,52 +57,23 @@ class ProgressWindow(QDialog):
         grid.addWidget(self.progress_data, 2, 1, 1, 1)
         grid.addWidget(self.data_label, 3, 0, 1, 2)
         grid.addWidget(self.result_label, 4, 0, 1, 2)
-        grid.addWidget(btn_ok, 5, 1, 1, 2)
+        grid.addWidget(self.btn_ok, 5, 1, 1, 2)
         self.visible_schema_progress_bar(check_schema, schema_checking)
+        self.connect_signals()
+        self.comparing_thread = ComparingThread(variables, self)
+        self.comparing_thread.finished.connect(self.finish_comparing)
         self.show()
-        self.start(self.sql_variables.tables.get_compare(), check_schema, schema_columns,
-                   result_dir)
+        self.comparing_thread.start()
 
-    def start(self, tables, check_schema, schema_columns, result_dir) -> None:
-        """Method implements changing of progress on progress window"""
-        part = 100 // len(tables)
-        if check_schema:
-            start_time = datetime.datetime.now()
-            self.setWindowTitle("Comparing metadata...")
-            for table in tables:
-                completed = part * (tables.index(table) + 1)
-                if tables.index(table) + 1 == len(tables):
-                    completed = 100
-                self.progress_schema.setValue(completed)
-                self.schema_label.setText(f'Processing of {table} table...')
-                result = self.sql_variables.compare_table_metadata(table, schema_columns)
-                if write_to_file(result, table, result_dir, self.logger):
-                    self.result_label.setOpenExternalLinks(True)
-                    link = f'<a href={result_dir}{table}.html>{result_dir}{table}.html</a>'
-                    self.result_label.setText(f' Result of comparing wrote to {link}')
-                QApplication.processEvents()
-            comparing_time = datetime.datetime.now() - start_time
-            self.logger.info(f'Comparing of schemas finished in {comparing_time}')
-            self.schema_label.setText(f'Schemas successfully compared in {comparing_time}...')
-        else:
-            self.logger.info("Schema checking disabled...")
-        self.setWindowTitle("Comparing data...")
-        start_time = datetime.datetime.now()
-        for table in tables:
-            completed = part * (tables.index(table) + 1)
-            if tables.index(table) + 1 == len(tables):
-                completed = 100
-            self.progress_data.setValue(completed)
-            self.data_label.setText(f'Processing of {table} table...')
-            result = self.sql_variables.compare_data(table)
-            if write_to_file(result, table, result_dir, self.logger):
-                self.result_label.setOpenExternalLinks(True)
-                link = f'<a href={result_dir}{table}.html>{result_dir}{table}.html</a>'
-                self.result_label.setText(f' Result of comparing wrote to {link}')
-            QApplication.processEvents()
-        data_comparing_time = datetime.datetime.now() - start_time
-        self.logger.info(f'Data compared in {data_comparing_time}')
-        self.data_label.setText(f'Data successfully compared in {data_comparing_time}...')
+    def connect_signals(self) -> None:
+        """Connects thread-safe signals to widget slots"""
+        self.title_changed.connect(self.setWindowTitle)
+        self.schema_progress_changed.connect(self.progress_schema.setValue)
+        self.data_progress_changed.connect(self.progress_data.setValue)
+        self.schema_label_changed.connect(self.schema_label.setText)
+        self.data_label_changed.connect(self.data_label.setText)
+        self.result_label_changed.connect(self.result_label.setText)
+        self.result_label_linkified.connect(self.result_label.setOpenExternalLinks)
 
     def visible_schema_progress_bar(self, check_schema, schema_checking) -> None:
         """Make visible schema label and progress bar"""
@@ -90,6 +82,40 @@ class ProgressWindow(QDialog):
             self.progress_schema.setVisible(False)
             self.schema_label.setVisible(False)
 
+    def finish_comparing(self) -> None:
+        """Slot enables OK button after comparing thread is finished"""
+        self.btn_ok.setEnabled(True)
+
+    def set_comparing_title(self, title: str) -> None:
+        """Thread-safe window title update from comparing thread"""
+        self.title_changed.emit(title)
+
+    def set_schema_progress(self, completed: int) -> None:
+        """Thread-safe schema progress bar update from comparing thread"""
+        self.schema_progress_changed.emit(completed)
+
+    def set_schema_label(self, message: str) -> None:
+        """Thread-safe schema label update from comparing thread"""
+        self.schema_label_changed.emit(message)
+
+    def set_data_progress(self, completed: int) -> None:
+        """Thread-safe data progress bar update from comparing thread"""
+        self.data_progress_changed.emit(completed)
+
+    def set_data_label(self, message: str) -> None:
+        """Thread-safe data label update from comparing thread"""
+        self.data_label_changed.emit(message)
+
+    def set_result_label(self, message: str, link: bool) -> None:
+        """Thread-safe result label update from comparing thread"""
+        self.result_label_linkified.emit(link)
+        self.result_label_changed.emit(message)
+
     def ok_pressed(self):
         """Method closes progress window by pressing button"""
         self.close()
+
+    def closeEvent(self, event) -> None:  # pylint: disable=invalid-name
+        """Forbids closing window while comparing is in progress"""
+        if self.comparing_thread.isRunning():
+            event.ignore()

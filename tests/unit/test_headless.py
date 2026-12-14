@@ -1,0 +1,130 @@
+"""Module contains tests for headless.py summary writing and exit codes"""
+import json
+import logging
+import os
+import sys
+from types import SimpleNamespace
+
+import headless
+
+LOGGER = logging.getLogger('test_headless')
+
+
+def make_variables(result_dir, prod_warming_up=None):
+    """Builds variables mock with successful warming_up by default"""
+    return SimpleNamespace(
+        default_values=SimpleNamespace(),
+        sql_variables=SimpleNamespace(
+            prod=SimpleNamespace(warming_up=prod_warming_up or (lambda: None),
+                                 tables={}),
+            test=SimpleNamespace(warming_up=lambda: None, tables={}),
+            tables=SimpleNamespace(get_compare=lambda: ['first'])),
+        system_config=SimpleNamespace(
+            logger=LOGGER,
+            directories=SimpleNamespace(result_dir=f'{result_dir}{os.sep}')))
+
+
+def run_main(tmp_path, monkeypatch, variables, summary=None):
+    """Runs headless.main() with patched environment, returns exit code"""
+    config_path = tmp_path / 'config.json'
+    config_path.write_text('{}', encoding='utf-8')
+    monkeypatch.setattr(headless, 'Variables', lambda: variables)
+    monkeypatch.setattr(headless, 'start',
+                        lambda variables_: summary or {'tables': {}})
+    monkeypatch.setattr(sys, 'argv', ['headless.py', '--config', str(config_path)])
+    return headless.main()
+
+
+def test_main_writes_summary(tmp_path, monkeypatch):
+    """main() writes summary.json into result directory and exits 0"""
+    result_dir = tmp_path / 'results'
+    result_dir.mkdir()
+    variables = make_variables(result_dir)
+    summary = {'tables': {'first': {'schema_diff_rows': 0, 'data_diff_rows': 1}}}
+    assert run_main(tmp_path, monkeypatch, variables, summary) == 0
+    written = json.loads((result_dir / 'summary.json').read_text(encoding='utf-8'))
+    assert written == summary
+
+
+def test_main_fails_when_connection_fails(tmp_path, monkeypatch):
+    """main() returns 1 when warming_up raises"""
+    def broken():
+        raise ConnectionError('no database')
+    variables = make_variables(tmp_path, prod_warming_up=broken)
+    assert run_main(tmp_path, monkeypatch, variables) == 1
+
+
+def test_main_fails_on_empty_table_list(tmp_path, monkeypatch):
+    """main() returns 1 when there are no tables to compare"""
+    variables = make_variables(tmp_path)
+    variables.sql_variables.tables.get_compare = lambda: []
+    assert run_main(tmp_path, monkeypatch, variables) == 1
+
+
+def test_update_variables_runs_table_calculation(tmp_path, monkeypatch):
+    """update_variables wires TableCalculation when both sides have tables"""
+    calls = []
+
+    class FakeTableCalculation:
+        """Records TableCalculation call order"""
+
+        def __init__(self, _variables):
+            """Records init call"""
+            calls.append('init')
+
+        def calculate_table_list(self):
+            """Records calculate_table_list call"""
+            calls.append('calculate_table_list')
+            return {'t1': []}
+
+        def calculate_includes_excludes(self):
+            """Records calculate_includes_excludes call"""
+            calls.append('calculate_includes_excludes')
+
+    monkeypatch.setattr(headless, 'TableCalculation', FakeTableCalculation)
+    variables = make_variables(tmp_path)
+    variables.sql_variables.prod.tables = {'t1': []}
+    variables.sql_variables.test.tables = {'t1': []}
+    get_compare_calls = []
+    variables.sql_variables.tables.get_compare = \
+        lambda: get_compare_calls.append('get_compare')
+
+    headless.update_variables(variables)
+
+    assert variables.sql_variables.tables.all == {'t1': []}
+    assert calls == ['init', 'calculate_table_list', 'calculate_includes_excludes']
+    assert get_compare_calls == ['get_compare']
+
+
+def test_update_variables_skipped_without_tables(tmp_path, monkeypatch):
+    """update_variables does nothing when one side has no tables"""
+    def must_not_be_created(*args, **kwargs):
+        raise AssertionError('TableCalculation must not be created')
+
+    monkeypatch.setattr(headless, 'TableCalculation', must_not_be_created)
+    variables = make_variables(tmp_path)
+
+    headless.update_variables(variables)
+
+
+def test_open_file_missing_file_logs_warning(tmp_path, caplog):
+    """Missing config file is a warning, not a crash"""
+    with caplog.at_level(logging.WARNING):
+        headless.open_file(str(tmp_path / 'missing.json'), SimpleNamespace(), LOGGER)
+    assert 'File not found' in caplog.text
+
+
+def test_open_file_invalid_json_logs_error(tmp_path, caplog):
+    """Broken JSON is an error, config silently not loaded"""
+    bad_config = tmp_path / 'bad.json'
+    bad_config.write_text('{oops', encoding='utf-8')
+    with caplog.at_level(logging.ERROR):
+        headless.open_file(str(bad_config), SimpleNamespace(), LOGGER)
+    assert 'invalid format' in caplog.text
+
+
+def test_open_file_unreadable_logs_error(tmp_path, caplog):
+    """OSError (e.g. directory instead of file) is an error, not a crash"""
+    with caplog.at_level(logging.ERROR):
+        headless.open_file(str(tmp_path), SimpleNamespace(), LOGGER)
+    assert 'could not be read' in caplog.text

@@ -1,10 +1,10 @@
 """Stores logic for headless comparing"""
 import argparse
-import datetime
 import json
+import sys
 
 from configuration.variables import Variables
-from helpers.helper import write_to_file
+from logic.start_comparing import start
 from ui_logic import config_serialization
 from ui_logic.table_calculation import TableCalculation
 
@@ -14,7 +14,6 @@ def get_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description='Console db_comparator')
     parser.add_argument('--config', type=str, help='Path to config (/home/user/Desktop/1.txt)',
                         required=True)
-    parser.add_argument('--check_schema', type=bool, help='Check schema if true', default=True)
     return parser.parse_args()
 
 
@@ -28,36 +27,11 @@ def open_file(file_name, sql_variables, logger):
             logger.debug('Configuration from file %s successfully loaded...', file_name)
     except FileNotFoundError as err:
         logger.warning('File not found, or, probably, you just pressed cancel. '
-                       'Warn: %s', err.args[1])
-
-
-def start(sql_variables, schema, columns, logger, result_dir) -> None:
-    """Starts headless comparing"""
-    start_time = datetime.datetime.now()
-    tables = sql_variables.tables.get_compare()
-    part = 100 // len(tables)
-    if schema:
-        schema_start_time = datetime.datetime.now()
-        for table in tables:
-            result = sql_variables.compare_table_metadata(table, columns)
-            write_to_file(result, table, result_dir, logger)
-            completed = part * (tables.index(table) + 1)
-            if tables.index(table) + 1 == len(tables):
-                completed = 100
-            logger.info(f'Checked table {table}, {completed}% of total tables')
-        comparing_time = datetime.datetime.now() - schema_start_time
-        logger.info(f'Comparing of schemas finished in {comparing_time}')
-    else:
-        logger.info("Schema checking disabled...")
-    schema_checking_time = datetime.datetime.now() - start_time
-    for table in tables:
-        sql_variables.compare_data(table)
-        completed = part * (tables.index(table) + 1)
-        if tables.index(table) + 1 == len(tables):
-            completed = 100
-        logger.info(f'Checked table {table}, {completed}% of total tables')
-    data_comparing_time = datetime.datetime.now() - schema_checking_time
-    logger.info(f'Data compared in {data_comparing_time}')
+                       'Warn: %s', err)
+    except (json.JSONDecodeError, UnicodeDecodeError) as err:
+        logger.error(f'Configuration file {file_name} has invalid format: {err}')
+    except OSError as err:
+        logger.error(f'Configuration file {file_name} could not be read: {err}')
 
 
 def update_variables(variables) -> None:
@@ -68,20 +42,34 @@ def update_variables(variables) -> None:
         variables.sql_variables.tables.all = table_calculation.calculate_table_list()
         variables.sql_variables.tables.get_compare()
         table_calculation.calculate_includes_excludes()
-        hard_excluded = variables.sql_variables.tables.hard_excluded
-        common_excluded_tables = variables.sql_variables.tables.excluded.copy()
-        common_excluded_tables.update(hard_excluded)
 
 
-args = get_args()
-config_name = args.config
-check_schema = args.check_schema
-common_variables = Variables()
-console_logger = common_variables.system_config.logger
-open_file(config_name, common_variables, console_logger)
-schema_columns = common_variables.default_values.selected_schema_columns
-common_variables.sql_variables.prod.warming_up()
-common_variables.sql_variables.test.warming_up()
-update_variables(common_variables)
-start(common_variables.sql_variables, check_schema, schema_columns, console_logger,
-      common_variables.system_config.result_dir)
+def main() -> int:
+    """Runs headless comparing: loads config, checks connections and starts.
+    Returns process exit code: 0 on success, 1 on failure."""
+    args = get_args()
+    common_variables = Variables()
+    console_logger = common_variables.system_config.logger
+    open_file(args.config, common_variables, console_logger)
+    try:
+        common_variables.sql_variables.prod.warming_up()
+        common_variables.sql_variables.test.warming_up()
+    except Exception:  # pylint: disable=broad-exception-caught
+        console_logger.exception('Connection check failed, comparing aborted...')
+        return 1
+    update_variables(common_variables)
+    compare_list = common_variables.sql_variables.tables.get_compare()
+    if not compare_list:
+        console_logger.error('No tables to compare found between databases, '
+                             'check connection settings and included/excluded lists...')
+        return 1
+    summary = start(common_variables)
+    summary_path = f'{common_variables.system_config.directories.result_dir}summary.json'
+    with open(summary_path, 'w', encoding='utf-8') as file:
+        json.dump(summary, file, indent=2)
+    console_logger.info('Comparing summary saved to %s', summary_path)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

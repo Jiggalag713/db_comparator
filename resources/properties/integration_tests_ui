@@ -10,20 +10,32 @@
     "test.password": "test1",
     "test.base": "test",
     "included": {
-        "differ_schema": [
-            "id",
-            "name"
+        "one_addition_record": [
+            "first_column",
+            "second_column"
         ],
-        "Username": [
-            "id",
-            "name"
+        "one_differ_record": [
+            "first_column",
+            "second_column"
+        ],
+        "different_columns": [
+            "column1",
+            "column2",
+            "column3"
+        ],
+        "different_column_names": [
+            "column1",
+            "column2",
+            "column3"
+        ],
+        "different_types": [
+            "column1",
+            "column2",
+            "column3"
         ]
     },
     "excluded": {},
     "logging_level": 10,
-    "path_to_logs": "/db_comparator/DbComparator.log",
-    "service_dir": "/db_comparator/",
-    "result_dir": "/db_comparator/test_results/",
     "comparing_step": "1",
     "depth_report_check": "7",
     "retry_attempts": "3",

@@ -4,7 +4,7 @@ from PyQt5.QtWidgets import QLineEdit
 from custom_ui_elements.clickable_lineedit import ClickableLineEdit
 
 
-class LineEdits:
+class LineEdits:  # pylint: disable=too-few-public-methods
     """Class stored line edits for advanced settings window"""
     def __init__(self):
         self.comparing_step: QLineEdit = QLineEdit()
@@ -31,7 +31,3 @@ class LineEdits:
         self.strings_amount.setToolTip('If amount of different records more than this '
                                        'threshold, another unique \n records will not '
                                        'be stored in result file')
-
-    def state(self) -> None:
-        """Method stub"""
-        return

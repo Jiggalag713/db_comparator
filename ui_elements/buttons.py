@@ -2,7 +2,7 @@
 from PyQt5.QtWidgets import QPushButton
 
 
-class Buttons:
+class Buttons:  # pylint: disable=too-few-public-methods
     """Class contains buttons of main window"""
     def __init__(self):
         self.btn_set_configuration = QPushButton('       Compare!       ')
@@ -12,10 +12,6 @@ class Buttons:
         self.btn_check_prod = QPushButton('Check prod')
         self.btn_check_test = QPushButton('Check test')
         self.set_tooltips()
-
-    def set_shortcuts(self) -> None:
-        """Method intended """
-        self.btn_set_configuration.setShortcut('Ctrl+G')
 
     def set_tooltips(self) -> None:
         """Method intended for setting tooltips"""

@@ -1,8 +1,8 @@
 """Module intended to store class with most common application logic"""
 import logging
 
-from PyQt5.QtWidgets import QMessageBox, QStatusBar, QLineEdit
-from sqlalchemy import exc
+from PyQt5.QtCore import Qt
+from PyQt5.QtWidgets import QApplication, QMessageBox, QStatusBar, QLineEdit
 from sqlalchemy.engine import Engine
 
 from configuration.ui_config import UIElements
@@ -12,6 +12,18 @@ from custom_ui_elements.progress_window import ProgressWindow
 from helpers.sql_helper import SqlAlchemyHelper
 from ui_elements.line_edits import SqlLineEdits
 from ui_logic.line_edits import LineEditsLogic
+
+
+def compose_status_message(current_message: str, host_db: str, status: str,
+                           stage_type: bool) -> str:
+    """Composes status bar message, keeping the other side state.
+    stage_type=True means prod side (its state goes first in the message)"""
+    current_parts = [part for part in current_message.split(', ') if part]
+    if stage_type:
+        other = current_parts[1] if len(current_parts) > 1 else ''
+        return f'{host_db} {status}' + (f', {other}' if other else '')
+    other = current_parts[0] if current_parts else ''
+    return (f'{other}, ' if other else '') + f'{host_db} {status}'
 
 
 class ButtonsLogic:
@@ -58,10 +70,8 @@ class ButtonsLogic:
         if all([self.variables.sql_variables.prod.tables,
                 self.variables.sql_variables.test.tables]):
             self.logger.info('Comparing started!')
-            progress = ProgressWindow(self.variables.sql_variables,
-                                      schema_checking,
-                                      self.variables.default_values.selected_schema_columns,
-                                      self.variables.system_config.result_dir)
+            progress = ProgressWindow(self.variables,
+                                      schema_checking)
             progress.exec()
         else:
             if not self.variables.sql_variables.prod.tables:
@@ -100,8 +110,9 @@ class ButtonsLogic:
 
     def check_host(self, is_prod: bool, sql_instance: SqlAlchemyHelper) -> None:
         """Method implements common checking of connection"""
-        sql_instance.warming_up()
+        QApplication.setOverrideCursor(Qt.WaitCursor)  # type: ignore[attr-defined]
         try:
+            sql_instance.warming_up()
             engine = sql_instance.engine
             if is_prod:
                 self.main_ui.labels.prod.base.show()
@@ -110,27 +121,24 @@ class ButtonsLogic:
                 self.main_ui.labels.test.base.show()
                 self.main_ui.line_edits.test.base.show()
             if isinstance(engine, Engine):
-                engine.connect()
-                if is_prod:
-                    self.main_ui.labels.prod.base.show()
-                    self.main_ui.line_edits.prod.base.show()
-                else:
-                    self.main_ui.labels.test.base.show()
-                    self.main_ui.line_edits.test.base.show()
+                with engine.connect():
+                    pass
                 self.logger.info(f"Connection to {sql_instance.credentials.host}:"
-                                 f"{sql_instance.credentials.host} "
+                                 f"{sql_instance.credentials.port} "
                                  f"established successfully!")
                 self.change_bar_message(is_prod, True, sql_instance)
             else:
                 self.logger.error("Engine type is %s. Expected type is Engine", type(engine))
-        except exc.SQLAlchemyError as err:
-            self.logger.warning(f"Connection to {sql_instance.credentials.host} "
-                                f"failed: {err.args[0]}")
+        except Exception as err:  # pylint: disable=broad-exception-caught
+            self.logger.exception("Connection to %s failed",
+                                  sql_instance.credentials.host)
             self.change_bar_message(is_prod, False, sql_instance)
             QMessageBox.warning(QMessageBox(), 'Warning',
                                 f"Connection to {sql_instance.credentials.host} "
-                                f"failed\n\n{err.args[0]}",
+                                f"failed\n\n{err}",
                                 QMessageBox.Ok, QMessageBox.Ok)
+        finally:
+            QApplication.restoreOverrideCursor()
 
     def set_db(self, instance_type) -> None:
         """Method sets prod database"""
@@ -144,7 +152,7 @@ class ButtonsLogic:
             selected_db = line_edits_logic.set_db(sql_variables.databases,
                                                   sql_variables.credentials.base)
             sql_line_edit = line_edits.__dict__.get(instance_type)
-            if isinstance(sql_line_edit, SqlLineEdits):
+            if isinstance(sql_line_edit, SqlLineEdits) and selected_db:
                 sql_line_edit.base.setText(selected_db)
                 sql_line_edit.base.setToolTip(selected_db)
             sql_instance = self.variables.sql_variables.__dict__.get(instance_type)
@@ -159,18 +167,11 @@ class ButtonsLogic:
     def change_bar_message(self, stage_type: bool, value: bool,
                            sql_instance: SqlAlchemyHelper) -> None:
         """Method implements changing of message, displayed in status bar"""
-        current_message = self.status_bar.currentMessage().split(', ')
         host_db = f'{sql_instance.credentials.host}:{sql_instance.credentials.base}'
-        if stage_type:
-            if value:
-                self.status_bar.showMessage(f'{host_db} connected, {current_message[1]}')
-            else:
-                self.status_bar.showMessage(f'{host_db} disconnected, {current_message[1]}')
-        else:
-            if value:
-                self.status_bar.showMessage(f'{current_message[0]}, {host_db} connected')
-            else:
-                self.status_bar.showMessage(f'{current_message[0]}, {host_db} disconnected')
+        status = 'connected' if value else 'disconnected'
+        message = compose_status_message(self.status_bar.currentMessage(),
+                                         host_db, status, stage_type)
+        self.status_bar.showMessage(message)
         sql_instance.warming_up()
         if all([self.variables.sql_variables.prod.tables,
                 self.variables.sql_variables.test.tables]):

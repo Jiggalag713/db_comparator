@@ -24,8 +24,8 @@ class LineEditsLogic:
             return excluded_tables_view.selected_items
         return []
 
-    def get_selected_included_columns(self) -> List[str]:
-        """Method sets excluded columns"""
+    def get_selected_excluded_columns(self) -> List[str]:
+        """Method returns columns selected in excluded-columns dialog"""
         all_columns = self.get_all_columns()
         excluded_columns = ClickableItemsView(all_columns, self.sql_variables.columns.excluded)
         if isinstance(excluded_columns, ClickableItemsView):
