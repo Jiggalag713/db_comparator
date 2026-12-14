@@ -29,7 +29,7 @@ cleanup-test-data:
 	docker compose exec -T mysql mysql -uroot -ptest1 < ./tests/resources/sql/cleanup_test_data.sql
 
 run-infra:
-	docker compose up -d mysql
+	docker compose up -d --wait --wait-timeout 120 mysql
 
 tear-down:
 	docker compose down
