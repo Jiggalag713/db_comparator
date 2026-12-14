@@ -7,14 +7,12 @@ from ui_logic.table_calculation import TableCalculation
 LOGGER = logging.getLogger('test_table_calculation')
 
 
-def test_calculate_table_list(table_calculation):
-    """calculate_table_list"""
-    actual = table_calculation.calculate_table_list()
-    expected = {
-        'second': ['one', 'two'],
-        'third': ['one', 'two']
-    }
-    assert actual == expected, get_error_text(actual, expected)
+def test_calculate_table_list_empty_side(table_calculation):
+    """calculate_table_list returns tables.all when one side has no tables"""
+    table_calc = table_calculation
+    table_calc.sql_variables.prod.tables = {}
+    table_calc.sql_variables.tables.all = {'first': ['one']}
+    assert table_calc.calculate_table_list() == {'first': ['one']}
 
 
 def test_get_common_tables(table_calculation):
@@ -81,3 +79,37 @@ def test_calculate_excluded_columns(table_calculation):
     actual = table_calc.sql_variables.columns.excluded
     expected = ['second.one', 'second.two']
     assert actual == expected, get_error_text(actual, expected)
+
+
+def test_calculate_includes_excludes_respects_excluded(table_calculation):
+    """Excluded tables are never auto-included, their columns go to excluded_columns"""
+    table_calc = table_calculation
+    table_calc.sql_variables.prod.tables = {'second': ['one', 'two'],
+                                            'third': ['one', 'two']}
+    table_calc.sql_variables.test.tables = {'second': ['one', 'two'],
+                                            'third': ['one', 'two']}
+    table_calc.sql_variables.tables.all = {'second': ['one', 'two'],
+                                           'third': ['one', 'two']}
+    table_calc.sql_variables.tables.excluded = {'second': ['1', '2']}
+    table_calc.sql_variables.tables.included = {}
+    table_calc.calculate_includes_excludes()
+    assert table_calc.sql_variables.tables.included == {'third': ['one', 'two']}, \
+        get_error_text(table_calc.sql_variables.tables.included,
+                       {'third': ['one', 'two']})
+    assert 'second.one' in table_calc.sql_variables.columns.excluded
+
+
+def test_find_unique_tables_no_unique_no_warning(table_calculation, caplog):
+    """No warning is logged when there are no unique tables"""
+    tables = set(table_calculation.sql_variables.prod.tables)
+    with caplog.at_level(logging.WARNING):
+        table_calculation.find_unique_tables(tables, set(tables),
+                                             table_calculation.sql_variables.prod)
+    assert not [record for record in caplog.records
+                if record.levelno >= logging.WARNING]
+
+
+def test_get_tables_dict(table_calculation):
+    """get_tables_dict maps table list to prod columns"""
+    actual = table_calculation.get_tables_dict(['first', 'missing'])
+    assert actual == {'first': ['one', 'two'], 'missing': None}

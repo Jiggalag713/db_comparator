@@ -92,3 +92,24 @@ def test_check_table_data_no_diff(tmp_path):
     check_table_data('first', ['first'], variables, progress)
     assert not (tmp_path / 'first.html').exists()
     assert ('result_label', True) not in progress.calls
+
+
+def test_check_table_metadata_no_diff(tmp_path):
+    """check_table_metadata does not write file when schemas are equal"""
+    variables = make_variables(tmp_path, pd.DataFrame())
+    progress = FakeProgressWindow()
+    check_table_metadata('first', ['first'], variables, progress)
+    assert not (tmp_path / 'first.html').exists()
+    assert ('result_label', True) not in progress.calls
+
+
+def test_check_tables_metadata_progress(tmp_path):
+    """Full loop over two tables reports 50% then 100% and writes both files"""
+    diff = pd.DataFrame({'column_name': ['a']})
+    variables = make_variables(tmp_path, diff)
+    progress = FakeProgressWindow()
+    check_tables_metadata(variables, ['first', 'second'], progress)
+    assert (tmp_path / 'first.html').exists()
+    assert (tmp_path / 'second.html').exists()
+    assert ('schema_progress', 50) in progress.calls
+    assert ('schema_progress', 100) in progress.calls
