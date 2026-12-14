@@ -43,8 +43,9 @@ def make_variables(result_dir, result):
         default_values=SimpleNamespace(selected_schema_columns=['column_name']),
         sql_variables=SimpleNamespace(
             logger=LOGGER,
+            columns=SimpleNamespace(excluded=[]),
             compare_table_metadata=lambda table, columns: result,
-            compare_data=lambda table: result),
+            compare_data=lambda table, excluded_columns=None: result),
         system_config=SimpleNamespace(
             directories=SimpleNamespace(metadata_dir=f'{result_dir}{os.sep}',
                                         data_dir=f'{result_dir}{os.sep}')))
