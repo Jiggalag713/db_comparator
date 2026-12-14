@@ -1,0 +1,82 @@
+"""Module contains tests for df_compare_helper"""
+import logging
+
+import pandas as pd
+import pytest
+from sqlalchemy import create_engine, text
+
+from helpers import df_compare_helper
+
+LOGGER = logging.getLogger('test_df_compare_helper')
+
+
+@pytest.fixture()
+def sqlite_engine():
+    """Returns in-memory sqlite engine with two filled tables"""
+    engine = create_engine('sqlite://')
+    with engine.begin() as conn:
+        conn.execute(text('create table first (a int, b text)'))
+        conn.execute(text("insert into first values (1, 'one'), (2, 'two')"))
+        conn.execute(text('create table second (a int)'))
+        conn.execute(text('insert into second values (1)'))
+    return engine
+
+
+def test_get_table_data_dataframe(sqlite_engine):
+    """get_table_data_dataframe reads all rows of table"""
+    actual = df_compare_helper.get_table_data_dataframe('first', sqlite_engine, LOGGER)
+    expected = pd.DataFrame({'a': [1, 2], 'b': ['one', 'two']})
+    assert actual.equals(expected), f'AR is {actual} ER is {expected}'
+
+
+def test_get_table_data_dataframe_engine_none():
+    """get_table_data_dataframe returns empty dataframe for None engine"""
+    actual = df_compare_helper.get_table_data_dataframe('first', None, LOGGER)
+    assert actual.empty
+
+
+def test_get_table_data_dataframe_unsafe_name(sqlite_engine):
+    """get_table_data_dataframe rejects unsafe table name"""
+    with pytest.raises(ValueError):
+        df_compare_helper.get_table_data_dataframe('first; drop table first',
+                                                   sqlite_engine, LOGGER)
+
+
+def test_get_table_schema_dataframe_unsafe_column(sqlite_engine):
+    """get_table_schema_dataframe rejects unsafe column name"""
+    with pytest.raises(ValueError):
+        df_compare_helper.get_table_schema_dataframe('prod', 'first', sqlite_engine,
+                                                     ['a; drop table first'])
+
+
+def test_get_dataframes_diff_rows():
+    """get_dataframes_diff returns symmetric diff of rows"""
+    prod = pd.DataFrame({'a': [1, 2], 'b': ['one', 'two']})
+    test = pd.DataFrame({'a': [1, 3], 'b': ['one', 'three']})
+    actual = df_compare_helper.get_dataframes_diff(prod, test, LOGGER)
+    actual_rows = {tuple(row) for row in actual.astype(str).values.tolist()}
+    expected_rows = {('2', 'two'), ('3', 'three')}
+    assert actual_rows == expected_rows, f'AR is {actual_rows} ER is {expected_rows}'
+
+
+def test_get_dataframes_diff_identical():
+    """get_dataframes_diff returns empty dataframe for identical dataframes"""
+    prod = pd.DataFrame({'a': [1, 2], 'b': ['one', 'two']})
+    test = pd.DataFrame({'a': [1, 2], 'b': ['one', 'two']})
+    actual = df_compare_helper.get_dataframes_diff(prod, test, LOGGER)
+    assert actual.empty
+
+
+def test_get_dataframes_diff_empty():
+    """get_dataframes_diff treats empty dataframe as diff source"""
+    actual = df_compare_helper.get_dataframes_diff(pd.DataFrame({'a': [1]}),
+                                                   pd.DataFrame(), LOGGER)
+    assert len(actual) == 1, f'AR is {len(actual)} ER is 1'
+
+
+def test_get_dataframes_diff_column_mismatch():
+    """get_dataframes_diff aligns rows by union of columns for different column sets"""
+    prod = pd.DataFrame({'a': [1]})
+    test = pd.DataFrame({'a': [1], 'b': ['x']})
+    actual = df_compare_helper.get_dataframes_diff(prod, test, LOGGER)
+    assert len(actual) == 2, f'AR is {len(actual)} ER is 2'

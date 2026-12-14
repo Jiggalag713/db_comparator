@@ -1,15 +1,29 @@
 """Module contains implementation of comparing using dataframes"""
+import re
+
 import pandas as pd  # type: ignore
+from sqlalchemy import text
+
+IDENTIFIER_PATTERN = re.compile(r'^[A-Za-z0-9_$]+$')
+
+
+def validate_identifier(name, kind) -> str:
+    """Checks that given identifier is safe to use in SQL query, returns it as string"""
+    if not IDENTIFIER_PATTERN.match(str(name)):
+        raise ValueError(f'Unsafe {kind} name: {name!r}')
+    return str(name)
 
 
 def get_table_schema_dataframe(instance_type, table, engine, columns):
     """Returns dataframe red from sql"""
-    query = f"select {','.join(columns)} from information_schema.columns " \
-            f"where table_schema='{instance_type}' and " \
-            f"table_name='{table}';"
+    validate_identifier(table, 'table')
+    columns_list = ','.join(validate_identifier(column, 'column') for column in columns)
+    query = text(f'select {columns_list} from information_schema.columns '
+                 f'where table_schema=:table_schema and table_name=:table_name;')
     with engine.connect() as conn:
-        dataframe = pd.read_sql(sql=query,
-                         con=conn.connection)
+        dataframe = pd.read_sql(sql=query, con=conn,
+                                params={'table_schema': instance_type,
+                                        'table_name': table})
     return dataframe
 
 
@@ -18,7 +32,8 @@ def get_table_data_dataframe(table, engine, logger):
     if engine is None:
         logger.error('Engine is not created, data of table %s is not read...', table)
         return pd.DataFrame()
-    query = f'select * from `{table}`'
+    validate_identifier(table, 'table')
+    query = text(f'select * from `{table}`')
     with engine.connect() as conn:
         dataframe = pd.read_sql(sql=query, con=conn)
     return dataframe
