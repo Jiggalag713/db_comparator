@@ -11,13 +11,14 @@ from logic.start_comparing import start
 
 class ComparingThread(QThread):
     """Thread intended to run comparing task out of the UI thread"""
-    def __init__(self, variables: Variables):
+    def __init__(self, variables: Variables, progress_window):
         super().__init__()
         self.variables = variables
+        self.progress_window = progress_window
 
     def run(self) -> None:
         """Method performs comparing in separate thread"""
-        start(self.variables)
+        start(self.variables, self.progress_window)
 
 
 class ProgressWindow(QDialog):
@@ -59,7 +60,7 @@ class ProgressWindow(QDialog):
         grid.addWidget(self.btn_ok, 5, 1, 1, 2)
         self.visible_schema_progress_bar(check_schema, schema_checking)
         self.connect_signals()
-        self.comparing_thread = ComparingThread(variables)
+        self.comparing_thread = ComparingThread(variables, self)
         self.comparing_thread.finished.connect(self.finish_comparing)
         self.show()
         self.comparing_thread.start()
