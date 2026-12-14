@@ -10,13 +10,13 @@
     "test.password": "test1",
     "test.base": "test",
     "included": {
-        "differ_schema": [
-            "id",
-            "name"
+        "one_addition_record": [
+            "first_column",
+            "second_column"
         ],
-        "Username": [
-            "id",
-            "name"
+        "one_differ_record": [
+            "first_column",
+            "second_column"
         ]
     },
     "excluded": {},
