@@ -21,4 +21,4 @@ jobs:
         poetry install --no-root
     - name: Analysing the code with mypy
       run: |
-        poetry run mypy *.py --check-untyped-defs
+        poetry run mypy $(git ls-files '*.py') --check-untyped-defs --explicit-package-bases
