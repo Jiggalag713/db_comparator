@@ -22,6 +22,10 @@ mypy:
 test:
 	poetry run python3 -m pytest -vv
 
+complexity:
+	poetry run xenon --max-absolute C --max-modules B --max-average B $$(git ls-files '*.py')
+	poetry run complexipy $$(git ls-files '*.py') --max-complexity-allowed 25 --color no
+
 create-test-data:
 	docker compose exec -T mysql mysql -uroot -ptest1 < ./tests/resources/sql/fullfill_sql_data.sql
 
