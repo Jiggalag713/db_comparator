@@ -48,11 +48,14 @@ class TableCalculation:
             self.calculate_excluded_columns()
 
     def fulfill_include_tables(self) -> None:
-        """Fulfills included_tables variable"""
+        """Fulfills included_tables variable.
+        Tables present in excluded are never auto-included."""
         prod = self.sql_variables.prod
         test = self.sql_variables.test
         tables = self.sql_variables.tables.all
         for table in tables:
+            if table in self.sql_variables.tables.excluded:
+                continue
             prod_columns = prod.tables.get(table)
             test_columns = test.tables.get(table)
             if prod_columns == test_columns:

@@ -42,20 +42,14 @@ def check_tables_metadata(variables, tables, progress_window):
 def check_table_metadata(table, tables, variables, progress_window):
     """Method compares metadata of one proper table"""
     schema_columns = variables.default_values.selected_schema_columns
-    result = variables.sql_variables.compare_table_metadata(table, schema_columns)
-    metadata_dir = variables.system_config.directories.metadata_dir
-    logger: logging.Logger = variables.sql_variables.logger
-    diff_wrote = write_to_file(result, table, metadata_dir, logger)
-    completed = (100 // len(tables)) * (tables.index(table) + 1)
-    if tables.index(table) + 1 == len(tables):
-        completed = 100
-    if progress_window is not None:
-        progress_window.set_schema_progress(completed)
-        progress_window.set_schema_label(f'Processing of {table} table...')
-        if diff_wrote:
-            link = f'<a href={metadata_dir}{table}.html>{metadata_dir}{table}.html</a>'
-            progress_window.set_result_label(f' Result of comparing wrote to {link}', True)
-    logger.info(f'Checked table {table}, {completed}% of total tables')
+
+    def compare(current_table):
+        return variables.sql_variables.compare_table_metadata(current_table, schema_columns)
+
+    process_table(table, tables, variables, progress_window, compare,
+                  variables.system_config.directories.metadata_dir,
+                  progress_window.set_schema_progress if progress_window else None,
+                  progress_window.set_schema_label if progress_window else None)
 
 
 def check_tables_data(variables, tables, progress_window):
@@ -79,17 +73,37 @@ def check_tables_data(variables, tables, progress_window):
 
 def check_table_data(table, tables, variables, progress_window):
     """Method compares data in one proper table"""
-    result = variables.sql_variables.compare_data(table)
-    data_dir = variables.system_config.directories.data_dir
+    excluded_columns = variables.sql_variables.columns.excluded
+
+    def compare(current_table):
+        return variables.sql_variables.compare_data(current_table, excluded_columns)
+
+    process_table(table, tables, variables, progress_window, compare,
+                  variables.system_config.directories.data_dir,
+                  progress_window.set_data_progress if progress_window else None,
+                  progress_window.set_data_label if progress_window else None)
+
+
+def process_table(table, tables, variables, progress_window, compare, directory,
+                  progress_setter, label_setter) -> None:
+    """Common per-table pipeline: compare table, write diff, update progress"""
     logger: logging.Logger = variables.sql_variables.logger
-    diff_wrote = write_to_file(result, table, data_dir, logger)
-    completed = (100 // len(tables)) * (tables.index(table) + 1)
-    if tables.index(table) + 1 == len(tables):
-        completed = 100
+    result = compare(table)
+    diff_wrote = write_to_file(result, table, directory, logger)
+    completed = completed_percent(tables, table)
     if progress_window is not None:
-        progress_window.set_data_progress(completed)
-        progress_window.set_data_label(f'Processing of {table} table...')
+        progress_setter(completed)
+        label_setter(f'Processing of {table} table...')
         if diff_wrote:
-            link = f'<a href={data_dir}{table}.html>{data_dir}{table}.html</a>'
+            link = f'<a href={directory}{table}.html>{directory}{table}.html</a>'
             progress_window.set_result_label(f' Result of comparing wrote to {link}', True)
     logger.info(f'Checked table {table}, {completed}% of total tables')
+
+
+def completed_percent(tables, table) -> int:
+    """Returns percent of processed tables, capped to 100"""
+    position = tables.index(table) + 1
+    completed = min(100, round(position * 100 / len(tables)))
+    if position == len(tables):
+        completed = 100
+    return completed
