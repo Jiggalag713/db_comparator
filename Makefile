@@ -23,10 +23,10 @@ test:
 	poetry run python3 -m pytest -vv
 
 create-test-data:
-	 mysql -h localhost -P 33006 --protocol=tcp -u root -ptest1 < ./tests/resources/sql/fullfill_sql_data.sql
+	docker compose exec -T mysql mysql -uroot -ptest1 < ./tests/resources/sql/fullfill_sql_data.sql
 
 cleanup-test-data:
-	 mysql -h localhost -P 33006 --protocol=tcp -u root -ptest1 < ./tests/resources/sql/cleanup_test_data.sql
+	docker compose exec -T mysql mysql -uroot -ptest1 < ./tests/resources/sql/cleanup_test_data.sql
 
 run-infra:
 	docker compose up -d mysql
