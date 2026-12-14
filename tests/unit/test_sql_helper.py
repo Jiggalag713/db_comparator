@@ -1,7 +1,10 @@
 """Module contains tests for sql_helper"""
 import logging
+from unittest.mock import MagicMock
 
+from sqlalchemy import create_engine, exc
 from sqlalchemy.engine import Engine
+from sqlalchemy.schema import MetaData
 
 from helpers.sql_helper import SqlAlchemyHelper, SqlCredentials
 
@@ -43,3 +46,51 @@ def test_get_engine_none():
     """get_engine returns None when some parameter is missing"""
     credentials = SqlCredentials(host='127.0.0.1')
     assert make_helper(credentials).get_engine() is None
+
+
+def test_get_engine_invalid_port():
+    """get_engine returns None for non-numeric port"""
+    for bad_port in ('abc', ''):
+        credentials = SqlCredentials(host='127.0.0.1', port=bad_port, user='user',
+                                     password='pass', base='db')
+        assert make_helper(credentials).get_engine() is None, f'port={bad_port!r}'
+
+
+def test_get_engine_int_port():
+    """get_engine accepts integer port"""
+    credentials = SqlCredentials(host='127.0.0.1', port=3306, user='user',
+                                 password='pass', base='db')
+    engine = make_helper(credentials).get_engine()
+    assert isinstance(engine, Engine)
+    assert engine.url.port == 3306
+
+
+def test_warming_up_disposes_and_resets_meta():
+    """warming_up disposes old engine and replaces MetaData (no stale tables)"""
+    credentials = SqlCredentials(host='127.0.0.1', port='3306', user='user',
+                                 password='pass', base='db')
+    helper = make_helper(credentials)
+    old_engine = MagicMock()
+    old_meta = MetaData()
+    helper.engine = old_engine
+    helper.meta = old_meta
+    new_engine = MagicMock()
+    helper.get_engine = lambda: new_engine
+    helper.get_databases = lambda: []
+    helper.get_tables = lambda: {}
+    helper.warming_up()
+    old_engine.dispose.assert_called_once()
+    assert helper.engine is new_engine
+    assert helper.meta is not old_meta
+    assert isinstance(helper.meta, MetaData)
+
+
+def test_get_tables_reflect_failure_returns_empty(tmp_path):
+    """get_tables returns empty dict when reflection fails (no crash)"""
+    credentials = SqlCredentials(host='127.0.0.1', port='3306', user='user',
+                                 password='pass', base='db')
+    helper = make_helper(credentials)
+    helper.engine = create_engine(f'sqlite:///{tmp_path / "db.sqlite3"}')
+    helper.meta = MagicMock()
+    helper.meta.reflect.side_effect = exc.SQLAlchemyError('boom')
+    assert helper.get_tables() == {}
