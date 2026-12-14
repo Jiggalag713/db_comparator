@@ -144,7 +144,8 @@ def proc_tables_key(tables, key, value) -> None:
     Supports both current dict format ({'table': ['column1', ...]}) and
     legacy list format (['table1', 'table2'])."""
     if isinstance(value, dict):
-        tables.__dict__.update({key: value})
+        attr = 'included' if 'included' in key else 'excluded'
+        tables.__dict__.update({attr: value})
     elif isinstance(value, list):
         attr = 'included' if 'included' in key else 'excluded'
         tables.__dict__.update({attr: {name: [] for name in value}})

@@ -1,4 +1,6 @@
 """Module contains tests for config_serialization"""
+from types import SimpleNamespace
+
 from pytest_helper import customization_checks, get_error_text, result_dict
 from ui_logic import config_serialization
 
@@ -100,3 +102,36 @@ def test_deserialize_restores_falsy_values(fresh_variables):
     assert restored.default_values.checks_customization.get('fail_fast') is False
     assert restored.default_values.checks_customization.get('check_reports') is False
     assert restored.default_values.checks_customization.get('check_entities') is False
+
+
+def test_deserialize_legacy_list_format(fresh_variables):
+    """Legacy list format for included/excluded tables is restored as dicts"""
+    config_serialization.deserialize_config(fresh_variables,
+                                            {'included_tables': ['a', 'b'],
+                                             'excluded_tables': ['c']})
+    assert fresh_variables.sql_variables.tables.included == {'a': [], 'b': []}
+    assert fresh_variables.sql_variables.tables.excluded == {'c': []}
+
+
+def test_deserialize_legacy_dict_format(fresh_variables):
+    """Legacy dict format under *_tables keys restores proper attributes"""
+    config_serialization.deserialize_config(fresh_variables,
+                                            {'included_tables': {'a': ['col']},
+                                             'excluded_tables': {'c': []}})
+    assert fresh_variables.sql_variables.tables.included == {'a': ['col']}
+    assert fresh_variables.sql_variables.tables.excluded == {'c': []}
+
+
+def test_deserialize_report_check_type(fresh_variables):
+    """Saved report_check_type key restores default_values.mode"""
+    config_serialization.deserialize_config(fresh_variables,
+                                            {'report_check_type': 'day-sum'})
+    assert fresh_variables.default_values.mode == 'day-sum'
+
+
+def test_host_properties_to_json_non_helper(fresh_variables):
+    """Non-SqlAlchemyHelper instance produces empty dict"""
+    fresh_variables.sql_variables.prod = SimpleNamespace()
+    actual = config_serialization.host_properties_to_json('prod',
+                                                          fresh_variables.sql_variables)
+    assert actual == {}
