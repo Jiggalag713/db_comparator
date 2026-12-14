@@ -1,6 +1,7 @@
 """Stores logic for headless comparing"""
 import argparse
 import json
+import sys
 
 from configuration.variables import Variables
 from logic.start_comparing import start
@@ -26,7 +27,11 @@ def open_file(file_name, sql_variables, logger):
             logger.debug('Configuration from file %s successfully loaded...', file_name)
     except FileNotFoundError as err:
         logger.warning('File not found, or, probably, you just pressed cancel. '
-                       'Warn: %s', err.args[1])
+                       'Warn: %s', err)
+    except (json.JSONDecodeError, UnicodeDecodeError) as err:
+        logger.error(f'Configuration file {file_name} has invalid format: {err}')
+    except OSError as err:
+        logger.error(f'Configuration file {file_name} could not be read: {err}')
 
 
 def update_variables(variables) -> None:
@@ -39,17 +44,28 @@ def update_variables(variables) -> None:
         table_calculation.calculate_includes_excludes()
 
 
-def main() -> None:
-    """Runs headless comparing: loads config, checks connections and starts"""
+def main() -> int:
+    """Runs headless comparing: loads config, checks connections and starts.
+    Returns process exit code: 0 on success, 1 on failure."""
     args = get_args()
     common_variables = Variables()
     console_logger = common_variables.system_config.logger
     open_file(args.config, common_variables, console_logger)
-    common_variables.sql_variables.prod.warming_up()
-    common_variables.sql_variables.test.warming_up()
+    try:
+        common_variables.sql_variables.prod.warming_up()
+        common_variables.sql_variables.test.warming_up()
+    except Exception:
+        console_logger.exception('Connection check failed, comparing aborted...')
+        return 1
     update_variables(common_variables)
+    compare_list = common_variables.sql_variables.tables.get_compare()
+    if not compare_list:
+        console_logger.error('No tables to compare found between databases, '
+                             'check connection settings and included/excluded lists...')
+        return 1
     start(common_variables)
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

@@ -1,8 +1,8 @@
 """Module intended to store class with most common application logic"""
 import logging
 
-from PyQt5.QtWidgets import QMessageBox, QStatusBar, QLineEdit
-from sqlalchemy import exc
+from PyQt5.QtCore import Qt
+from PyQt5.QtWidgets import QApplication, QMessageBox, QStatusBar, QLineEdit
 from sqlalchemy.engine import Engine
 
 from configuration.ui_config import UIElements
@@ -98,8 +98,9 @@ class ButtonsLogic:
 
     def check_host(self, is_prod: bool, sql_instance: SqlAlchemyHelper) -> None:
         """Method implements common checking of connection"""
-        sql_instance.warming_up()
+        QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
+            sql_instance.warming_up()
             engine = sql_instance.engine
             if is_prod:
                 self.main_ui.labels.prod.base.show()
@@ -108,27 +109,24 @@ class ButtonsLogic:
                 self.main_ui.labels.test.base.show()
                 self.main_ui.line_edits.test.base.show()
             if isinstance(engine, Engine):
-                engine.connect()
-                if is_prod:
-                    self.main_ui.labels.prod.base.show()
-                    self.main_ui.line_edits.prod.base.show()
-                else:
-                    self.main_ui.labels.test.base.show()
-                    self.main_ui.line_edits.test.base.show()
+                with engine.connect():
+                    pass
                 self.logger.info(f"Connection to {sql_instance.credentials.host}:"
                                  f"{sql_instance.credentials.port} "
                                  f"established successfully!")
                 self.change_bar_message(is_prod, True, sql_instance)
             else:
                 self.logger.error("Engine type is %s. Expected type is Engine", type(engine))
-        except exc.SQLAlchemyError as err:
-            self.logger.warning(f"Connection to {sql_instance.credentials.host} "
-                                f"failed: {err.args[0]}")
+        except Exception as err:
+            self.logger.exception("Connection to %s failed",
+                                  sql_instance.credentials.host)
             self.change_bar_message(is_prod, False, sql_instance)
             QMessageBox.warning(QMessageBox(), 'Warning',
                                 f"Connection to {sql_instance.credentials.host} "
-                                f"failed\n\n{err.args[0]}",
+                                f"failed\n\n{err}",
                                 QMessageBox.Ok, QMessageBox.Ok)
+        finally:
+            QApplication.restoreOverrideCursor()
 
     def set_db(self, instance_type) -> None:
         """Method sets prod database"""
@@ -142,7 +140,7 @@ class ButtonsLogic:
             selected_db = line_edits_logic.set_db(sql_variables.databases,
                                                   sql_variables.credentials.base)
             sql_line_edit = line_edits.__dict__.get(instance_type)
-            if isinstance(sql_line_edit, SqlLineEdits):
+            if isinstance(sql_line_edit, SqlLineEdits) and selected_db:
                 sql_line_edit.base.setText(selected_db)
                 sql_line_edit.base.setToolTip(selected_db)
             sql_instance = self.variables.sql_variables.__dict__.get(instance_type)

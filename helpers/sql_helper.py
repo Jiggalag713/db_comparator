@@ -19,6 +19,9 @@ class SqlAlchemyHelper:
 
     def get_engine(self) -> sqlalchemy.engine.Engine | None:
         """Method returns engine or None"""
+        port = self.get_port()
+        if port is None:
+            return None
         if all([self.credentials.host, self.credentials.port, self.credentials.user,
                self.credentials.password, self.credentials.base]):
             self.logger.debug(f'Engine to {self.credentials.host}:{self.credentials.port}/'
@@ -27,7 +30,7 @@ class SqlAlchemyHelper:
                                             username=self.credentials.user,
                                             password=self.credentials.password,
                                             host=self.credentials.host,
-                                            port=int(self.credentials.port),
+                                            port=port,
                                             database=self.credentials.base))
         if all([self.credentials.host, self.credentials.port, self.credentials.user,
                 self.credentials.password]):
@@ -37,18 +40,29 @@ class SqlAlchemyHelper:
                                             username=self.credentials.user,
                                             password=self.credentials.password,
                                             host=self.credentials.host,
-                                            port=int(self.credentials.port)))
+                                            port=port))
         self.logger.debug('There is no some connection parameters, engine is not generated...')
         self.logger.debug(f'host is {self.credentials.host}, port is {self.credentials.port}, '
                           f'user is {self.credentials.user}, '
                           f'password is ********, db is {self.credentials.base}')
         return None
 
+    def get_port(self) -> int | None:
+        """Converts credentials port to int, returns None if it is not valid"""
+        port = self.credentials.port
+        if isinstance(port, int):
+            return port
+        if isinstance(port, str) and port.isdigit():
+            return int(port)
+        self.logger.error(f'Invalid port value: {port!r}, engine is not generated...')
+        return None
+
     def get_databases(self) -> List[str]:
         """Method gets database list"""
         if self.engine:
             try:
-                self.engine.connect()
+                with self.engine.connect():
+                    pass
                 inspection = sqlalchemy.inspect(self.engine)
                 db_list = inspection.get_schema_names()
                 if all([self.credentials.base, db_list]):
@@ -65,7 +79,11 @@ class SqlAlchemyHelper:
         """Method gets table list for proper database"""
         if isinstance(self.engine, Engine):
             if self.engine.url.database:
-                self.meta.reflect(bind=self.engine)
+                try:
+                    self.meta.reflect(bind=self.engine)
+                except exc.SQLAlchemyError as exception:
+                    self.logger.error(f'Tables reflection failed: {exception}')
+                    return {}
                 result_tables: Dict[str, List[str]] = {}
                 tables = self.meta.tables
                 for table_name in tables:
@@ -79,7 +97,12 @@ class SqlAlchemyHelper:
         return {}
 
     def warming_up(self) -> None:
-        """Method gets engine, connection, database list and table list for checked database"""
+        """Method gets engine, connection, database list and table list for checked database.
+        Old engine is disposed and MetaData is reset, so reconnection
+        to another database does not merge stale tables."""
+        if self.engine is not None:
+            self.engine.dispose()
+        self.meta = sqlalchemy.schema.MetaData()
         self.engine = self.get_engine()
         self.databases = self.get_databases()
         self.tables = self.get_tables()
