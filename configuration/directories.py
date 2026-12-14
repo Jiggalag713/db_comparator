@@ -22,18 +22,20 @@ class Directories:
     def set_result_dir(self) -> str:
         """Method returns path to service directory,
         intended for storing results of database comparing"""
+        timestamp = datetime.now(timezone.utc).strftime('%Y-%m-%d_%H-%M-%S')
         if self.operating_system == "Windows":
-            path = f"C:\\comparator\\comparison_results\\{datetime.now(timezone.utc)}\\"
+            path = f"C:\\comparator\\comparison_results\\{timestamp}\\"
         else:
-            path = f"/comparator/test_results/{datetime.now(timezone.utc)}/"
+            path = f"/comparator/test_results/{timestamp}/"
         return self.set_directory(path)
 
     def set_directory(self, path: str) -> str:
         """Method intended for checking if given directory exists.
         In case of directory not exists, method creates it."""
         if self.operating_system == "Windows":
-            return path
-        directory_name = (os.path.expanduser('~') + path).replace(' ', '_')
+            directory_name = path
+        else:
+            directory_name = (os.path.expanduser('~') + path).replace(' ', '_')
         Path(directory_name).mkdir(parents=True, exist_ok=True)
         return directory_name
 
