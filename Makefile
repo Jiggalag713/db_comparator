@@ -1,9 +1,12 @@
 checks: lint mypy test
 
-run-it-tests: build-comparator run-infra prepare-test-data run-comparator tear-down
+run-it-tests: build-comparator run-infra prepare-test-data run-comparator verify-results tear-down
 
 build-comparator:
 	docker compose build comparator
+
+verify-results:
+	poetry run python3 tests/integration/verify_results.py --expected tests/resources/expected/integration_tests_summary.json --results-dir it-results
 
 prepare-test-data: cleanup-test-data create-test-data
 
