@@ -42,13 +42,17 @@ def update_variables(variables) -> None:
         common_excluded_tables.update(hard_excluded)
 
 
-args = get_args()
-config_name = args.config
-common_variables = Variables()
-console_logger = common_variables.system_config.logger
-open_file(config_name, common_variables, console_logger)
-schema_columns = common_variables.default_values.selected_schema_columns
-common_variables.sql_variables.prod.warming_up()
-common_variables.sql_variables.test.warming_up()
-update_variables(common_variables)
-start(common_variables)
+def main() -> None:
+    """Runs headless comparing: loads config, checks connections and starts"""
+    args = get_args()
+    common_variables = Variables()
+    console_logger = common_variables.system_config.logger
+    open_file(args.config, common_variables, console_logger)
+    common_variables.sql_variables.prod.warming_up()
+    common_variables.sql_variables.test.warming_up()
+    update_variables(common_variables)
+    start(common_variables)
+
+
+if __name__ == '__main__':
+    main()
