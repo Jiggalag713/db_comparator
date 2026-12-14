@@ -68,12 +68,11 @@ def host_properties_to_json(instance_type: str, instance: SqlVariables) -> Dict:
 
 
 def system_variables_to_json(system_config: SystemConfig) -> Dict:
-    """Method intended to serialization system variables to config file"""
+    """Method intended to serialization system variables to config file.
+    Machine-specific paths (log/service/result directories) are not serialized,
+    they are derived from the current machine on load"""
     return {
         'logging_level': system_config.logging_level,
-        'path_to_logs': system_config.path_to_logs,
-        'service_dir': system_config.directories.service_dir,
-        'result_dir': system_config.directories.result_dir
     }
 
 
@@ -124,7 +123,6 @@ def deserialize_config(variables, config: Dict) -> None:
                 'comparing_step': default_values.constants,
                 'depth_report_check': default_values.constants,
                 'retry_attempts': default_values.constants,
-                'path_to_logs': default_values.constants,
                 'table_timeout': default_values.constants
             }
             if key in lineedit_mapping:

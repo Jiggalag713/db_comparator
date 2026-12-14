@@ -22,7 +22,6 @@ def result_dict(variables):
             'fail_fast': default_values.checks_customization.get('fail_fast'),
             'included': sql_variables.tables.included,
             'logging_level': system_values.logging_level,
-            'path_to_logs': system_values.path_to_logs,
             'prod.base': sql_variables.prod.credentials.base,
             'prod.host': sql_variables.prod.credentials.host,
             'prod.port': sql_variables.prod.credentials.port,
@@ -31,15 +30,13 @@ def result_dict(variables):
             'report_check_type': default_values.mode,
             'retry_attempts': default_values.constants.get('retry_attempts'),
             'schema_columns': default_values.selected_schema_columns,
-            'service_dir': system_values.directories.service_dir,
             'strings_amount': default_values.constants.get('strings_amount'),
             'table_timeout': default_values.constants.get('table_timeout'),
             'test.base': sql_variables.test.credentials.base,
             'test.host': sql_variables.test.credentials.host,
             'test.port': sql_variables.test.credentials.port,
             'test.password': sql_variables.test.credentials.password,
-            'test.user': sql_variables.test.credentials.user,
-            'result_dir': system_values.directories.result_dir}
+            'test.user': sql_variables.test.credentials.user}
 
 
 def customization_checks(variables):

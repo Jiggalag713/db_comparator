@@ -53,16 +53,9 @@ def test_test_host_properties_to_json(variables):
 
 
 def test_system_variables_to_json(variables):
-    """test_system_variables_to_json"""
+    """test_system_variables_to_json: machine paths are not serialized"""
     actual = config_serialization.system_variables_to_json(variables.system_config)
-    raw = result_dict(variables)
-    expected = {
-        'logging_level': raw.get('logging_level'),
-        'path_to_logs': raw.get('path_to_logs'),
-        'service_dir': raw.get('service_dir'),
-        'result_dir': raw.get('result_dir')
-    }
-    assert actual == expected, get_error_text(actual, expected)
+    assert actual == {'logging_level': variables.system_config.logging_level}
 
 
 def test_variables_to_json(variables):
