@@ -18,21 +18,27 @@ pytestmark = [
 ]
 
 
-def make_configuration(variables):
-    """Returns Configuration instance without Qt UIElements constructor"""
+def make_configuration(variables, included_tables=None, excluded_tables=None):
+    """Returns Configuration instance without Qt UIElements constructor.
+    When included/excluded widgets are passed, they are attached as a
+    ui_elements stub, because product code (disable_exclude) reads them."""
     configuration = Configuration.__new__(Configuration)
     configuration.__dict__.update({
         'variables': variables,
         'logger': variables.sql_variables.logger,
     })
+    if included_tables is not None and excluded_tables is not None:
+        configuration.ui_elements = SimpleNamespace(  # type: ignore[assignment]
+            line_edits=SimpleNamespace(included_tables=included_tables,
+                                       excluded_tables=excluded_tables))
     return configuration
 
 
 def test_tables_typing_updates_stores(qtbot):
     """Typing into included/excluded/columns line edits updates the stores (V4)"""
     variables = Variables()
-    configuration = make_configuration(variables)
     included, excluded, columns = QLineEdit(), QLineEdit(), QLineEdit()
+    configuration = make_configuration(variables, included, excluded)
     configuration.connect_other_line_edits(included, excluded, columns)
     qtbot.keyClicks(included, 'first, second')
     qtbot.keyClicks(columns, 't.col, d.col')
@@ -45,8 +51,8 @@ def test_tables_typing_updates_stores(qtbot):
 def test_included_typing_disables_excluded(qtbot):
     """Non-empty included list disables excluded line edit (V4)"""
     variables = Variables()
-    configuration = make_configuration(variables)
     included, excluded, columns = QLineEdit(), QLineEdit(), QLineEdit()
+    configuration = make_configuration(variables, included, excluded)
     configuration.connect_other_line_edits(included, excluded, columns)
     qtbot.keyClicks(included, 'first')
     assert not excluded.isEnabled()
