@@ -11,7 +11,7 @@ class RadiobuttonItemsView(QDialog):
     in modal window when user selects databases"""
     def __init__(self, dbs: List, selected_db: str):
         super().__init__()
-        self.layout: QGridLayout = QGridLayout()  # type: ignore
+        self.dialog_layout: QGridLayout = QGridLayout()
         self.selected_db: str = selected_db
         self.databases: List[str] = dbs
 
@@ -37,12 +37,12 @@ class RadiobuttonItemsView(QDialog):
             if database == self.selected_db:
                 self.button_name.setChecked(True)
 
-        self.layout.addWidget(scroll, 0, 0)
-        self.layout.addWidget(btn_ok, 0, 1)
-        self.layout.addWidget(btn_cancel, 0, 2)
+        self.dialog_layout.addWidget(scroll, 0, 0)
+        self.dialog_layout.addWidget(btn_ok, 0, 1)
+        self.dialog_layout.addWidget(btn_cancel, 0, 2)
 
         self.setWindowTitle('Select database')
-        self.setLayout(self.layout)
+        self.setLayout(self.dialog_layout)
         self.setModal(True)
         self.show()
 

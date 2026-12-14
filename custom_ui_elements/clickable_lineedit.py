@@ -1,5 +1,5 @@
 """Module contains custom clickable line edit class"""
-from PyQt5.QtCore import pyqtSignal, QEvent
+from PyQt5.QtCore import pyqtSignal, QEvent, Qt
 from PyQt5.QtWidgets import QLineEdit
 
 
@@ -8,7 +8,9 @@ class ClickableLineEdit(QLineEdit):
     clicked = pyqtSignal()
 
     def event(self, event):
-        """Implements on click event"""
-        if event.type() == QEvent.Type.MouseButtonPress and self.isEnabled():
+        """Emits clicked on left mouse button press"""
+        if (event.type() == QEvent.Type.MouseButtonPress
+                and event.button() == Qt.LeftButton
+                and self.isEnabled()):
             self.clicked.emit()
         return super().event(event)
