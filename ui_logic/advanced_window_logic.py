@@ -3,7 +3,8 @@ import logging
 from typing import Any
 
 from sqlalchemy import engine, text
-from PyQt5.QtWidgets import QLineEdit
+from PyQt5.QtCore import Qt
+from PyQt5.QtWidgets import QApplication, QLineEdit
 
 from configuration.default_variables import DefaultValues
 from configuration.advanced_ui_config import UIElements
@@ -25,21 +26,27 @@ class AdvancedWindowLogic:
         """Method saves values on advanced settings window when OK button pressed"""
         logging_level = self.main_ui.combo_boxes.currentText()
         self.system_config.logging_level = self.set_logging_level(logging_level)
-        comparing_step = self.main_ui.line_edits.comparing_step.text()
-        self.default_values.constants.update({'comparing_step': int(comparing_step)})
-        depth_report_check = self.main_ui.line_edits.depth_report_check.text()
-        self.default_values.constants.update({'depth_report_check': int(depth_report_check)})
+        constants = self.default_values.constants
+        for key in ('comparing_step', 'depth_report_check', 'retry_attempts',
+                    'table_timeout', 'strings_amount'):
+            raw_value = getattr(self.main_ui.line_edits, key).text()
+            constants.update({key: self.parse_int(raw_value, constants, key)})
         schema_columns = self.main_ui.line_edits.schema_columns.text().split(',')
-        self.default_values.selected_schema_columns = schema_columns
-        retry_attempts = self.main_ui.line_edits.retry_attempts.text()
-        self.default_values.constants.update({'retry_attempts': int(retry_attempts)})
+        self.default_values.selected_schema_columns = [column.strip() for column
+                                                       in schema_columns if column.strip()]
         path_to_logs = self.main_ui.line_edits.path_to_logs.text()
         self.system_config.path_to_logs = path_to_logs
-        table_timeout = self.main_ui.line_edits.table_timeout.text()
-        self.default_values.constants.update({'table_timeout': int(table_timeout)})
-        string_amount = self.main_ui.line_edits.strings_amount.text()
-        self.default_values.constants.update({'strings_amount': int(string_amount)})
         self.advanced_window.close()
+
+    def parse_int(self, value, store, key) -> int:
+        """Safely converts text to int, keeps previous value on failure"""
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            self.logger.warning(f'Invalid numeric value {value!r} for {key}, '
+                                f'previous value kept...')
+            previous = store.get(key)
+            return previous if isinstance(previous, int) else 0
 
     @staticmethod
     def set_logging_level(current_level: str) -> int:
@@ -48,6 +55,7 @@ class AdvancedWindowLogic:
             'NOTSET': logging.NOTSET,
             'DEBUG': logging.DEBUG,
             'INFO': logging.INFO,
+            'WARNING': logging.WARNING,
             'WARN': logging.WARN,
             'ERROR': logging.ERROR,
             'CRITICAL': logging.CRITICAL
@@ -90,7 +98,11 @@ class AdvancedWindowLogic:
     def set_schema_columns(self):
         """Sets schema columns"""
         if not self.default_values.schema_columns:
-            self.default_values.schema_columns = self.get_schema_columns()
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            try:
+                self.default_values.schema_columns = self.get_schema_columns()
+            finally:
+                QApplication.restoreOverrideCursor()
         if self.default_values.selected_schema_columns:
             selected_schema_columns = self.default_values.selected_schema_columns
         else:
