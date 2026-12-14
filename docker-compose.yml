@@ -6,6 +6,8 @@ services:
       - mysql
     links:
       - mysql
+    volumes:
+      - './it-results:/comparator/test_results'
 
   mysql:
     image: "mysql"
