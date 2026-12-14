@@ -83,60 +83,68 @@ def variables_to_json(variables: Variables) -> Dict:
     return {}
 
 
+CHECK_BOX_KEYS = frozenset({'check_schema', 'fail_fast', 'check_reports', 'check_entities'})
+CONSTANT_KEYS = frozenset({'comparing_step', 'depth_report_check', 'retry_attempts',
+                           'strings_amount', 'table_timeout'})
+TABLE_KEYS = frozenset({'included', 'excluded', 'included_tables', 'excluded_tables'})
+INSTANCE_TYPES = frozenset({'prod', 'test'})
+CREDENTIAL_FIELDS = frozenset({'host', 'port', 'user', 'password', 'base'})
+
+
+def is_credential_key(key: str) -> bool:
+    """Returns True for keys of the 'prod.host' form targeting SqlCredentials"""
+    instance_type, _, field = key.partition('.')
+    return instance_type in INSTANCE_TYPES and field in CREDENTIAL_FIELDS
+
+
+def apply_credential_value(sql_variables, key, value) -> None:
+    """Writes a 'prod.host'-style key into the credentials of the named instance"""
+    instance_type, _, field = key.partition('.')
+    instance = sql_variables.__dict__.get(instance_type)
+    if isinstance(instance, SqlAlchemyHelper):
+        instance.credentials.__dict__.update({field: value})
+
+
+def apply_logging_level(variables, value) -> None:
+    """Applies logging level to system config and to the logger itself"""
+    variables.system_config.logging_level = value
+    variables.logger.setLevel(value)
+
+
+def apply_default_value(variables, key, value) -> None:
+    """Applies keys that only write into default_values or system config"""
+    default_values = variables.default_values
+    if key in CHECK_BOX_KEYS:
+        default_values.checks_customization.update({key: value})
+    elif key in CONSTANT_KEYS:
+        default_values.constants.update({key: value})
+    elif key == 'logging_level':
+        apply_logging_level(variables, value)
+    elif 'schema_columns' in key:
+        default_values.selected_schema_columns = value
+    elif key == 'report_check_type':
+        default_values.mode = value
+
+
 def deserialize_config(variables, config: Dict) -> None:
     """Loads variables from config to UI variables"""
-    default_values = variables.default_values
     sql_variables = variables.sql_variables
-    for key in config:
-        value = config.get(key)
-        if value is not None:
-            lineedit_mapping = {
-                'prod.host': sql_variables,
-                'prod.port': sql_variables,
-                'prod.user': sql_variables,
-                'prod.password': sql_variables,
-                'prod.base': sql_variables,
-                'test.host': sql_variables,
-                'test.port': sql_variables,
-                'test.user': sql_variables,
-                'test.password': sql_variables,
-                'test.base': sql_variables
-            }
-            checkbox_mapping = {
-                'check_schema': default_values.checks_customization,
-                'fail_fast': default_values.checks_customization,
-                'check_reports': default_values.checks_customization,
-                'check_entities': default_values.checks_customization
-            }
-            values = {
-                'comparing_step': default_values.constants,
-                'depth_report_check': default_values.constants,
-                'retry_attempts': default_values.constants,
-                'strings_amount': default_values.constants,
-                'table_timeout': default_values.constants
-            }
-            if key in lineedit_mapping:
-                proc_lineedit_mapping(lineedit_mapping, key, value)
-            elif key in ('included', 'excluded', 'included_tables', 'excluded_tables'):
-                proc_tables_key(sql_variables.tables, key, value)
-            elif key == 'excluded_columns' and isinstance(value, list):
-                sql_variables.columns.__dict__.update({'excluded': value})
-            elif key in checkbox_mapping:
-                check_box_pack = checkbox_mapping.get(key)
-                if isinstance(check_box_pack, dict):
-                    check_box_pack.update({key: value})
-            elif key in values:
-                constants = values.get(key)
-                if isinstance(constants, dict):
-                    constants.update({key: value})
-            elif key == 'logging_level':
-                system_config = variables.system_config
-                system_config.logging_level = value
-                variables.logger.setLevel(value)
-            elif 'schema_columns' in key:
-                default_values.selected_schema_columns = value
-            elif key == 'report_check_type':
-                default_values.mode = value
+    for key, value in config.items():
+        if value is None:
+            continue
+        if is_credential_key(key):
+            apply_credential_value(sql_variables, key, value)
+        elif key in TABLE_KEYS:
+            proc_tables_key(sql_variables.tables, key, value)
+        elif key == 'excluded_columns' and isinstance(value, list):
+            sql_variables.columns.__dict__.update({'excluded': value})
+        else:
+            apply_default_value(variables, key, value)
+
+
+def tables_attr(key: str) -> str:
+    """Maps a config key to the Tables attribute it fills"""
+    return 'included' if 'included' in key else 'excluded'
 
 
 def proc_tables_key(tables, key, value) -> None:
@@ -144,18 +152,6 @@ def proc_tables_key(tables, key, value) -> None:
     Supports both current dict format ({'table': ['column1', ...]}) and
     legacy list format (['table1', 'table2'])."""
     if isinstance(value, dict):
-        attr = 'included' if 'included' in key else 'excluded'
-        tables.__dict__.update({attr: value})
+        tables.__dict__.update({tables_attr(key): value})
     elif isinstance(value, list):
-        attr = 'included' if 'included' in key else 'excluded'
-        tables.__dict__.update({attr: {name: [] for name in value}})
-
-
-def proc_lineedit_mapping(lineedit_mapping, key, value):
-    """Process key if it in lineedit_mapping keys"""
-    first = key.split('.')[0]
-    second = key.split('.')[1]
-    instance_type = lineedit_mapping.get(key).__dict__.get(first)
-    if isinstance(instance_type, SqlAlchemyHelper):
-        creds = instance_type.credentials
-        creds.__dict__.update({second: value})
+        tables.__dict__.update({tables_attr(key): {name: [] for name in value}})
