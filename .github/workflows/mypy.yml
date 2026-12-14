@@ -1,6 +1,9 @@
-name: mypy
+﻿name: mypy
 
 on: [push]
+
+permissions:
+  contents: read
 
 jobs:
   build:

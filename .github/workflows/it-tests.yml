@@ -1,6 +1,9 @@
-name: integration tests
+﻿name: integration tests
 
 on: [push]
+
+permissions:
+  contents: read
 
 jobs:
   it-tests:

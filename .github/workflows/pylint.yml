@@ -1,6 +1,9 @@
-name: pylint
+﻿name: pylint
 
 on: [push]
+
+permissions:
+  contents: read
 
 jobs:
   build:
