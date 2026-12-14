@@ -65,7 +65,7 @@ def test_get_engine_int_port():
     assert engine.url.port == 3306
 
 
-def test_warming_up_disposes_and_resets_meta():
+def test_warming_up_disposes_and_resets_meta(monkeypatch):
     """warming_up disposes old engine and replaces MetaData (no stale tables)"""
     credentials = SqlCredentials(host='127.0.0.1', port='3306', user='user',
                                  password='pass', base='db')
@@ -75,9 +75,9 @@ def test_warming_up_disposes_and_resets_meta():
     helper.engine = old_engine
     helper.meta = old_meta
     new_engine = MagicMock()
-    helper.get_engine = lambda: new_engine
-    helper.get_databases = lambda: []
-    helper.get_tables = lambda: {}
+    monkeypatch.setattr(helper, 'get_engine', lambda: new_engine)
+    monkeypatch.setattr(helper, 'get_databases', lambda: [])
+    monkeypatch.setattr(helper, 'get_tables', lambda: {})
     helper.warming_up()
     old_engine.dispose.assert_called_once()
     assert helper.engine is new_engine

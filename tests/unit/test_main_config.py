@@ -33,7 +33,7 @@ def test_transform_text_only_commas():
 
 def test_set_value_list():
     """list type stores normalized list of strings, single value becomes list"""
-    store = {}
+    store: dict = {}
     set_value(FakeWidget('b, a'), store, 'excluded', list)
     assert store == {'excluded': ['b', 'a']}
     set_value(FakeWidget('solo'), store, 'columns', list)
@@ -42,14 +42,14 @@ def test_set_value_list():
 
 def test_set_value_str():
     """str type stores plain string"""
-    store = {}
+    store: dict = {}
     set_value(FakeWidget('C:\\logs'), store, 'path', str)
     assert store == {'path': 'C:\\logs'}
 
 
 def test_set_value_int():
     """int type stores converted int"""
-    store = {}
+    store: dict = {}
     set_value(FakeWidget('42'), store, 'comparing_step', int)
     assert store == {'comparing_step': 42}
 
@@ -119,7 +119,7 @@ class FakeCheckBox:  # pylint: disable=too-few-public-methods,invalid-name
 
 def test_set_check_box_value():
     """Checkbox state is stored by key"""
-    store = {}
+    store: dict = {}
     Configuration.set_check_box_value(FakeCheckBox(True), store, 'check_schema')
     Configuration.set_check_box_value(FakeCheckBox(False), store, 'fail_fast')
     assert store == {'check_schema': True, 'fail_fast': False}
@@ -127,7 +127,7 @@ def test_set_check_box_value():
 
 def make_config_with_line_edits(included_text):
     """Builds Configuration with fake included/excluded line edits"""
-    excluded_states = []
+    excluded_states: list = []
     excluded = SimpleNamespace(text=lambda: '', setEnabled=excluded_states.append)
     config = make_configuration()
     config.ui_elements = SimpleNamespace(line_edits=SimpleNamespace(
@@ -153,7 +153,7 @@ def test_disable_exclude_enables_when_included_empty():
 def test_load_another_line_edits_joins_excluded_with_hard_excluded():
     """Excluded line edit shows both excluded and hard_excluded tables"""
     config = make_configuration()
-    written = {}
+    written: dict = {}
     line_edits = SimpleNamespace(
         included_tables=SimpleNamespace(setText=lambda t: written.__setitem__('included', t)),
         excluded_tables=SimpleNamespace(setText=lambda t: written.__setitem__('excluded', t)),

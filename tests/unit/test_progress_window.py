@@ -20,17 +20,17 @@ def make_variables(monkeypatch, tmp_path, compare_list):
     """Returns real Variables wired to tmp_path and fake compare functions"""
     monkeypatch.setenv('COMPARATOR_RESULTS_DIR', str(tmp_path / 'results'))
     variables = Variables()
-    variables.sql_variables.directories.metadata_dir = str(tmp_path)
-    variables.sql_variables.directories.data_dir = str(tmp_path)
+    directories = variables.system_config.directories
+    directories.metadata_dir = str(tmp_path)
+    directories.data_dir = str(tmp_path)
     variables.default_values.checks_customization.update({'check_schema': True})
     variables.default_values.selected_schema_columns = ['a']
-    tables = variables.sql_variables.tables
-    tables.__dict__.update({'get_compare': lambda: compare_list})
-    sql_variables = variables.sql_variables
-    sql_variables.__dict__.update({
-        'compare_table_metadata': lambda table, columns: pd.DataFrame({'a': [1]}),
-        'compare_data': lambda table, excluded_columns=None: pd.DataFrame({'a': [1]}),
-    })
+    monkeypatch.setattr(variables.sql_variables.tables, 'get_compare',
+                        lambda: compare_list)
+    monkeypatch.setattr(variables.sql_variables, 'compare_table_metadata',
+                        lambda table, columns: pd.DataFrame({'a': [1]}))
+    monkeypatch.setattr(variables.sql_variables, 'compare_data',
+                        lambda table, excluded_columns=None: pd.DataFrame({'a': [1]}))
     return variables
 
 

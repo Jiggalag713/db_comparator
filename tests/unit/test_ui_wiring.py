@@ -83,6 +83,11 @@ def test_uielements_smoke_and_toggle():
     """UIElements constructs with default state; unchecking check_entities
     disables dependent check_reports"""
     elements = UIElements()
-    assert elements.checkboxes.get('check_schema').isChecked()
-    elements.checkboxes.get('check_entities').setChecked(False)
-    assert not elements.checkboxes.get('check_reports').isEnabled()
+    check_schema = elements.checkboxes.get('check_schema')
+    check_entities = elements.checkboxes.get('check_entities')
+    check_reports = elements.checkboxes.get('check_reports')
+    assert check_schema is not None and check_entities is not None
+    assert check_reports is not None
+    assert check_schema.isChecked()
+    check_entities.setChecked(False)
+    assert not check_reports.isEnabled()

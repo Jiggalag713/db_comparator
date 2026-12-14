@@ -15,6 +15,7 @@ def load_verify_results():
     """Loads verify_results module from tests/integration by path"""
     path = Path(__file__).parents[1] / 'integration' / 'verify_results.py'
     spec = importlib.util.spec_from_file_location('verify_results', path)
+    assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
