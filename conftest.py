@@ -11,7 +11,7 @@ def default_variables():
     return Variables()
 
 
-@pytest.fixture(scope='session')
+@pytest.fixture(scope='function')
 def variables():
     """Returns filled Variable class instance"""
     inst = Variables()
@@ -48,7 +48,7 @@ def variables():
     return inst
 
 
-@pytest.fixture(scope='session')
+@pytest.fixture(scope='function')
 def table_calculation():
     """Returns table_calculation instance"""
     table_calc = TableCalculation(Variables())
