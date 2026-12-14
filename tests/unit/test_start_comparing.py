@@ -1,0 +1,93 @@
+"""Module contains tests for start_comparing"""
+import logging
+import os
+from datetime import timedelta
+from types import SimpleNamespace
+
+import pandas as pd
+
+from logic.start_comparing import check_table_data, check_table_metadata, \
+    check_tables_data, check_tables_metadata
+
+LOGGER = logging.getLogger('test_start_comparing')
+
+
+class FakeProgressWindow:
+    """Captures thread-safe progress window calls"""
+
+    def __init__(self):
+        self.calls = []
+
+    def set_comparing_title(self, title):
+        self.calls.append(('title', title))
+
+    def set_schema_progress(self, completed):
+        self.calls.append(('schema_progress', completed))
+
+    def set_schema_label(self, message):
+        self.calls.append(('schema_label', message))
+
+    def set_data_progress(self, completed):
+        self.calls.append(('data_progress', completed))
+
+    def set_data_label(self, message):
+        self.calls.append(('data_label', message))
+
+    def set_result_label(self, message, link):
+        self.calls.append(('result_label', link))
+
+
+def make_variables(result_dir, result):
+    """Builds variables mock with predefined comparison result"""
+    return SimpleNamespace(
+        default_values=SimpleNamespace(selected_schema_columns=['column_name']),
+        sql_variables=SimpleNamespace(
+            logger=LOGGER,
+            compare_table_metadata=lambda table, columns: result,
+            compare_data=lambda table: result),
+        system_config=SimpleNamespace(
+            directories=SimpleNamespace(metadata_dir=f'{result_dir}{os.sep}',
+                                        data_dir=f'{result_dir}{os.sep}')))
+
+
+def test_check_tables_metadata_empty():
+    """check_tables_metadata returns zero timedelta for empty tables list"""
+    variables = SimpleNamespace(sql_variables=SimpleNamespace(logger=LOGGER))
+    assert check_tables_metadata(variables, [], None) == timedelta(0)
+
+
+def test_check_tables_data_empty():
+    """check_tables_data returns zero timedelta for empty tables list"""
+    variables = SimpleNamespace(sql_variables=SimpleNamespace(logger=LOGGER))
+    assert check_tables_data(variables, [], None) == timedelta(0)
+
+
+def test_check_table_metadata(tmp_path):
+    """check_table_metadata writes diff to file and updates progress"""
+    diff = pd.DataFrame({'column_name': ['a']})
+    variables = make_variables(tmp_path, diff)
+    progress = FakeProgressWindow()
+    check_table_metadata('first', ['first'], variables, progress)
+    assert (tmp_path / 'first.html').exists()
+    assert ('schema_progress', 100) in progress.calls
+    assert ('result_label', True) in progress.calls
+
+
+def test_check_table_data(tmp_path):
+    """check_table_data writes diff to file and updates progress"""
+    diff = pd.DataFrame({'a': [1, 2]})
+    variables = make_variables(tmp_path, diff)
+    progress = FakeProgressWindow()
+    check_table_data('first', ['first'], variables, progress)
+    assert (tmp_path / 'first.html').exists()
+    assert ('data_progress', 100) in progress.calls
+    assert ('result_label', True) in progress.calls
+
+
+def test_check_table_data_no_diff(tmp_path):
+    """check_table_data does not write file when tables are equal"""
+    variables = make_variables(tmp_path, pd.DataFrame())
+    progress = FakeProgressWindow()
+    check_table_data('first', ['first'], variables, progress)
+    assert not (tmp_path / 'first.html').exists()
+    assert ('result_label', True) not in progress.calls

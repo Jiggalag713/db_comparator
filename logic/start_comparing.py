@@ -2,7 +2,6 @@
 import logging
 
 from datetime import datetime, timedelta, timezone
-from PyQt5.QtWidgets import QApplication
 
 from helpers.helper import write_to_file
 
@@ -29,14 +28,14 @@ def check_tables_metadata(variables, tables, progress_window):
         return timedelta(0)
     schema_start_time = datetime.now(timezone.utc)
     if progress_window is not None:
-        progress_window.setWindowTitle("Comparing metadata...")
+        progress_window.set_comparing_title("Comparing metadata...")
     for table in tables:
         check_table_metadata(table, tables, variables, progress_window)
     schema_comparing_time = datetime.now(timezone.utc) - schema_start_time
     logger.info(f'Comparing of schemas finished in {schema_comparing_time}')
     if progress_window is not None:
-        progress_window.schema_label.setText(f'Schemas successfully compared '
-                                             f'in {schema_comparing_time}...')
+        progress_window.set_schema_label(f'Schemas successfully compared '
+                                         f'in {schema_comparing_time}...')
     return schema_comparing_time
 
 
@@ -51,13 +50,11 @@ def check_table_metadata(table, tables, variables, progress_window):
     if tables.index(table) + 1 == len(tables):
         completed = 100
     if progress_window is not None:
-        progress_window.progress_schema.setValue(completed)
-        progress_window.schema_label.setText(f'Processing of {table} table...')
+        progress_window.set_schema_progress(completed)
+        progress_window.set_schema_label(f'Processing of {table} table...')
         if diff_wrote:
-            progress_window.result_label.setOpenExternalLinks(True)
             link = f'<a href={metadata_dir}{table}.html>{metadata_dir}{table}.html</a>'
-            progress_window.result_label.setText(f' Result of comparing wrote to {link}')
-        QApplication.processEvents()
+            progress_window.set_result_label(f' Result of comparing wrote to {link}', True)
     logger.info(f'Checked table {table}, {completed}% of total tables')
 
 
@@ -69,14 +66,14 @@ def check_tables_data(variables, tables, progress_window):
         return timedelta(0)
     data_start_time = datetime.now(timezone.utc)
     if progress_window is not None:
-        progress_window.setWindowTitle("Comparing data...")
+        progress_window.set_comparing_title("Comparing data...")
     for table in tables:
         check_table_data(table, tables, variables, progress_window)
     data_comparing_time = datetime.now(timezone.utc) - data_start_time
     logger.info(f'Comparing of data finished in {data_comparing_time}')
     if progress_window is not None:
-        progress_window.data_label.setText(f'Data successfully compared '
-                                           f'in {data_comparing_time}...')
+        progress_window.set_data_label(f'Data successfully compared '
+                                       f'in {data_comparing_time}...')
     return data_comparing_time
 
 
@@ -90,11 +87,9 @@ def check_table_data(table, tables, variables, progress_window):
     if tables.index(table) + 1 == len(tables):
         completed = 100
     if progress_window is not None:
-        progress_window.progress_data.setValue(completed)
-        progress_window.data_label.setText(f'Processing of {table} table...')
+        progress_window.set_data_progress(completed)
+        progress_window.set_data_label(f'Processing of {table} table...')
         if diff_wrote:
-            progress_window.result_label.setOpenExternalLinks(True)
             link = f'<a href={data_dir}{table}.html>{data_dir}{table}.html</a>'
-            progress_window.result_label.setText(f' Result of comparing wrote to {link}')
-        QApplication.processEvents()
+            progress_window.set_result_label(f' Result of comparing wrote to {link}', True)
     logger.info(f'Checked table {table}, {completed}% of total tables')
