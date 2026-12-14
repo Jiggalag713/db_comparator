@@ -17,7 +17,7 @@ def result_dict(variables):
             'check_schema': default_values.checks_customization.get('check_schema'),
             'comparing_step': default_values.constants.get('comparing_step'),
             'depth_report_check': default_values.constants.get('depth_report_check'),
-            # 'excluded_columns': variables.sql_variables.columns.excluded,
+            'excluded_columns': sql_variables.columns.excluded,
             'excluded': sql_variables.tables.excluded,
             'fail_fast': default_values.checks_customization.get('fail_fast'),
             'included': sql_variables.tables.included,

@@ -25,11 +25,11 @@ def save_configuration(variables: Variables) -> Dict:
                 config.update({key: value})
     for key in sql_variables.columns.__dict__:
         if key in ['excluded']:
-            value = sql_variables.tables.__dict__.get(key)
+            value = sql_variables.columns.__dict__.get(key)
             if isinstance(value, list):
                 if '' in value:
                     value.remove('')
-                config.update({key: value})
+                config.update({'excluded_columns': value})
     config.update(variables_to_json(variables))
     config.update(serialize_check_customization_state(variables.default_values))
     return config
@@ -112,10 +112,7 @@ def deserialize_config(variables, config: Dict) -> None:
                 'test.port': sql_variables,
                 'test.user': sql_variables,
                 'test.password': sql_variables,
-                'test.base': sql_variables,
-                'included_tables': sql_variables.tables,
-                'excluded_tables': sql_variables.tables,
-                'excluded_columns': sql_variables.tables
+                'test.base': sql_variables
             }
             checkbox_mapping = {
                 'check_schema': default_values.checks_customization,
@@ -132,6 +129,10 @@ def deserialize_config(variables, config: Dict) -> None:
             }
             if key in lineedit_mapping:
                 proc_lineedit_mapping(lineedit_mapping, key, value)
+            elif key in ('included', 'excluded', 'included_tables', 'excluded_tables'):
+                proc_tables_key(sql_variables.tables, key, value)
+            elif key == 'excluded_columns' and isinstance(value, list):
+                sql_variables.columns.__dict__.update({'excluded': value})
             elif key in checkbox_mapping:
                 check_box_pack = checkbox_mapping.get(key)
                 if isinstance(check_box_pack, dict):
@@ -148,6 +149,17 @@ def deserialize_config(variables, config: Dict) -> None:
                 default_values.selected_schema_columns = value
             elif 'mode' in key:
                 default_values.mode = value
+
+
+def proc_tables_key(tables, key, value) -> None:
+    """Fills tables.included / tables.excluded from config value.
+    Supports both current dict format ({'table': ['column1', ...]}) and
+    legacy list format (['table1', 'table2'])."""
+    if isinstance(value, dict):
+        tables.__dict__.update({key: value})
+    elif isinstance(value, list):
+        attr = 'included' if 'included' in key else 'excluded'
+        tables.__dict__.update({attr: {name: [] for name in value}})
 
 
 def proc_lineedit_mapping(lineedit_mapping, key, value):
