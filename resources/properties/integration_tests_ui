@@ -17,6 +17,21 @@
         "one_differ_record": [
             "first_column",
             "second_column"
+        ],
+        "different_columns": [
+            "column1",
+            "column2",
+            "column3"
+        ],
+        "different_column_names": [
+            "column1",
+            "column2",
+            "column3"
+        ],
+        "different_types": [
+            "column1",
+            "column2",
+            "column3"
         ]
     },
     "excluded": {},

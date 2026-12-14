@@ -10,7 +10,7 @@ runs:
   steps:
     - if: ${{ inputs.poetry-version == 'latest' }}
       run: |
-        pip install -U poetry
+        pip install "poetry>=2.0,<3"
       shell: bash
     - if: ${{ inputs.poetry-version != 'latest' }}
       run: |

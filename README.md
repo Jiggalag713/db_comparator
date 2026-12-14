@@ -8,7 +8,7 @@ Application for comparing mysql databases and viewing differences
 sudo apt-get install python3
 ```
 
-3. Install [docker](https://www.digitalocean.com/community/tutorials/how-to-install-and-use-docker-on-ubuntu-22-04) and [docker-compose](https://www.digitalocean.com/community/tutorials/how-to-install-and-use-docker-compose-on-ubuntu-22-04).
+3. Install [docker](https://www.digitalocean.com/community/tutorials/how-to-install-and-use-docker-on-ubuntu-22-04) and [docker compose](https://www.digitalocean.com/community/tutorials/how-to-install-and-use-docker-compose-on-ubuntu-22-04).
 
 4. Install mysql-server. Ubuntu:
 
@@ -66,7 +66,7 @@ Sequence run pylint, mypy, pytest:
 make checks
 ```
 
-Run integration tests(in docker-compose):
+Run integration tests(in docker compose):
 
 ```
 make run-it-tests
@@ -75,7 +75,7 @@ make run-it-tests
 it-tests report:
 
 HTML reports of it-test comparison are saved to `./it-results/`
-(see docker-compose volumes), comparator output is streamed to console.
+(see docker compose volumes), comparator output is streamed to console.
 
 shut down it-test compose:
 

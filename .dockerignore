@@ -1,0 +1,9 @@
+.git
+.idea
+.opencode
+**/__pycache__
+it-results
+test_results
+review.md
+review2.md
+docs

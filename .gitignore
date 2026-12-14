@@ -18,6 +18,8 @@ venv/
 *.log
 logs/
 comparison_results/
+it-results/
+test_results/
 
 # OS files
 .DS_Store

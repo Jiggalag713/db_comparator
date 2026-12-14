@@ -1729,4 +1729,4 @@ typing-extensions = {version = ">=4.13.2", markers = "python_version < \"3.11\""
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.10"
-content-hash = "ce80cb794bdc9748571734cf0a0864241f1a1ebda51bc6c83ab326dd8986aca6"
+content-hash = "e8ee6673f28e5f8fdb901c28bc361b243bed85e99cc3e0e8de4412cfb987f1b9"

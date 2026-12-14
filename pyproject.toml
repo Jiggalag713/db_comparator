@@ -35,9 +35,6 @@ dev = [
 [tool.poetry]
 package-mode = false
 
-[tool.poetry.group.dev]
-optional = true
-
 [build-system]
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"

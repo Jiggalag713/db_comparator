@@ -21,8 +21,13 @@ class Directories:
 
     def set_result_dir(self) -> str:
         """Method returns path to service directory,
-        intended for storing results of database comparing"""
+        intended for storing results of database comparing.
+        Env var COMPARATOR_RESULTS_DIR (absolute path) overrides the base directory."""
         timestamp = datetime.now(timezone.utc).strftime('%Y-%m-%d_%H-%M-%S')
+        override = os.environ.get('COMPARATOR_RESULTS_DIR')
+        if override:
+            directory_name = os.path.join(override, timestamp) + os.sep
+            return self._mkdir(directory_name)
         if self.operating_system == "Windows":
             path = f"C:\\comparator\\comparison_results\\{timestamp}\\"
         else:
@@ -36,7 +41,15 @@ class Directories:
             directory_name = path
         else:
             directory_name = (os.path.expanduser('~') + path).replace(' ', '_')
-        Path(directory_name).mkdir(parents=True, exist_ok=True)
+        return self._mkdir(directory_name)
+
+    @staticmethod
+    def _mkdir(directory_name: str) -> str:
+        """Creates directory, raising clear error in case of failure"""
+        try:
+            Path(directory_name).mkdir(parents=True, exist_ok=True)
+        except OSError as err:
+            raise RuntimeError(f'Cannot create directory {directory_name!r}: {err}') from err
         return directory_name
 
     def set_dir(self, path: str):
@@ -47,5 +60,4 @@ class Directories:
         else:
             divider = "/"
         directory_name = self.result_dir + divider + path + divider
-        Path(directory_name).mkdir(parents=True, exist_ok=True)
-        return directory_name
+        return self._mkdir(directory_name)

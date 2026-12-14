@@ -1,11 +1,11 @@
-version: "3.9"
 services:
   comparator:
     build: .
     depends_on:
-      - mysql
-    links:
-      - mysql
+      mysql:
+        condition: service_healthy
+    environment:
+      COMPARATOR_RESULTS_DIR: /comparator/test_results
     volumes:
       - './it-results:/comparator/test_results'
 
@@ -16,7 +16,11 @@ services:
       MYSQL_ROOT_PASSWORD: test1
     ports:
       - '33006:3306'
-    expose:
-      - '3306'
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-ptest1"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
     # volumes:
     #   - './.mysql-data/db:/var/lib/mysql'
