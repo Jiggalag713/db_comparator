@@ -110,7 +110,7 @@ class ButtonsLogic:
 
     def check_host(self, is_prod: bool, sql_instance: SqlAlchemyHelper) -> None:
         """Method implements common checking of connection"""
-        QApplication.setOverrideCursor(Qt.WaitCursor)
+        QApplication.setOverrideCursor(Qt.WaitCursor)  # type: ignore[attr-defined]
         try:
             sql_instance.warming_up()
             engine = sql_instance.engine

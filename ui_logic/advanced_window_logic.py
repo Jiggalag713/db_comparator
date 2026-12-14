@@ -98,7 +98,7 @@ class AdvancedWindowLogic:
     def set_schema_columns(self):
         """Sets schema columns"""
         if not self.default_values.schema_columns:
-            QApplication.setOverrideCursor(Qt.WaitCursor)
+            QApplication.setOverrideCursor(Qt.WaitCursor)  # type: ignore[attr-defined]
             try:
                 self.default_values.schema_columns = self.get_schema_columns()
             finally:

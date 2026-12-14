@@ -10,7 +10,7 @@ class ClickableLineEdit(QLineEdit):
     def event(self, event):
         """Emits clicked on left mouse button press"""
         if (event.type() == QEvent.Type.MouseButtonPress
-                and event.button() == Qt.LeftButton
+                and event.button() == Qt.LeftButton  # type: ignore[attr-defined]
                 and self.isEnabled()):
             self.clicked.emit()
         return super().event(event)

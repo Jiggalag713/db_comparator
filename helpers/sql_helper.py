@@ -112,7 +112,7 @@ class SqlAlchemyHelper:
 class SqlCredentials:
     """Class intended for storing SQL credentials"""
     host: str = ''
-    port: str = ''
+    port: str | int = ''
     user: str = ''
     password: str = ''
     base: str = ''
