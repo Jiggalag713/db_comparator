@@ -1,5 +1,6 @@
 """Module contains tests for df_compare_helper"""
 import logging
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
@@ -80,3 +81,27 @@ def test_get_dataframes_diff_column_mismatch():
     test = pd.DataFrame({'a': [1], 'b': ['x']})
     actual = df_compare_helper.get_dataframes_diff(prod, test, LOGGER)
     assert len(actual) == 2, f'AR is {len(actual)} ER is 2'
+
+
+def test_get_table_data_dataframe_excluded_columns(sqlite_engine):
+    """get_table_data_dataframe drops excluded columns present in the table"""
+    actual = df_compare_helper.get_table_data_dataframe('first', sqlite_engine, LOGGER,
+                                                        excluded_columns=['b', 'missing.col'])
+    assert list(actual.columns) == ['a'], f'AR is {list(actual.columns)} ER is ["a"]'
+
+
+def test_get_metadata_dataframe_diff_uses_configured_base(monkeypatch):
+    """Schema query must filter information_schema by configured base name,
+    not by hardcoded 'prod'/'test'"""
+    captured = []
+
+    def fake_get_schema(instance_type, table, engine, columns):
+        captured.append(instance_type)
+        return pd.DataFrame()
+
+    monkeypatch.setattr(df_compare_helper, 'get_table_schema_dataframe', fake_get_schema)
+    prod = SimpleNamespace(credentials=SimpleNamespace(base='my_prod_db'), engine=None)
+    test = SimpleNamespace(credentials=SimpleNamespace(base='my_test_db'), engine=None)
+    df_compare_helper.get_metadata_dataframe_diff(prod, test, 'table1', [], LOGGER)
+    assert set(captured) == {'my_prod_db', 'my_test_db'}, \
+        f'AR is {captured} ER is ["my_prod_db", "my_test_db"]'

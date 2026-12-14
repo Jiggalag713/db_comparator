@@ -9,7 +9,7 @@ IDENTIFIER_PATTERN = re.compile(r'^[A-Za-z0-9_$]+$')
 
 def validate_identifier(name, kind) -> str:
     """Checks that given identifier is safe to use in SQL query, returns it as string"""
-    if not IDENTIFIER_PATTERN.match(str(name)):
+    if not IDENTIFIER_PATTERN.fullmatch(str(name)):
         raise ValueError(f'Unsafe {kind} name: {name!r}')
     return str(name)
 
@@ -27,8 +27,10 @@ def get_table_schema_dataframe(instance_type, table, engine, columns):
     return dataframe
 
 
-def get_table_data_dataframe(table, engine, logger):
-    """Returns dataframe with all data red from proper table"""
+def get_table_data_dataframe(table, engine, logger, excluded_columns=None):
+    """Returns dataframe with all data red from proper table.
+    Columns listed in excluded_columns ('table.column' or bare 'column')
+    are dropped from the result before comparing."""
     if engine is None:
         logger.error('Engine is not created, data of table %s is not read...', table)
         return pd.DataFrame()
@@ -36,13 +38,19 @@ def get_table_data_dataframe(table, engine, logger):
     query = text(f'select * from `{table}`')
     with engine.connect() as conn:
         dataframe = pd.read_sql(sql=query, con=conn)
+    if excluded_columns:
+        drop = [column for column in excluded_columns if column in dataframe.columns]
+        if drop:
+            dataframe = dataframe.drop(columns=drop)
     return dataframe
 
 
 def get_metadata_dataframe_diff(prod_instance, test_instance, table, columns, logger):
     """Method implements comparing of two tables schemas using dataframes"""
-    prod_schema = get_table_schema_dataframe('prod', table, prod_instance.engine, columns)
-    test_schema = get_table_schema_dataframe('test', table, test_instance.engine, columns)
+    prod_schema = get_table_schema_dataframe(prod_instance.credentials.base, table,
+                                             prod_instance.engine, columns)
+    test_schema = get_table_schema_dataframe(test_instance.credentials.base, table,
+                                             test_instance.engine, columns)
     result = get_dataframes_diff(prod_schema, test_schema, logger)
     return result
 
