@@ -1,0 +1,24 @@
+# IDE
+.idea/
+
+# OpenCode
+.opencode/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+
+# Virtual environments
+venv/
+.venv/
+
+# Logs and results
+*.log
+logs/
+comparison_results/
+
+# OS files
+.DS_Store
+Thumbs.db
