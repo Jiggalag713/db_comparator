@@ -78,3 +78,86 @@ def test_set_tables_value_empty_clears():
     tables = SimpleNamespace(excluded={'old': []})
     set_tables_value(FakeWidget(''), tables, 'excluded')
     assert tables.excluded == {}
+
+
+def make_configuration():
+    """Builds Configuration without Qt UIElements"""
+    return Configuration.__new__(Configuration)
+
+
+def test_set_sql_related_value_joins_list():
+    """Comma-separated credential becomes joined plain string"""
+    config = make_configuration()
+    credentials = SimpleNamespace()
+    instance = SimpleNamespace(host=FakeWidget('a, b'))
+    config.set_sql_related_value(instance, credentials, 'host')
+    assert credentials.host == 'a,b'
+
+
+def test_set_sql_related_value_plain_string():
+    """Plain credential stays a string"""
+    config = make_configuration()
+    credentials = SimpleNamespace()
+    instance = SimpleNamespace(port=FakeWidget('3306'))
+    config.set_sql_related_value(instance, credentials, 'port')
+    assert credentials.port == '3306'
+
+
+class FakeCheckBox:
+    """Mimics QCheckBox.isChecked() interface"""
+
+    def __init__(self, checked):
+        self._checked = checked
+
+    def isChecked(self):
+        return self._checked
+
+
+def test_set_check_box_value():
+    """Checkbox state is stored by key"""
+    store = {}
+    Configuration.set_check_box_value(FakeCheckBox(True), store, 'check_schema')
+    Configuration.set_check_box_value(FakeCheckBox(False), store, 'fail_fast')
+    assert store == {'check_schema': True, 'fail_fast': False}
+
+
+def make_config_with_line_edits(included_text):
+    """Builds Configuration with fake included/excluded line edits"""
+    excluded_states = []
+    excluded = SimpleNamespace(text=lambda: '', setEnabled=excluded_states.append)
+    config = make_configuration()
+    config.ui_elements = SimpleNamespace(line_edits=SimpleNamespace(
+        included_tables=FakeWidget(included_text),
+        excluded_tables=excluded))
+    return config, excluded_states
+
+
+def test_disable_exclude_disables_when_included_filled():
+    """excluded_tables is disabled while included_tables is not empty"""
+    config, states = make_config_with_line_edits('a, b')
+    config.disable_exclude()
+    assert states == [False]
+
+
+def test_disable_exclude_enables_when_included_empty():
+    """excluded_tables is enabled again when included_tables is cleared"""
+    config, states = make_config_with_line_edits('')
+    config.disable_exclude()
+    assert states == [True]
+
+
+def test_load_another_line_edits_joins_excluded_with_hard_excluded():
+    """Excluded line edit shows both excluded and hard_excluded tables"""
+    config = make_configuration()
+    written = {}
+    line_edits = SimpleNamespace(
+        included_tables=SimpleNamespace(setText=lambda t: written.__setitem__('included', t)),
+        excluded_tables=SimpleNamespace(setText=lambda t: written.__setitem__('excluded', t)),
+        excluded_columns=SimpleNamespace(setText=lambda t: written.__setitem__('columns', t)))
+    config.ui_elements = SimpleNamespace(line_edits=line_edits)
+    config.variables = SimpleNamespace(sql_variables=SimpleNamespace(
+        tables=SimpleNamespace(included={'t1': []}, excluded={'t2': []},
+                               hard_excluded={'t3': []}),
+        columns=SimpleNamespace(excluded=['t2.col'])))
+    config.load_another_line_edits()
+    assert written == {'included': 't1', 'excluded': 't2,t3', 'columns': 't2.col'}
