@@ -4,7 +4,9 @@ import os
 
 def test_element_position():
     """Check if locations for some elements are same"""
-    with open(f'{(os.getcwd())}/ui_elements/elements_position.py', 'r', encoding="utf-8") as file:
+    elements_path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                 '..', '..', 'ui_elements', 'elements_position.py')
+    with open(elements_path, 'r', encoding="utf-8") as file:
         content = file.readlines()
         positions = {}
         errors = []

@@ -13,10 +13,6 @@ class Buttons:
         self.btn_check_test = QPushButton('Check test')
         self.set_tooltips()
 
-    def set_shortcuts(self) -> None:
-        """Method intended """
-        self.btn_set_configuration.setShortcut('Ctrl+G')
-
     def set_tooltips(self) -> None:
         """Method intended for setting tooltips"""
         self.btn_clear_all.setToolTip('Reset all fields to default values')

@@ -26,9 +26,12 @@ class SystemConfig:
         return "Linux"
 
     def get_logger(self) -> logging.Logger:
-        """Method returns logger"""
+        """Method returns logger. Handlers are added only once —
+        repeated Variables() creation must not duplicate log lines"""
         logger = logging.getLogger("db_comparator")
         logger.setLevel(level=self.logging_level)
+        if logger.handlers:
+            return logger
         formatter = logging.Formatter('%(asctime)s [%(levelname)s] - %(message)s')
         stream_handler = logging.StreamHandler()
         stream_handler.setFormatter(formatter)

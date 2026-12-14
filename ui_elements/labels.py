@@ -22,10 +22,6 @@ class Labels:
                                          'be compared during checking')
         self.checking_mode.setToolTip('Select type of checking')
 
-    def prepare_labels(self) -> None:
-        """Method intended for some label logic"""
-        return
-
 
 class SqlLabels:
     """Intended for specific labels, related to sql variables"""
