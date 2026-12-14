@@ -116,7 +116,7 @@ class ButtonsLogic:
                     self.main_ui.labels.test.base.show()
                     self.main_ui.line_edits.test.base.show()
                 self.logger.info(f"Connection to {sql_instance.credentials.host}:"
-                                 f"{sql_instance.credentials.host} "
+                                 f"{sql_instance.credentials.port} "
                                  f"established successfully!")
                 self.change_bar_message(is_prod, True, sql_instance)
             else:
@@ -157,18 +157,16 @@ class ButtonsLogic:
     def change_bar_message(self, stage_type: bool, value: bool,
                            sql_instance: SqlAlchemyHelper) -> None:
         """Method implements changing of message, displayed in status bar"""
-        current_message = self.status_bar.currentMessage().split(', ')
+        current_parts = [part for part in self.status_bar.currentMessage().split(', ') if part]
         host_db = f'{sql_instance.credentials.host}:{sql_instance.credentials.base}'
+        status = 'connected' if value else 'disconnected'
         if stage_type:
-            if value:
-                self.status_bar.showMessage(f'{host_db} connected, {current_message[1]}')
-            else:
-                self.status_bar.showMessage(f'{host_db} disconnected, {current_message[1]}')
+            other = current_parts[1] if len(current_parts) > 1 else ''
+            message = f'{host_db} {status}' + (f', {other}' if other else '')
         else:
-            if value:
-                self.status_bar.showMessage(f'{current_message[0]}, {host_db} connected')
-            else:
-                self.status_bar.showMessage(f'{current_message[0]}, {host_db} disconnected')
+            other = current_parts[0] if current_parts else ''
+            message = (f'{other}, ' if other else '') + f'{host_db} {status}'
+        self.status_bar.showMessage(message)
         sql_instance.warming_up()
         if all([self.variables.sql_variables.prod.tables,
                 self.variables.sql_variables.test.tables]):
