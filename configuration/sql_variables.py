@@ -34,19 +34,27 @@ class SqlVariables:
         """Print warning logs about differs columns"""
         host = self.prod.credentials.host
         base = self.prod.credentials.base
-        self.logger.warning(f"There is some unique columns in {host / base} "
+        self.logger.warning(f"There is some unique columns in {host}:{base} "
                             f"table {table}: {','.join(uniques)}")
 
     def compare_data(self, table: str) -> pd.DataFrame:
         """Method intended to compare data of two tables"""
         start_time = datetime.now(timezone.utc)
-        start_table_check_time = datetime.now(timezone.utc)
         self.logger.info(f"Table {table} processing started now...")
-        checking_time = datetime.now(timezone.utc) - start_table_check_time
-        self.logger.info(f"Table {table} checked in {checking_time}...")
+        if self.prod.engine is None or self.test.engine is None:
+            self.logger.error('Engine is not created for one of instances, '
+                              'table %s data is not compared...', table)
+            return pd.DataFrame()
+        prod_data = df_compare_helper.get_table_data_dataframe(table,
+                                                               self.prod.engine,
+                                                               self.logger)
+        test_data = df_compare_helper.get_table_data_dataframe(table,
+                                                               self.test.engine,
+                                                               self.logger)
+        result = df_compare_helper.get_dataframes_diff(prod_data, test_data, self.logger)
         data_comparing_time = datetime.now(timezone.utc) - start_time
-        self.logger.info(f'Comparing finished in {data_comparing_time}')
-        return pd.DataFrame()
+        self.logger.info(f'Table {table} checked, comparing finished in {data_comparing_time}')
+        return result
 
 
 @dataclass

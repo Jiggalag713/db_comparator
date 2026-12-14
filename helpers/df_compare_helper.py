@@ -1,5 +1,4 @@
-"""Module contains not worked implementation of comparing using dataframes"""
-import numpy as np
+"""Module contains implementation of comparing using dataframes"""
 import pandas as pd  # type: ignore
 
 
@@ -14,67 +13,35 @@ def get_table_schema_dataframe(instance_type, table, engine, columns):
     return dataframe
 
 
+def get_table_data_dataframe(table, engine, logger):
+    """Returns dataframe with all data red from proper table"""
+    if engine is None:
+        logger.error('Engine is not created, data of table %s is not read...', table)
+        return pd.DataFrame()
+    query = f'select * from `{table}`'
+    with engine.connect() as conn:
+        dataframe = pd.read_sql(sql=query, con=conn)
+    return dataframe
+
+
 def get_metadata_dataframe_diff(prod_instance, test_instance, table, columns, logger):
     """Method implements comparing of two tables schemas using dataframes"""
     prod_schema = get_table_schema_dataframe('prod', table, prod_instance.engine, columns)
     test_schema = get_table_schema_dataframe('test', table, test_instance.engine, columns)
-    pd.concat([prod_schema, test_schema]).drop_duplicates(keep=False)
     result = get_dataframes_diff(prod_schema, test_schema, logger)
     return result
-    # df_all = pd.concat([prod_columns.set_index('id'), test_columns.set_index('id')],
-    # axis='columns', keys=['First', 'Second'])
-    # if not any([prod_uniq, test_uniq]):
-    #     prod_columns.fillna(value=np.nan, inplace=True)
-    #     prod_columns = prod_columns.fillna(0)
-    #     test_columns.fillna(value=np.nan, inplace=True)
-    #     result_dataframe = pd.DataFrame([False])
-    #     try:
-    #         result_dataframe = (prod_columns == test_columns)
-    #     except ValueError as exception:
-    #         logger.warn(exception)
-    #     if all(result_dataframe):
-    #         return pd.DataFrame()
-    #     df_all = pd.concat([prod_columns, test_columns],
-    #                        axis='columns', keys=['First', 'Second'])
-    #     df_final = df_all.swaplevel(axis='columns')[prod_columns.columns[1:]]
-    #     df_final[(prod_columns != test_columns).any(1)].style.apply(highlight_diff, axis=None)
-    #     return df_final
-    # if prod_uniq:
-    #     return pd.DataFrame(list(prod_uniq))
-    # return pd.DataFrame(list(test_uniq))
 
 
-def get_dataframes_diff(prod_columns, test_columns, logger):
-    """Method implements comparing data of two tables using dataframes"""
-    # df_all = pd.concat([prod_columns.set_index('id'), test_columns.set_index('id')],
-    # axis='columns', keys=['First', 'Second'])
-    # prod_columns.fillna(value=np.nan, inplace=True)
-    # prod_columns = prod_columns.fillna(0)
-    # test_columns.fillna(value=np.nan, inplace=True)
-    # test_columns = test_columns.fillna(0)
-    # result_dataframe = prod_columns.compare(test_columns)
-    try:
-        result_dataframe = pd.DataFrame()
-        sorted_prod = prod_columns.sort_index().sort_index(axis=1)
-        sorted_test = test_columns.sort_index().sort_index(axis=1)
-        if not (sorted_prod == sorted_test).all().all():
-            result = sorted_prod.compare(sorted_test)
-            # df_all = pd.concat([prod_columns, test_columns], axis='columns',
-            #                    keys=['First', 'Second'])
-            # df_final = df_all.swaplevel(axis='COLUMN_NAME')[prod_columns.columns[1:]]
-            # df_all[(prod_columns != test_columns).any(1)].style.apply(highlight_diff, axis=None)
-            return result
-        if not result_dataframe.empty:
-            logger.debug('Dataframes differs!')
-        return result_dataframe
-    except ValueError as exception:
-        logger.warn(exception)
-        return pd.DataFrame()
-
-
-def highlight_diff(data, color='yellow'):
-    """Method intended for highlighting differences in dataframes"""
-    attr = f'background-color: {color}'
-    other = data.xs('First', axis='columns', level=-1)
-    return pd.DataFrame(np.where(data.ne(other, level=0), attr, ''),
-                        index=data.index, columns=data.columns)
+def get_dataframes_diff(prod_df, test_df, logger):
+    """Method implements symmetric diff of two dataframes rows.
+    Returns rows, which are present only in one of the dataframes.
+    Comparing is performed by full row match, row order does not matter.
+    If column sets differ, rows are aligned by union of columns
+    (missing values are filled with NaN) and take part in comparing as is."""
+    if prod_df.columns.tolist() != test_df.columns.tolist():
+        logger.warning(f'Column sets differ: prod - {prod_df.columns.tolist()}, '
+                       f'test - {test_df.columns.tolist()}')
+    result = pd.concat([prod_df, test_df]).drop_duplicates(keep=False)
+    if not result.empty:
+        logger.debug('Dataframes differ!')
+    return result
