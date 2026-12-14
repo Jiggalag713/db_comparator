@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pandas as pd
 
 from logic.start_comparing import check_table_data, check_table_metadata, \
-    check_tables_data, check_tables_metadata
+    check_tables_data, check_tables_metadata, start
 
 LOGGER = logging.getLogger('test_start_comparing')
 
@@ -40,9 +40,12 @@ class FakeProgressWindow:
 def make_variables(result_dir, result):
     """Builds variables mock with predefined comparison result"""
     return SimpleNamespace(
-        default_values=SimpleNamespace(selected_schema_columns=['column_name']),
+        default_values=SimpleNamespace(
+            selected_schema_columns=['column_name'],
+            checks_customization={'check_schema': True}),
         sql_variables=SimpleNamespace(
             logger=LOGGER,
+            tables=SimpleNamespace(get_compare=lambda: ['first']),
             columns=SimpleNamespace(excluded=[]),
             compare_table_metadata=lambda table, columns: result,
             compare_data=lambda table, excluded_columns=None: result),
@@ -52,15 +55,19 @@ def make_variables(result_dir, result):
 
 
 def test_check_tables_metadata_empty():
-    """check_tables_metadata returns zero timedelta for empty tables list"""
+    """check_tables_metadata returns zero timedelta and no counts for empty list"""
     variables = SimpleNamespace(sql_variables=SimpleNamespace(logger=LOGGER))
-    assert check_tables_metadata(variables, [], None) == timedelta(0)
+    elapsed, counts = check_tables_metadata(variables, [], None)
+    assert elapsed == timedelta(0)
+    assert counts == {}
 
 
 def test_check_tables_data_empty():
-    """check_tables_data returns zero timedelta for empty tables list"""
+    """check_tables_data returns zero timedelta and no counts for empty list"""
     variables = SimpleNamespace(sql_variables=SimpleNamespace(logger=LOGGER))
-    assert check_tables_data(variables, [], None) == timedelta(0)
+    elapsed, counts = check_tables_data(variables, [], None)
+    assert elapsed == timedelta(0)
+    assert counts == {}
 
 
 def test_check_table_metadata(tmp_path):
@@ -104,12 +111,41 @@ def test_check_table_metadata_no_diff(tmp_path):
 
 
 def test_check_tables_metadata_progress(tmp_path):
-    """Full loop over two tables reports 50% then 100% and writes both files"""
+    """Full loop over two tables reports 50% then 100%, writes both files, counts diffs"""
     diff = pd.DataFrame({'column_name': ['a']})
     variables = make_variables(tmp_path, diff)
     progress = FakeProgressWindow()
-    check_tables_metadata(variables, ['first', 'second'], progress)
+    elapsed, counts = check_tables_metadata(variables, ['first', 'second'], progress)
     assert (tmp_path / 'first.html').exists()
     assert (tmp_path / 'second.html').exists()
     assert ('schema_progress', 50) in progress.calls
     assert ('schema_progress', 100) in progress.calls
+    assert counts == {'first': 1, 'second': 1}
+    assert elapsed > timedelta(0)
+
+
+def test_start_returns_summary(tmp_path):
+    """start() returns per-table summary with schema and data diff counts"""
+    diff = pd.DataFrame({'a': [1]})
+    variables = make_variables(tmp_path, diff)
+    summary = start(variables, None)
+    assert summary == {'tables': {'first': {'schema_diff_rows': 1,
+                                            'data_diff_rows': 1}}}
+
+
+def test_start_summary_schema_disabled(tmp_path):
+    """start() puts None for schema counts when schema checking is disabled"""
+    diff = pd.DataFrame({'a': [1]})
+    variables = make_variables(tmp_path, diff)
+    variables.default_values.checks_customization = {'check_schema': False}
+    summary = start(variables, None)
+    assert summary == {'tables': {'first': {'schema_diff_rows': None,
+                                            'data_diff_rows': 1}}}
+
+
+def test_start_summary_empty_diff(tmp_path):
+    """start() reports zero counts and no schema counts when diff is empty"""
+    variables = make_variables(tmp_path, pd.DataFrame())
+    summary = start(variables, None)
+    assert summary == {'tables': {'first': {'schema_diff_rows': 0,
+                                            'data_diff_rows': 0}}}

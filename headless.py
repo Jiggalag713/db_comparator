@@ -63,7 +63,11 @@ def main() -> int:
         console_logger.error('No tables to compare found between databases, '
                              'check connection settings and included/excluded lists...')
         return 1
-    start(common_variables)
+    summary = start(common_variables)
+    summary_path = f'{common_variables.system_config.directories.result_dir}summary.json'
+    with open(summary_path, 'w', encoding='utf-8') as file:
+        json.dump(summary, file, indent=2)
+    console_logger.info(f'Comparing summary saved to {summary_path}')
     return 0
 
 
