@@ -1,4 +1,6 @@
 """Tests of ProgressWindow and ComparingThread interaction (V2 regression guards)"""
+import os
+
 import pandas as pd  # type: ignore
 import pytest
 
@@ -21,8 +23,10 @@ def make_variables(monkeypatch, tmp_path, compare_list):
     monkeypatch.setenv('COMPARATOR_RESULTS_DIR', str(tmp_path / 'results'))
     variables = Variables()
     directories = variables.system_config.directories
-    directories.metadata_dir = str(tmp_path)
-    directories.data_dir = str(tmp_path)
+    # write_to_file concatenates f'{result_dir}{safe_table}.html',
+    # so directory values must end with a separator (product contract)
+    directories.metadata_dir = str(tmp_path) + os.sep
+    directories.data_dir = str(tmp_path) + os.sep
     variables.default_values.checks_customization.update({'check_schema': True})
     variables.default_values.selected_schema_columns = ['a']
     monkeypatch.setattr(variables.sql_variables.tables, 'get_compare',
@@ -61,14 +65,16 @@ def test_progress_window_updates_bars_and_enables_ok(qtbot, monkeypatch, tmp_pat
 
 def test_progress_window_schema_bar_hidden_without_check_schema(qtbot, monkeypatch,
                                                                 tmp_path):
-    """Schema bar stays at zero and is hidden when check_schema is disabled"""
+    """Schema bar never advances and is hidden when check_schema is disabled.
+    QProgressBar starts at -1 on some Qt builds and no schema signal ever
+    fires here, so the value must stay <= 0."""
     variables = make_variables(monkeypatch, tmp_path, ['first'])
     variables.default_values.checks_customization.update({'check_schema': False})
     window = ProgressWindow(variables, False)
     qtbot.addWidget(window)
     qtbot.waitUntil(lambda: window.progress_data.value() == 100)
     assert not window.progress_schema.isVisible()
-    assert window.progress_schema.value() == 0
+    assert window.progress_schema.value() <= 0
 
 
 def test_close_ignored_while_thread_runs():

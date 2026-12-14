@@ -35,14 +35,16 @@ def make_configuration(variables, included_tables=None, excluded_tables=None):
 
 
 def test_tables_typing_updates_stores(qtbot):
-    """Typing into included/excluded/columns line edits updates the stores (V4)"""
+    """Typing into included/excluded/columns line edits updates the stores (V4).
+    Excluded is typed into FIRST: once included is non-empty,
+    disable_exclude disables the excluded widget and Qt drops its key events."""
     variables = Variables()
     included, excluded, columns = QLineEdit(), QLineEdit(), QLineEdit()
     configuration = make_configuration(variables, included, excluded)
     configuration.connect_other_line_edits(included, excluded, columns)
+    qtbot.keyClicks(excluded, 'third')
     qtbot.keyClicks(included, 'first, second')
     qtbot.keyClicks(columns, 't.col, d.col')
-    qtbot.keyClicks(excluded, 'third')
     assert variables.sql_variables.tables.included == {'first': [], 'second': []}
     assert variables.sql_variables.columns.excluded == ['t.col', 'd.col']
     assert variables.sql_variables.tables.excluded == {'third': []}
