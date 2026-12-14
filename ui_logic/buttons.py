@@ -14,6 +14,18 @@ from ui_elements.line_edits import SqlLineEdits
 from ui_logic.line_edits import LineEditsLogic
 
 
+def compose_status_message(current_message: str, host_db: str, status: str,
+                           stage_type: bool) -> str:
+    """Composes status bar message, keeping the other side state.
+    stage_type=True means prod side (its state goes first in the message)"""
+    current_parts = [part for part in current_message.split(', ') if part]
+    if stage_type:
+        other = current_parts[1] if len(current_parts) > 1 else ''
+        return f'{host_db} {status}' + (f', {other}' if other else '')
+    other = current_parts[0] if current_parts else ''
+    return (f'{other}, ' if other else '') + f'{host_db} {status}'
+
+
 class ButtonsLogic:
     """Class with implementation of most common application logic"""
     def __init__(self, main_window, table_calculation):
@@ -117,7 +129,7 @@ class ButtonsLogic:
                 self.change_bar_message(is_prod, True, sql_instance)
             else:
                 self.logger.error("Engine type is %s. Expected type is Engine", type(engine))
-        except Exception as err:
+        except Exception as err:  # pylint: disable=broad-exception-caught
             self.logger.exception("Connection to %s failed",
                                   sql_instance.credentials.host)
             self.change_bar_message(is_prod, False, sql_instance)
@@ -155,15 +167,10 @@ class ButtonsLogic:
     def change_bar_message(self, stage_type: bool, value: bool,
                            sql_instance: SqlAlchemyHelper) -> None:
         """Method implements changing of message, displayed in status bar"""
-        current_parts = [part for part in self.status_bar.currentMessage().split(', ') if part]
         host_db = f'{sql_instance.credentials.host}:{sql_instance.credentials.base}'
         status = 'connected' if value else 'disconnected'
-        if stage_type:
-            other = current_parts[1] if len(current_parts) > 1 else ''
-            message = f'{host_db} {status}' + (f', {other}' if other else '')
-        else:
-            other = current_parts[0] if current_parts else ''
-            message = (f'{other}, ' if other else '') + f'{host_db} {status}'
+        message = compose_status_message(self.status_bar.currentMessage(),
+                                         host_db, status, stage_type)
         self.status_bar.showMessage(message)
         sql_instance.warming_up()
         if all([self.variables.sql_variables.prod.tables,
