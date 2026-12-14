@@ -2,7 +2,7 @@
 from PyQt5.QtWidgets import QLabel
 
 
-class Labels:
+class Labels:  # pylint: disable=too-few-public-methods
     """Class contains labels implementation of main window"""
     def __init__(self):
         self.prod: SqlLabels = SqlLabels('prod')
@@ -23,7 +23,7 @@ class Labels:
         self.checking_mode.setToolTip('Select type of checking')
 
 
-class SqlLabels:
+class SqlLabels:  # pylint: disable=too-few-public-methods
     """Intended for specific labels, related to sql variables"""
     def __init__(self, instance_type: str):
         self.instance_type: str = instance_type

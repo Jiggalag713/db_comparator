@@ -4,13 +4,15 @@ from types import SimpleNamespace
 from configuration.main_config import Configuration, set_tables_value, set_value
 
 
-class FakeWidget:
+class FakeWidget:  # pylint: disable=too-few-public-methods
     """Mimics QLineEdit.text() interface"""
 
     def __init__(self, text):
+        """Stores text to return from .text()"""
         self._text = text
 
     def text(self):
+        """Returns stored text"""
         return self._text
 
 
@@ -103,13 +105,15 @@ def test_set_sql_related_value_plain_string():
     assert credentials.port == '3306'
 
 
-class FakeCheckBox:
+class FakeCheckBox:  # pylint: disable=too-few-public-methods,invalid-name
     """Mimics QCheckBox.isChecked() interface"""
 
     def __init__(self, checked):
+        """Stores checked state"""
         self._checked = checked
 
     def isChecked(self):
+        """Returns stored checked state"""
         return self._checked
 
 

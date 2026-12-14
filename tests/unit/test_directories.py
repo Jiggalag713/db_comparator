@@ -27,4 +27,5 @@ def test_mkdir_failure_raises(tmp_path, monkeypatch):
 
     monkeypatch.setattr(Path, 'mkdir', boom)
     with pytest.raises(RuntimeError, match='Cannot create directory'):
-        Directories._mkdir(str(tmp_path / 'unreachable'))
+        Directories._mkdir(  # pylint: disable=protected-access
+            str(tmp_path / 'unreachable'))

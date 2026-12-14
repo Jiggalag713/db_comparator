@@ -1,4 +1,4 @@
-﻿"""Module contains tests for start_comparing"""
+"""Module contains tests for start_comparing"""
 import logging
 import os
 from datetime import timedelta
@@ -19,23 +19,28 @@ class FakeProgressWindow:
         self.calls = []
 
     def set_comparing_title(self, title):
+        """Records title call"""
         self.calls.append(('title', title))
 
     def set_schema_progress(self, completed):
+        """Records schema progress call"""
         self.calls.append(('schema_progress', completed))
 
     def set_schema_label(self, message):
+        """Records schema label call"""
         self.calls.append(('schema_label', message))
 
     def set_data_progress(self, completed):
+        """Records data progress call"""
         self.calls.append(('data_progress', completed))
 
     def set_data_label(self, message):
+        """Records data label call"""
         self.calls.append(('data_label', message))
 
-    def set_result_label(self, message, link):
+    def set_result_label(self, _message, link):
+        """Records result label call"""
         self.calls.append(('result_label', link))
-
 
 def make_variables(result_dir, result):
     """Builds variables mock with predefined comparison result"""
@@ -59,7 +64,7 @@ def test_check_tables_metadata_empty():
     variables = SimpleNamespace(sql_variables=SimpleNamespace(logger=LOGGER))
     elapsed, counts = check_tables_metadata(variables, [], None)
     assert elapsed == timedelta(0)
-    assert counts == {}
+    assert not counts
 
 
 def test_check_tables_data_empty():
@@ -67,7 +72,7 @@ def test_check_tables_data_empty():
     variables = SimpleNamespace(sql_variables=SimpleNamespace(logger=LOGGER))
     elapsed, counts = check_tables_data(variables, [], None)
     assert elapsed == timedelta(0)
-    assert counts == {}
+    assert not counts
 
 
 def test_check_table_metadata(tmp_path):
@@ -156,4 +161,3 @@ def test_completed_percent_clamps_and_caps_last():
     tables = [f'table_{i}' for i in range(150)]
     assert completed_percent(tables, 'table_99') == 67
     assert completed_percent(tables, 'table_149') == 100
-

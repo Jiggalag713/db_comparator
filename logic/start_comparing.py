@@ -96,7 +96,7 @@ def check_table_data(table, tables, variables, progress_window) -> int:
 def process_table(table, tables, variables, progress_window, compare, directory,
                   progress_setter, label_setter) -> int:
     """Common per-table pipeline: compare table, write diff, update progress.
-    Returns count of differing rows"""
+    Returns count of differing rows"""  # pylint: disable=too-many-arguments,too-many-positional-arguments
     logger: logging.Logger = variables.sql_variables.logger
     result = compare(table)
     diff_wrote = write_to_file(result, table, directory, logger)

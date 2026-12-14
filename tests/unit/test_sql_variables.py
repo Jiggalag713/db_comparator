@@ -15,8 +15,8 @@ def test_get_table_excluded_columns_table_scoped():
 
 def test_get_table_excluded_columns_empty():
     """Empty or missing excluded_columns produce empty list"""
-    assert SqlVariables.get_table_excluded_columns('first', None) == []
-    assert SqlVariables.get_table_excluded_columns('first', []) == []
+    assert not SqlVariables.get_table_excluded_columns('first', None)
+    assert not SqlVariables.get_table_excluded_columns('first', [])
 
 
 def test_get_table_excluded_columns_non_str():

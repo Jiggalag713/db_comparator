@@ -93,4 +93,4 @@ def test_get_tables_reflect_failure_returns_empty(tmp_path):
     helper.engine = create_engine(f'sqlite:///{tmp_path / "db.sqlite3"}')
     helper.meta = MagicMock()
     helper.meta.reflect.side_effect = exc.SQLAlchemyError('boom')
-    assert helper.get_tables() == {}
+    assert not helper.get_tables()

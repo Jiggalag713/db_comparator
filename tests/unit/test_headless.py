@@ -66,14 +66,19 @@ def test_update_variables_runs_table_calculation(tmp_path, monkeypatch):
     calls = []
 
     class FakeTableCalculation:
-        def __init__(self, variables_):
+        """Records TableCalculation call order"""
+
+        def __init__(self, _variables):
+            """Records init call"""
             calls.append('init')
 
         def calculate_table_list(self):
+            """Records calculate_table_list call"""
             calls.append('calculate_table_list')
             return {'t1': []}
 
         def calculate_includes_excludes(self):
+            """Records calculate_includes_excludes call"""
             calls.append('calculate_includes_excludes')
 
     monkeypatch.setattr(headless, 'TableCalculation', FakeTableCalculation)

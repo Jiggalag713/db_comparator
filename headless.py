@@ -54,7 +54,7 @@ def main() -> int:
     try:
         common_variables.sql_variables.prod.warming_up()
         common_variables.sql_variables.test.warming_up()
-    except Exception:
+    except Exception:  # pylint: disable=broad-exception-caught
         console_logger.exception('Connection check failed, comparing aborted...')
         return 1
     update_variables(common_variables)
@@ -67,7 +67,7 @@ def main() -> int:
     summary_path = f'{common_variables.system_config.directories.result_dir}summary.json'
     with open(summary_path, 'w', encoding='utf-8') as file:
         json.dump(summary, file, indent=2)
-    console_logger.info(f'Comparing summary saved to {summary_path}')
+    console_logger.info('Comparing summary saved to %s', summary_path)
     return 0
 
 

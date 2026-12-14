@@ -4,7 +4,7 @@ from PyQt5.QtWidgets import QLineEdit
 from custom_ui_elements.clickable_lineedit import ClickableLineEdit
 
 
-class LineEdits:
+class LineEdits:  # pylint: disable=too-few-public-methods
     """Class stored line edits for advanced settings window"""
     def __init__(self):
         self.comparing_step: QLineEdit = QLineEdit()

@@ -2,7 +2,7 @@
 from PyQt5.QtWidgets import QPushButton
 
 
-class Buttons:
+class Buttons:  # pylint: disable=too-few-public-methods
     """Class contains buttons of main window"""
     def __init__(self):
         self.btn_set_configuration = QPushButton('       Compare!       ')

@@ -21,7 +21,7 @@ class ComparingThread(QThread):
         start(self.variables, self.progress_window)
 
 
-class ProgressWindow(QDialog):
+class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
     """Class contained implementation of progress window"""
 
     title_changed = pyqtSignal(str)
@@ -115,7 +115,7 @@ class ProgressWindow(QDialog):
         """Method closes progress window by pressing button"""
         self.close()
 
-    def closeEvent(self, event) -> None:
+    def closeEvent(self, event) -> None:  # pylint: disable=invalid-name
         """Forbids closing window while comparing is in progress"""
         if self.comparing_thread.isRunning():
             event.ignore()

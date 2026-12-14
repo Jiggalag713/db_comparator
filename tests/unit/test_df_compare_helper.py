@@ -1,4 +1,6 @@
 """Module contains tests for df_compare_helper"""
+# (pytest fixture names repeat in test signatures)
+# pylint: disable=redefined-outer-name
 import logging
 from types import SimpleNamespace
 
@@ -95,7 +97,7 @@ def test_get_metadata_dataframe_diff_uses_configured_base(monkeypatch):
     not by hardcoded 'prod'/'test'"""
     captured = []
 
-    def fake_get_schema(instance_type, table, engine, columns):
+    def fake_get_schema(instance_type, _table, _engine, _columns):
         captured.append(instance_type)
         return pd.DataFrame()
 

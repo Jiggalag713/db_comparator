@@ -22,7 +22,7 @@ ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          'resources', 'slowpoke.png')
 
 
-class MainUI(QWidget):
+class MainUI(QWidget):  # pylint: disable=too-few-public-methods
     """Class, contained almost all application UI elements"""
     def __init__(self, status_bar):
         super().__init__()
@@ -127,8 +127,7 @@ class MainWindow(QMainWindow):
         config = config_serialization.save_configuration(variables)
         self.write_to_file(config, variables.logger)
 
-    @staticmethod
-    def write_to_file(data, logger) -> None:
+    def write_to_file(self, data, logger) -> None:
         """Writes properties, converted to JSON, to file"""
         file_name, _ = QFileDialog.getSaveFileName(self,
                                                    "QFileDialog.getSaveFileName()", "",

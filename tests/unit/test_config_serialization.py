@@ -134,4 +134,4 @@ def test_host_properties_to_json_non_helper(fresh_variables):
     fresh_variables.sql_variables.prod = SimpleNamespace()
     actual = config_serialization.host_properties_to_json('prod',
                                                           fresh_variables.sql_variables)
-    assert actual == {}
+    assert not actual
