@@ -1,0 +1,88 @@
+"""Tests of line-edit to store wiring (V4 regression guards) and UIElements toggle"""
+from types import SimpleNamespace
+
+import pytest
+
+from PyQt5.QtWidgets import QLineEdit
+
+from qt_support import qapplication_supported
+
+from configuration.main_config import Configuration
+from configuration.ui_config import UIElements
+from configuration.variables import Variables
+
+pytestmark = [
+    pytest.mark.skipif(not qapplication_supported(),
+                       reason='QApplication is not available in this environment'),
+    pytest.mark.usefixtures('qapp'),
+]
+
+
+def make_configuration(variables):
+    """Returns Configuration instance without Qt UIElements constructor"""
+    configuration = Configuration.__new__(Configuration)
+    configuration.__dict__.update({
+        'variables': variables,
+        'logger': variables.sql_variables.logger,
+    })
+    return configuration
+
+
+def test_tables_typing_updates_stores(qtbot):
+    """Typing into included/excluded/columns line edits updates the stores (V4)"""
+    variables = Variables()
+    configuration = make_configuration(variables)
+    included, excluded, columns = QLineEdit(), QLineEdit(), QLineEdit()
+    configuration.connect_other_line_edits(included, excluded, columns)
+    qtbot.keyClicks(included, 'first, second')
+    qtbot.keyClicks(columns, 't.col, d.col')
+    qtbot.keyClicks(excluded, 'third')
+    assert variables.sql_variables.tables.included == {'first': [], 'second': []}
+    assert variables.sql_variables.columns.excluded == ['t.col', 'd.col']
+    assert variables.sql_variables.tables.excluded == {'third': []}
+
+
+def test_included_typing_disables_excluded(qtbot):
+    """Non-empty included list disables excluded line edit (V4)"""
+    variables = Variables()
+    configuration = make_configuration(variables)
+    included, excluded, columns = QLineEdit(), QLineEdit(), QLineEdit()
+    configuration.connect_other_line_edits(included, excluded, columns)
+    qtbot.keyClicks(included, 'first')
+    assert not excluded.isEnabled()
+    included.clear()
+    assert excluded.isEnabled()
+
+
+def test_sql_credentials_typing_updates_store(qtbot):
+    """Typing into sql line edits updates credentials store"""
+    widgets = SimpleNamespace(host=QLineEdit(), port=QLineEdit(), user=QLineEdit(),
+                              password=QLineEdit(), base=QLineEdit())
+    credentials = SimpleNamespace()
+    configuration = make_configuration(Variables())
+    configuration.connect_sql_related_line_edits(widgets, credentials)
+    qtbot.keyClicks(widgets.host, 'myhost')
+    qtbot.keyClicks(widgets.port, '3306')
+    assert credentials.host == 'myhost'
+    assert credentials.port == '3306'
+
+
+def test_sql_credentials_comma_joined_back_to_string(qtbot):
+    """Comma-separated credential input is stored as a single string"""
+    widgets = SimpleNamespace(host=QLineEdit(), port=QLineEdit(), user=QLineEdit(),
+                              password=QLineEdit(), base=QLineEdit())
+    credentials = SimpleNamespace()
+    configuration = make_configuration(Variables())
+    configuration.connect_sql_related_line_edits(widgets, credentials)
+    qtbot.keyClicks(widgets.host, 'a,b')
+    assert credentials.host == 'a,b'
+    assert not isinstance(credentials.host, list)
+
+
+def test_uielements_smoke_and_toggle():
+    """UIElements constructs with default state; unchecking check_entities
+    disables dependent check_reports"""
+    elements = UIElements()
+    assert elements.checkboxes.get('check_schema').isChecked()
+    elements.checkboxes.get('check_entities').setChecked(False)
+    assert not elements.checkboxes.get('check_reports').isEnabled()

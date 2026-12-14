@@ -1,0 +1,88 @@
+"""Tests of ProgressWindow and ComparingThread interaction (V2 regression guards)"""
+import pandas as pd  # type: ignore
+import pytest
+
+from PyQt5.QtGui import QCloseEvent
+
+from qt_support import qapplication_supported
+
+from configuration.variables import Variables
+from custom_ui_elements.progress_window import ComparingThread, ProgressWindow
+
+pytestmark = [
+    pytest.mark.skipif(not qapplication_supported(),
+                       reason='QApplication is not available in this environment'),
+    pytest.mark.usefixtures('qapp'),
+]
+
+
+def make_variables(monkeypatch, tmp_path, compare_list):
+    """Returns real Variables wired to tmp_path and fake compare functions"""
+    monkeypatch.setenv('COMPARATOR_RESULTS_DIR', str(tmp_path / 'results'))
+    variables = Variables()
+    variables.sql_variables.directories.metadata_dir = str(tmp_path)
+    variables.sql_variables.directories.data_dir = str(tmp_path)
+    variables.default_values.checks_customization.update({'check_schema': True})
+    variables.default_values.selected_schema_columns = ['a']
+    tables = variables.sql_variables.tables
+    tables.__dict__.update({'get_compare': lambda: compare_list})
+    sql_variables = variables.sql_variables
+    sql_variables.__dict__.update({
+        'compare_table_metadata': lambda table, columns: pd.DataFrame({'a': [1]}),
+        'compare_data': lambda table, excluded_columns=None: pd.DataFrame({'a': [1]}),
+    })
+    return variables
+
+
+def test_comparing_thread_passes_progress_window(monkeypatch, tmp_path):
+    """ComparingThread passes its progress_window into start() (V2)"""
+    calls = []
+    monkeypatch.setattr('custom_ui_elements.progress_window.start',
+                        lambda variables, progress_window=None: calls.append(
+                            (variables, progress_window)))
+    variables = make_variables(monkeypatch, tmp_path, [])
+    thread = ComparingThread(variables, 'window-marker')
+    thread.run()  # synchronous call, no event loop needed
+    assert calls == [(variables, 'window-marker')]
+
+
+def test_progress_window_updates_bars_and_enables_ok(qtbot, monkeypatch, tmp_path):
+    """After thread finishes both bars show 100%, OK is enabled,
+    result label carries the report link, report file is written (V2)"""
+    variables = make_variables(monkeypatch, tmp_path, ['first'])
+    window = ProgressWindow(variables, True)
+    qtbot.addWidget(window)
+    qtbot.waitUntil(lambda: window.progress_schema.value() == 100)
+    qtbot.waitUntil(lambda: window.progress_data.value() == 100)
+    assert window.btn_ok.isEnabled()
+    assert 'wrote to' in window.result_label.text()
+    assert (tmp_path / 'first.html').exists()
+
+
+def test_progress_window_schema_bar_hidden_without_check_schema(qtbot, monkeypatch,
+                                                                tmp_path):
+    """Schema bar stays at zero and is hidden when check_schema is disabled"""
+    variables = make_variables(monkeypatch, tmp_path, ['first'])
+    variables.default_values.checks_customization.update({'check_schema': False})
+    window = ProgressWindow(variables, False)
+    qtbot.addWidget(window)
+    qtbot.waitUntil(lambda: window.progress_data.value() == 100)
+    assert not window.progress_schema.isVisible()
+    assert window.progress_schema.value() == 0
+
+
+def test_close_ignored_while_thread_runs():
+    """Closing the window while comparing runs is ignored (V2 UX)"""
+    variables = type('VariablesStub', (), {})()
+    variables.comparing_thread = type('FakeThread', (),
+                                      {'isRunning': lambda self: True})()
+    window = ProgressWindow.__new__(ProgressWindow)  # pylint: disable=no-value-for-parameter
+    window.comparing_thread = variables.comparing_thread
+    event = QCloseEvent()
+    window.closeEvent(event)
+    assert not event.isAccepted()
+    window.comparing_thread = type('FakeThread', (),
+                                   {'isRunning': lambda self: False})()
+    event = QCloseEvent()
+    window.closeEvent(event)
+    assert event.isAccepted()
