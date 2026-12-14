@@ -105,3 +105,22 @@ def test_get_metadata_dataframe_diff_uses_configured_base(monkeypatch):
     df_compare_helper.get_metadata_dataframe_diff(prod, test, 'table1', [], LOGGER)
     assert set(captured) == {'my_prod_db', 'my_test_db'}, \
         f'AR is {captured} ER is ["my_prod_db", "my_test_db"]'
+
+
+def test_validate_identifier_accepts_safe_names():
+    """Safe identifiers pass through unchanged"""
+    assert df_compare_helper.validate_identifier('first', 'table') == 'first'
+    assert df_compare_helper.validate_identifier('a_b$c1', 'column') == 'a_b$c1'
+
+
+def test_validate_identifier_rejects_unsafe_names():
+    """Identifiers with anything beyond [A-Za-z0-9_$] are rejected"""
+    for name in ('tab;le', 'a b', "x'; drop table", ''):
+        with pytest.raises(ValueError):
+            df_compare_helper.validate_identifier(name, 'table')
+
+
+def test_validate_identifier_rejects_trailing_newline():
+    """Trailing newline is not silently allowed (fullmatch guard)"""
+    with pytest.raises(ValueError):
+        df_compare_helper.validate_identifier('name\n', 'table')

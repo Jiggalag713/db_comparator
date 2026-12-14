@@ -59,3 +59,67 @@ def test_main_fails_on_empty_table_list(tmp_path, monkeypatch):
     variables = make_variables(tmp_path)
     variables.sql_variables.tables.get_compare = lambda: []
     assert run_main(tmp_path, monkeypatch, variables) == 1
+
+
+def test_update_variables_runs_table_calculation(tmp_path, monkeypatch):
+    """update_variables wires TableCalculation when both sides have tables"""
+    calls = []
+
+    class FakeTableCalculation:
+        def __init__(self, variables_):
+            calls.append('init')
+
+        def calculate_table_list(self):
+            calls.append('calculate_table_list')
+            return {'t1': []}
+
+        def calculate_includes_excludes(self):
+            calls.append('calculate_includes_excludes')
+
+    monkeypatch.setattr(headless, 'TableCalculation', FakeTableCalculation)
+    variables = make_variables(tmp_path)
+    variables.sql_variables.prod.tables = {'t1': []}
+    variables.sql_variables.test.tables = {'t1': []}
+    get_compare_calls = []
+    variables.sql_variables.tables.get_compare = \
+        lambda: get_compare_calls.append('get_compare')
+
+    headless.update_variables(variables)
+
+    assert variables.sql_variables.tables.all == {'t1': []}
+    assert calls == ['init', 'calculate_table_list', 'calculate_includes_excludes']
+    assert get_compare_calls == ['get_compare']
+
+
+def test_update_variables_skipped_without_tables(tmp_path, monkeypatch):
+    """update_variables does nothing when one side has no tables"""
+    def must_not_be_created(*args, **kwargs):
+        raise AssertionError('TableCalculation must not be created')
+
+    monkeypatch.setattr(headless, 'TableCalculation', must_not_be_created)
+    variables = make_variables(tmp_path)
+
+    headless.update_variables(variables)
+
+
+def test_open_file_missing_file_logs_warning(tmp_path, caplog):
+    """Missing config file is a warning, not a crash"""
+    with caplog.at_level(logging.WARNING):
+        headless.open_file(str(tmp_path / 'missing.json'), SimpleNamespace(), LOGGER)
+    assert 'File not found' in caplog.text
+
+
+def test_open_file_invalid_json_logs_error(tmp_path, caplog):
+    """Broken JSON is an error, config silently not loaded"""
+    bad_config = tmp_path / 'bad.json'
+    bad_config.write_text('{oops', encoding='utf-8')
+    with caplog.at_level(logging.ERROR):
+        headless.open_file(str(bad_config), SimpleNamespace(), LOGGER)
+    assert 'invalid format' in caplog.text
+
+
+def test_open_file_unreadable_logs_error(tmp_path, caplog):
+    """OSError (e.g. directory instead of file) is an error, not a crash"""
+    with caplog.at_level(logging.ERROR):
+        headless.open_file(str(tmp_path), SimpleNamespace(), LOGGER)
+    assert 'could not be read' in caplog.text

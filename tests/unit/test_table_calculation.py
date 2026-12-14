@@ -1,5 +1,6 @@
 """Module contains tests for table_calculation"""
 import logging
+from types import SimpleNamespace
 
 from pytest_helper import get_error_text
 from ui_logic.table_calculation import TableCalculation
@@ -113,3 +114,43 @@ def test_get_tables_dict(table_calculation):
     """get_tables_dict maps table list to prod columns"""
     actual = table_calculation.get_tables_dict(['first', 'missing'])
     assert actual == {'first': ['one', 'two'], 'missing': None}
+
+
+def make_custom_variables(tables_all, prod_tables, test_tables):
+    """Builds variables mock with given table sets"""
+    sql_variables = SimpleNamespace(
+        prod=SimpleNamespace(tables=prod_tables,
+                             credentials=SimpleNamespace(host='host', base='prod')),
+        test=SimpleNamespace(tables=test_tables,
+                             credentials=SimpleNamespace(host='host', base='test')),
+        tables=SimpleNamespace(all=tables_all, included={}, excluded={},
+                               hard_excluded={}, get_compare=lambda: []),
+        columns=SimpleNamespace(excluded=[]))
+    return SimpleNamespace(sql_variables=sql_variables, logger=LOGGER)
+
+
+def test_fulfill_include_tables_hard_excludes_different_columns():
+    """Same-named table with different columns goes to hard_excluded, not included"""
+    variables = make_custom_variables(
+        tables_all={'same': ['one'], 'diff': ['a', 'b']},
+        prod_tables={'same': ['one'], 'diff': ['a', 'b']},
+        test_tables={'same': ['one'], 'diff': ['a', 'c']})
+    calc = TableCalculation(variables)
+    calc.fulfill_include_tables()
+    tables = variables.sql_variables.tables
+    assert tables.included == {'same': ['one']}
+    assert 'diff' in tables.hard_excluded
+    assert 'b' in tables.hard_excluded['diff']
+    assert 'c' in tables.hard_excluded['diff']
+
+
+def test_get_hard_excluded_reason_joins_both_sides():
+    """Reason contains unique columns of both prod and test sides"""
+    variables = make_custom_variables([], {}, {})
+    calc = TableCalculation(variables)
+    prod = SimpleNamespace(tables={'t': ['a', 'b']},
+                           credentials=SimpleNamespace(host='h1', base='prod'))
+    test = SimpleNamespace(tables={'t': ['a', 'c']},
+                           credentials=SimpleNamespace(host='h2', base='test'))
+    reason = calc.get_hard_excluded_reason('t', prod, test)
+    assert 'b' in reason and 'c' in reason

@@ -1,4 +1,4 @@
-"""Module contains tests for start_comparing"""
+﻿"""Module contains tests for start_comparing"""
 import logging
 import os
 from datetime import timedelta
@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pandas as pd
 
 from logic.start_comparing import check_table_data, check_table_metadata, \
-    check_tables_data, check_tables_metadata, start
+    check_tables_data, check_tables_metadata, completed_percent, start
 
 LOGGER = logging.getLogger('test_start_comparing')
 
@@ -149,3 +149,11 @@ def test_start_summary_empty_diff(tmp_path):
     summary = start(variables, None)
     assert summary == {'tables': {'first': {'schema_diff_rows': 0,
                                             'data_diff_rows': 0}}}
+
+
+def test_completed_percent_clamps_and_caps_last():
+    """Percent is clamped to 100 with many tables, last table is always 100%"""
+    tables = [f'table_{i}' for i in range(150)]
+    assert completed_percent(tables, 'table_99') == 67
+    assert completed_percent(tables, 'table_149') == 100
+
