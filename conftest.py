@@ -1,4 +1,6 @@
 """Module for pytest fixtures"""
+import logging
+
 import pytest
 
 from configuration.variables import Variables
@@ -12,8 +14,18 @@ def default_variables():
 
 
 @pytest.fixture(scope='function')
+def fresh_variables():
+    """Returns clean Variables class instance"""
+    return Variables()
+
+
+@pytest.fixture(scope='function')
 def variables():
-    """Returns filled Variable class instance"""
+    """Returns filled Variable class instance.
+    Restores global logger level after the test — deserialize_config
+    may set it via config value"""
+    logger = logging.getLogger('db_comparator')
+    initial_level = logger.level
     inst = Variables()
     inst.default_values.checks_customization.update({'check_entities': False})
     inst.default_values.checks_customization.update({'check_reports': False})
@@ -45,7 +57,8 @@ def variables():
     inst.sql_variables.test.credentials.password = 'testpassword1'
     inst.sql_variables.test.credentials.base = 'test_db1'
     inst.system_config.directories.result_dir = '/my/perfect/result/dir'
-    return inst
+    yield inst
+    logger.setLevel(initial_level)
 
 
 @pytest.fixture(scope='function')

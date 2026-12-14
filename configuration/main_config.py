@@ -1,6 +1,5 @@
 """Module intended for storing Configuration class"""
 from dataclasses import dataclass, field
-from typing import List
 
 from PyQt5.QtWidgets import QCheckBox, QRadioButton, QLineEdit, QLabel
 
@@ -60,29 +59,30 @@ class Configuration:
     def connect_other_line_edits(self, included_tables,
                                  excluded_tables, excluded_columns) -> None:
         """Connects another line_edits with appropriate internal classes attributes"""
-        included_tables.textChanged.connect(lambda: set_value(included_tables,
-                                            self.variables.default_values.__dict__,
-                                            'included_tables', list))
+        tables = self.variables.sql_variables.tables
+        columns = self.variables.sql_variables.columns
+        included_tables.textChanged.connect(
+            lambda: set_tables_value(included_tables, tables, 'included'))
         included_tables.textChanged.connect(self.disable_exclude)
-        excluded_tables.textChanged.connect(lambda: set_value(excluded_tables,
-                                            self.variables.sql_variables.tables.__dict__,
-                                            'excluded', list))
-        excluded_columns.textChanged.connect(lambda: set_value(excluded_columns,
-                                             self.variables.sql_variables.columns.__dict__,
-                                             'excluded', list))
+        excluded_tables.textChanged.connect(
+            lambda: set_tables_value(excluded_tables, tables, 'excluded'))
+        excluded_columns.textChanged.connect(
+            lambda: set_value(excluded_columns, columns.__dict__, 'excluded', list))
 
     def set_sql_related_value(self, instance, credentials, item) -> None:
-        """Sets sql related value"""
-        credentials.__dict__.update({item: self.transform_text(instance.__dict__.get(item))})
+        """Sets sql related value. Credentials are always stored as plain strings"""
+        value = self.transform_text(instance.__dict__.get(item))
+        if isinstance(value, list):
+            value = ','.join(str(part) for part in value)
+        credentials.__dict__.update({item: value})
 
     @staticmethod
     def transform_text(widget):
-        """Transforms text from widget to appropriate form"""
+        """Transforms text from widget to appropriate form:
+        comma-separated text becomes list of stripped non-empty parts"""
         text = widget.text()
         if ',' in text:
-            text = text.split(',')
-            if '' in text:
-                text.remove('')
+            return [part.strip() for part in text.split(',') if part.strip()]
         return text
 
     def set_check_boxes_variables(self) -> None:
@@ -132,14 +132,6 @@ class Configuration:
         if isinstance(detailed, QRadioButton):
             detailed.clicked.connect(self.get_radio_button_value)
             self.logger.debug('detailed radio_button successfully connected with mode')
-
-    def prepare_radio_buttons_mapping(self) -> List:
-        """Returns mapping for radio buttons"""
-        result = []
-        radio_buttons = self.ui_elements.radio_buttons
-        for key in ['day-sum', 'section-sum', 'detailed']:
-            result.append((radio_buttons.get(key), self.variables.default_values.__dict__, key))
-        return result
 
     def get_radio_button_value(self) -> None:
         """Connects radio_buttons with internal variables"""
@@ -240,9 +232,22 @@ class Configuration:
 def set_value(widget, store, key, value_type) -> None:
     """Sets value from widget to some variable"""
     value = Configuration.transform_text(widget)
-    if isinstance(value_type, list):
-        store.update({key: list(value)})
-    elif isinstance(value_type, str):
+    if value_type is list:
+        items = value if isinstance(value, list) else [value]
+        store.update({key: [str(item) for item in items if str(item)]})
+    elif value_type is str:
         store.update({key: str(value)})
-    elif isinstance(value_type, int):
-        store.update({key: int(value)})
+    elif value_type is int:
+        try:
+            store.update({key: int(value)})
+        except (TypeError, ValueError):
+            pass
+
+
+def set_tables_value(widget, tables, key) -> None:
+    """Fills tables.included / tables.excluded dict ({table: [columns]})
+    from comma-separated widget text"""
+    names = Configuration.transform_text(widget)
+    if isinstance(names, str):
+        names = [names] if names else []
+    tables.__dict__.update({key: {str(name): [] for name in names}})

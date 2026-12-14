@@ -41,10 +41,9 @@ def result_dict(variables):
 
 def customization_checks(variables):
     """Returns dictionary of customization checks"""
-    result = {}
-    result.update({'check_entities': result_dict(variables).get('check_entities')})
-    result.update({'check_reports': result_dict(variables).get('check_reports')})
-    result.update({'check_schema': result_dict(variables).get('check_schema')})
-    result.update({'fail_fast': result_dict(variables).get('fail_fast')})
-    result.update({'report_check_type': result_dict(variables).get('report_check_type')})
-    return result
+    raw = result_dict(variables)
+    return {'check_entities': raw.get('check_entities'),
+            'check_reports': raw.get('check_reports'),
+            'check_schema': raw.get('check_schema'),
+            'fail_fast': raw.get('fail_fast'),
+            'report_check_type': raw.get('report_check_type')}

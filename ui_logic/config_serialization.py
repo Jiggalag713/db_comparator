@@ -16,20 +16,14 @@ def save_configuration(variables: Variables) -> Dict:
     for key in sql_variables.__dict__:
         if key in ['prod', 'test']:
             config.update(host_properties_to_json(key, sql_variables))
-    for key in sql_variables.tables.__dict__:
-        if key in ['included', 'excluded']:
-            value = sql_variables.tables.__dict__.get(key)
-            if isinstance(value, dict):
-                if '' in value:
-                    value.pop('')
-                config.update({key: value})
-    for key in sql_variables.columns.__dict__:
-        if key in ['excluded']:
-            value = sql_variables.columns.__dict__.get(key)
-            if isinstance(value, list):
-                if '' in value:
-                    value.remove('')
-                config.update({'excluded_columns': value})
+    for key in ['included', 'excluded']:
+        value = sql_variables.tables.__dict__.get(key)
+        if isinstance(value, dict):
+            config.update({key: {table: columns for table, columns in value.items()
+                                 if table != ''}})
+    value = sql_variables.columns.__dict__.get('excluded')
+    if isinstance(value, list):
+        config.update({'excluded_columns': [column for column in value if column != '']})
     config.update(variables_to_json(variables))
     config.update(serialize_check_customization_state(variables.default_values))
     return config
@@ -51,19 +45,14 @@ def host_properties_to_json(instance_type: str, instance: SqlVariables) -> Dict:
     """Method intended for serializing part of SqlAlchemyHelper instance
     to config file"""
     example = instance.__dict__.get(instance_type)
-    if isinstance(example, SqlAlchemyHelper):
-        return {
-            f'{instance_type}.host': example.credentials.host,
-            f'{instance_type}.port': example.credentials.port,
-            f'{instance_type}.user': example.credentials.user,
-            f'{instance_type}.password': example.credentials.password,
-            f'{instance_type}.base': example.credentials.base
-        }
+    if not isinstance(example, SqlAlchemyHelper):
+        return {}
     return {
-        f'{instance_type}.host': '',
-        f'{instance_type}.user': '',
-        f'{instance_type}.password': '',
-        f'{instance_type}.base': ''
+        f'{instance_type}.host': example.credentials.host,
+        f'{instance_type}.port': example.credentials.port,
+        f'{instance_type}.user': example.credentials.user,
+        f'{instance_type}.password': example.credentials.password,
+        f'{instance_type}.base': example.credentials.base
     }
 
 
@@ -100,7 +89,7 @@ def deserialize_config(variables, config: Dict) -> None:
     sql_variables = variables.sql_variables
     for key in config:
         value = config.get(key)
-        if value:
+        if value is not None:
             lineedit_mapping = {
                 'prod.host': sql_variables,
                 'prod.port': sql_variables,
@@ -123,6 +112,7 @@ def deserialize_config(variables, config: Dict) -> None:
                 'comparing_step': default_values.constants,
                 'depth_report_check': default_values.constants,
                 'retry_attempts': default_values.constants,
+                'strings_amount': default_values.constants,
                 'table_timeout': default_values.constants
             }
             if key in lineedit_mapping:
@@ -145,7 +135,7 @@ def deserialize_config(variables, config: Dict) -> None:
                 variables.logger.setLevel(value)
             elif 'schema_columns' in key:
                 default_values.selected_schema_columns = value
-            elif 'mode' in key:
+            elif key == 'report_check_type':
                 default_values.mode = value
 
 
@@ -162,12 +152,9 @@ def proc_tables_key(tables, key, value) -> None:
 
 def proc_lineedit_mapping(lineedit_mapping, key, value):
     """Process key if it in lineedit_mapping keys"""
-    if '.' in key:
-        first = key.split('.')[0]
-        second = key.split('.')[1]
-        instance_type = lineedit_mapping.get(key).__dict__.get(first)
-        if isinstance(instance_type, SqlAlchemyHelper):
-            creds = instance_type.credentials
-            creds.__dict__.update({second: value})
-    else:
-        lineedit_mapping.get(key).__dict__.update({key: value})
+    first = key.split('.')[0]
+    second = key.split('.')[1]
+    instance_type = lineedit_mapping.get(key).__dict__.get(first)
+    if isinstance(instance_type, SqlAlchemyHelper):
+        creds = instance_type.credentials
+        creds.__dict__.update({second: value})

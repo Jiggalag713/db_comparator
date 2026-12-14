@@ -74,9 +74,29 @@ def test_variables_to_json(variables):
     assert actual == expected, get_error_text(actual, expected)
 
 
-def test_deserialize_config(variables):
-    """test_deserialize_config"""
-    expected = config_serialization.save_configuration(variables)
-    config_serialization.deserialize_config(variables, expected)
-    actual = config_serialization.save_configuration(variables)
-    assert actual == expected, get_error_text(actual, expected)
+def test_deserialize_config(variables, fresh_variables):
+    """Config saved from a filled instance must fully restore into a fresh one"""
+    saved = config_serialization.save_configuration(variables)
+    config_serialization.deserialize_config(fresh_variables, saved)
+    actual = config_serialization.save_configuration(fresh_variables)
+    assert actual == saved, get_error_text(actual, saved)
+
+
+def test_deserialize_restores_falsy_values(fresh_variables):
+    """False checkboxes and empty dicts/lists must survive save→deserialize→save"""
+    fresh_variables.default_values.checks_customization.update({'check_schema': False,
+                                                                'fail_fast': False,
+                                                                'check_reports': False,
+                                                                'check_entities': False})
+    fresh_variables.sql_variables.tables.included = {}
+    fresh_variables.sql_variables.tables.excluded = {}
+    fresh_variables.sql_variables.columns.excluded = []
+    saved = config_serialization.save_configuration(fresh_variables)
+    restored = fresh_variables.__class__()
+    config_serialization.deserialize_config(restored, saved)
+    actual = config_serialization.save_configuration(restored)
+    assert actual == saved, get_error_text(actual, saved)
+    assert restored.default_values.checks_customization.get('check_schema') is False
+    assert restored.default_values.checks_customization.get('fail_fast') is False
+    assert restored.default_values.checks_customization.get('check_reports') is False
+    assert restored.default_values.checks_customization.get('check_entities') is False
