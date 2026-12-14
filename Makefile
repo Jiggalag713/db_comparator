@@ -1,8 +1,14 @@
 checks: lint mypy test
 
-run-it-tests: run-infra prepare-test-data tear-down
+run-it-tests: build-comparator run-infra prepare-test-data run-comparator tear-down
+
+build-comparator:
+	docker-compose build comparator
 
 prepare-test-data: cleanup-test-data create-test-data
+
+run-comparator:
+	docker-compose run --rm comparator
 
 lint:
 	poetry run pylint $$(git ls-files '*.py')
@@ -20,7 +26,7 @@ cleanup-test-data:
 	 mysql -h localhost -P 33006 --protocol=tcp -u root -ptest1 < ./tests/resources/sql/cleanup_test_data.sql
 
 run-infra:
-	docker-compose up -d --build
+	docker-compose up -d mysql
 
 tear-down:
 	docker-compose down
