@@ -47,9 +47,26 @@ class TableCalculation:
 
     def calculate_includes_excludes(self) -> None:
         """Calculates included and excluded tables"""
-        if not self.sql_variables.tables.included:
+        if self.sql_variables.tables.included:
+            self.validate_included_tables()
+        else:
             self.fulfill_include_tables()
-            self.calculate_excluded_columns()
+        self.calculate_excluded_columns()
+
+    def validate_included_tables(self) -> None:
+        """Drops included tables missing from reflection (config typos, E7)."""
+        tables = self.sql_variables.tables
+        known = list(tables.included)
+        for table in known:
+            if table not in tables.all:
+                self.logger.warning(
+                    "Included table %s is not present in the compared databases, "
+                    "dropped from the comparing list",
+                    table,
+                )
+                tables.included.pop(table)
+                continue
+            tables.included[table] = tables.all.get(table)
 
     def fulfill_include_tables(self) -> None:
         """Fulfills included_tables variable.

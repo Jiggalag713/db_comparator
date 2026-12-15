@@ -77,9 +77,14 @@ class Configuration:
 
     def set_sql_related_value(self, instance, credentials, item) -> None:
         """Sets sql related value. Credentials are always stored as plain strings"""
-        value = self.transform_text(instance.__dict__.get(item))
-        if isinstance(value, list):
-            value = ",".join(str(part) for part in value)
+        widget = instance.__dict__.get(item)
+        if item == "password" and hasattr(widget, "text"):
+            # Commas are legal password characters — never list-transform them (U15)
+            value = widget.text().strip()
+        else:
+            value = self.transform_text(widget)
+            if isinstance(value, list):
+                value = ",".join(str(part) for part in value)
         credentials.__dict__.update({item: value})
 
     @staticmethod
@@ -176,7 +181,7 @@ class Configuration:
                 line_edit = instance_line_edits.__dict__.get(key)
                 line_edit_value = creds.__dict__.get(key)
                 if isinstance(line_edit, QLineEdit):
-                    line_edit.setText(line_edit_value)
+                    line_edit.setText(str(line_edit_value) if line_edit_value is not None else "")
                     label = instance_labels.__dict__.get(key)
                     if "base" in key and isinstance(label, QLabel):
                         if line_edit_value:
@@ -253,8 +258,10 @@ def set_value(widget, store, key, value_type) -> None:
 
 def set_tables_value(widget, tables, key) -> None:
     """Fills tables.included / tables.excluded dict ({table: [columns]})
-    from comma-separated widget text"""
+    from comma-separated widget text. Column values are taken from tables.all
+    reflection so that textChanged does not wipe already known columns (U1)."""
     names = Configuration.transform_text(widget)
     if isinstance(names, str):
         names = [names] if names else []
-    tables.__dict__.update({key: {str(name): [] for name in names}})
+    reflected = getattr(tables, "all", None) or {}
+    tables.__dict__.update({key: {str(name): reflected.get(str(name)) or [] for name in names}})

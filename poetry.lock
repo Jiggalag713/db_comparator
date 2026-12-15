@@ -1518,10 +1518,7 @@ files = [
 [package.dependencies]
 astroid = ">=4.0.2,<=4.1.dev0"
 colorama = {version = ">=0.4.5", markers = "sys_platform == \"win32\""}
-dill = [
-    {version = ">=0.3.6", markers = "python_version == \"3.11\""},
-    {version = ">=0.3.7", markers = "python_version >= \"3.12\""},
-]
+dill = {version = ">=0.3.7", markers = "python_version >= \"3.12\""}
 isort = ">=5,!=5.13,<10"
 mccabe = ">=0.6,<0.8"
 platformdirs = ">=2.2"
@@ -2065,5 +2062,5 @@ requests = ">=2.0,<3.0"
 
 [metadata]
 lock-version = "2.1"
-python-versions = ">=3.11"
-content-hash = "fc366256ea64eeef7a5fd947f6b4dbeb595dad4849a6161c8754d77ea30d13ea"
+python-versions = ">=3.12"
+content-hash = "9491e508c6b9774dbc78eaf7b3438f6f9a97791b7424dc5f763018f47f0af0b0"

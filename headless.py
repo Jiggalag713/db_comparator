@@ -47,7 +47,11 @@ def main() -> int:
     """Runs headless comparing: loads config, checks connections and starts.
     Returns process exit code: 0 on success, 1 on failure."""
     args = get_args()
-    common_variables = Variables()
+    try:
+        common_variables = Variables()
+    except RuntimeError as err:
+        print(f"Could not create result directories: {err}", file=sys.stderr)
+        return 1
     console_logger = common_variables.system_config.logger
     open_file(args.config, common_variables, console_logger)
     try:
@@ -64,8 +68,19 @@ def main() -> int:
             "check connection settings and included/excluded lists..."
         )
         return 1
+    if not common_variables.sql_variables.tables.all:
+        console_logger.error(
+            "Tables reflection returned no tables while the comparing list is not empty, "
+            "comparing aborted..."
+        )
+        return 1
     summary = start(common_variables)
     write_summary(common_variables, summary)
+    if summary.get("errors"):
+        console_logger.error(
+            "Comparing finished with errors for tables: %s", ", ".join(sorted(summary["errors"]))
+        )
+        return 1
     return 0
 
 

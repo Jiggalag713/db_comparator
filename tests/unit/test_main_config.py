@@ -83,6 +83,13 @@ def test_set_tables_value_empty_clears():
     assert tables.excluded == {}
 
 
+def test_set_tables_value_keeps_reflected_columns():
+    """Column values come from tables.all so textChanged does not wipe them (U1)"""
+    tables = SimpleNamespace(all={"a": ["one", "two"]}, included={})
+    set_tables_value(FakeWidget("a, b"), tables, "included")
+    assert tables.included == {"a": ["one", "two"], "b": []}
+
+
 def make_configuration():
     """Builds Configuration without Qt UIElements"""
     return Configuration.__new__(Configuration)

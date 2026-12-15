@@ -5,9 +5,11 @@ so it works as a pre-commit hook on any machine with the project
 environment installed.
 """
 
+import shutil
 import subprocess
 import sys
 import sysconfig
+from pathlib import Path
 from typing import List
 
 
@@ -29,6 +31,19 @@ def run_gate(command: List[str]) -> None:
         sys.exit(completed.returncode)
 
 
+def locate_complexipy() -> str:
+    """Finds the complexipy executable: PATH first, then the scripts directory."""
+    found = shutil.which("complexipy")
+    if found:
+        return found
+    candidate = Path(sysconfig.get_path("scripts")) / "complexipy.exe"
+    if candidate.exists():
+        return str(candidate)
+    raise FileNotFoundError(
+        "complexipy executable not found on PATH or in the Python scripts directory"
+    )
+
+
 def main() -> None:
     """Runs xenon and complexipy gates over tracked python files."""
     if hasattr(sys.stdout, "reconfigure"):
@@ -48,11 +63,10 @@ def main() -> None:
             *files,
         ]
     )
-    scripts_dir = sysconfig.get_path("scripts")
     run_gate(
         [
             sys.executable,
-            f"{scripts_dir}/complexipy.exe",
+            locate_complexipy(),
             *files,
             "--max-complexity-allowed",
             "25",

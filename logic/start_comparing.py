@@ -4,6 +4,7 @@ import json
 import logging
 
 from datetime import datetime, timedelta, timezone
+from urllib.parse import quote
 
 from helpers.helper import write_to_file
 
@@ -20,18 +21,25 @@ def write_summary(variables, summary) -> str:
 
 def start(variables, progress_window=None) -> dict:
     """Starts headless comparing. Returns summary of comparison:
-    {'tables': {table: {'schema_diff_rows': int | None, 'data_diff_rows': int}}}"""
+    {'tables': {table: {'schema_diff_rows': int | None, 'data_diff_rows': int}},
+     'errors': {table: 'error message'}} — errors non-empty means some
+    tables could not be compared (never confuse a failed run with no diff)."""
     logger: logging.Logger = variables.sql_variables.logger
     tables = variables.sql_variables.tables.get_compare()
     check_schema = variables.default_values.checks_customization.get("check_schema")
+    errors: dict = {}
     if check_schema:
-        metadata_comparing_time, schema_counts = check_tables_metadata(
+        metadata_comparing_time, schema_counts, schema_errors = check_tables_metadata(
             variables, tables, progress_window
         )
+        errors.update(schema_errors)
     else:
         logger.info("Schema checking disabled...")
-        metadata_comparing_time, schema_counts = timedelta(0), {}
-    data_comparing_time, data_counts = check_tables_data(variables, tables, progress_window)
+        metadata_comparing_time, schema_counts, schema_errors = timedelta(0), {}, {}
+    data_comparing_time, data_counts, data_errors = check_tables_data(
+        variables, tables, progress_window
+    )
+    errors.update(data_errors)
     logger.info(f"Comparing task finished takes {metadata_comparing_time + data_comparing_time}")
     return {
         "tables": {
@@ -40,40 +48,44 @@ def start(variables, progress_window=None) -> dict:
                 "data_diff_rows": data_counts.get(table),
             }
             for table in tables
-        }
+        },
+        "errors": errors,
     }
 
 
 def check_tables_metadata(variables, tables, progress_window):
     """Method compares table's metadata.
-    Returns (elapsed timedelta, {table: diff rows count})"""
+    Returns (elapsed timedelta, {table: diff rows count}, {table: error message})"""
     logger: logging.Logger = variables.sql_variables.logger
     if not tables:
         logger.warning("Tables list is empty, there is nothing to compare...")
-        return timedelta(0), {}
+        return timedelta(0), {}, {}
     schema_start_time = datetime.now(timezone.utc)
     if progress_window is not None:
         progress_window.set_comparing_title("Comparing metadata...")
-    schema_counts = {}
+    schema_counts: dict = {}
+    errors: dict = {}
     for table in tables:
-        schema_counts[table] = check_table_metadata(table, tables, variables, progress_window)
+        schema_counts[table] = check_table_metadata(
+            table, tables, variables, progress_window, errors
+        )
     schema_comparing_time = datetime.now(timezone.utc) - schema_start_time
     logger.info(f"Comparing of schemas finished in {schema_comparing_time}")
     if progress_window is not None:
         progress_window.set_schema_label(
             f"Schemas successfully compared " f"in {schema_comparing_time}..."
         )
-    return schema_comparing_time, schema_counts
+    return schema_comparing_time, schema_counts, errors
 
 
-def check_table_metadata(table, tables, variables, progress_window) -> int:
+def check_table_metadata(table, tables, variables, progress_window, errors) -> int:
     """Method compares metadata of one proper table, returns diff rows count"""
     schema_columns = variables.default_values.selected_schema_columns
 
     def compare(current_table):
         return variables.sql_variables.compare_table_metadata(current_table, schema_columns)
 
-    return process_table(
+    count, error = process_table(
         table,
         tables,
         variables,
@@ -83,38 +95,42 @@ def check_table_metadata(table, tables, variables, progress_window) -> int:
         progress_window.set_schema_progress if progress_window else None,
         progress_window.set_schema_label if progress_window else None,
     )
+    if error is not None:
+        errors[table] = error
+    return count
 
 
 def check_tables_data(variables, tables, progress_window):
     """Method compares table's data.
-    Returns (elapsed timedelta, {table: diff rows count})"""
+    Returns (elapsed timedelta, {table: diff rows count}, {table: error message})"""
     logger: logging.Logger = variables.sql_variables.logger
     if not tables:
         logger.warning("Tables list is empty, there is nothing to compare...")
-        return timedelta(0), {}
+        return timedelta(0), {}, {}
     data_start_time = datetime.now(timezone.utc)
     if progress_window is not None:
         progress_window.set_comparing_title("Comparing data...")
-    data_counts = {}
+    data_counts: dict = {}
+    errors: dict = {}
     for table in tables:
-        data_counts[table] = check_table_data(table, tables, variables, progress_window)
+        data_counts[table] = check_table_data(table, tables, variables, progress_window, errors)
     data_comparing_time = datetime.now(timezone.utc) - data_start_time
     logger.info(f"Comparing of data finished in {data_comparing_time}")
     if progress_window is not None:
         progress_window.set_data_label(
             f"Data successfully compared " f"in {data_comparing_time}..."
         )
-    return data_comparing_time, data_counts
+    return data_comparing_time, data_counts, errors
 
 
-def check_table_data(table, tables, variables, progress_window) -> int:
+def check_table_data(table, tables, variables, progress_window, errors) -> int:
     """Method compares data in one proper table, returns diff rows count"""
     excluded_columns = variables.sql_variables.columns.excluded
 
     def compare(current_table):
         return variables.sql_variables.compare_data(current_table, excluded_columns)
 
-    return process_table(
+    count, error = process_table(
         table,
         tables,
         variables,
@@ -124,25 +140,39 @@ def check_table_data(table, tables, variables, progress_window) -> int:
         progress_window.set_data_progress if progress_window else None,
         progress_window.set_data_label if progress_window else None,
     )
+    if error is not None:
+        errors[table] = error
+    return count
 
 
 def process_table(
     table, tables, variables, progress_window, compare, directory, progress_setter, label_setter
-) -> int:
+) -> tuple[int, str | None]:
     """Common per-table pipeline: compare table, write diff, update progress.
-    Returns count of differing rows"""  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    Returns (count of differing rows, error message or None); comparison
+    failures are captured instead of aborting the whole run."""
+    # pylint: disable=too-many-arguments,too-many-positional-arguments
     logger: logging.Logger = variables.sql_variables.logger
-    result = compare(table)
-    diff_wrote = write_to_file(result, table, directory, logger)
+    try:
+        result = compare(table)
+    except Exception as err:  # pylint: disable=broad-exception-caught
+        logger.exception("Comparing of table %s failed", table)
+        completed = completed_percent(tables, table)
+        if progress_window is not None:
+            progress_setter(completed)
+            label_setter(f"Processing of {table} table failed...")
+        return 0, f"{type(err).__name__}: {err}"
+    report_path = write_to_file(result, table, directory, logger)
     completed = completed_percent(tables, table)
     if progress_window is not None:
         progress_setter(completed)
         label_setter(f"Processing of {table} table...")
-        if diff_wrote:
-            link = f"<a href={directory}{table}.html>{directory}{table}.html</a>"
+        if report_path is not None:
+            report_uri = quote(str(report_path).replace("\\", "/"))
+            link = f'<a href="file:///{report_uri}">{report_path}</a>'
             progress_window.set_result_label(f" Result of comparing wrote to {link}", True)
     logger.info(f"Checked table {table}, {completed}% of total tables")
-    return len(result[1])
+    return len(result[1]), None
 
 
 def completed_percent(tables, table) -> int:

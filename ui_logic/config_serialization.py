@@ -6,7 +6,7 @@ from configuration.default_variables import DefaultValues
 from configuration.sql_variables import SqlVariables
 from configuration.system_config import SystemConfig
 from configuration.variables import Variables
-from helpers.sql_helper import SqlAlchemyHelper
+from helpers.sql_helper import SqlAlchemyHelper, normalize_engine
 
 
 def save_configuration(variables: Variables) -> Dict:
@@ -107,8 +107,11 @@ def apply_credential_value(sql_variables, key, value) -> None:
     """Writes a 'prod.host'-style key into the credentials of the named instance"""
     instance_type, _, field = key.partition(".")
     instance = sql_variables.__dict__.get(instance_type)
-    if isinstance(instance, SqlAlchemyHelper):
-        instance.credentials.__dict__.update({field: value})
+    if not isinstance(instance, SqlAlchemyHelper):
+        return
+    if field == "engine" and isinstance(value, str):
+        value = normalize_engine(value) or value
+    instance.credentials.__dict__.update({field: value})
 
 
 def apply_logging_level(variables, value) -> None:

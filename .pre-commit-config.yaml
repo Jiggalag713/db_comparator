@@ -1,6 +1,8 @@
 # Runs project quality gates before each commit.
 # All hooks use the project environment (language: system) — the same
 # environment CI checks, so results match CI exactly.
+# NOTE: hooks below use the Windows 'py' launcher; on Linux/macOS replace
+# 'entry: py' + ['-3'] with 'python3' (or the venv interpreter).
 repos:
   - repo: https://github.com/psf/black
     rev: 26.12.0

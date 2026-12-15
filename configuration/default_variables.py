@@ -23,8 +23,6 @@ class DefaultValues:
         self.schema_columns: List[str] = []
         self.mode = "detailed"
         self.selected_schema_columns: List[str] = [
-            "TABLE_CATALOG",
-            "TABLE_NAME",
             "COLUMN_NAME",
             "ORDINAL_POSITION",
             "COLUMN_DEFAULT",
@@ -37,10 +35,6 @@ class DefaultValues:
             "DATETIME_PRECISION",
             "CHARACTER_SET_NAME",
             "COLLATION_NAME",
-            "COLUMN_TYPE",
-            "COLUMN_KEY",
-            "EXTRA",
-            "COLUMN_COMMENT",
             "GENERATION_EXPRESSION",
         ]
 

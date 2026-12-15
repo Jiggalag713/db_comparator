@@ -1,12 +1,20 @@
 checks: lint mypy test
 
-run-it-tests: build-comparator run-infra prepare-test-data run-comparator verify-results tear-down
+run-it-tests:
+	@status=0; \
+	trap 'docker compose down' EXIT; \
+	$(MAKE) build-comparator && \
+	$(MAKE) run-infra && \
+	$(MAKE) prepare-test-data && \
+	$(MAKE) run-comparator && \
+	$(MAKE) verify-results || status=$$?; \
+	exit $$status
 
 build-comparator:
 	docker compose build comparator
 
 verify-results:
-	poetry run python3 tests/integration/verify_results.py --expected tests/resources/expected/integration_tests_summary.json --results-dir it-results
+	poetry run python tests/integration/verify_results.py --expected tests/resources/expected/integration_tests_summary.json --results-dir it-results
 
 prepare-test-data: cleanup-test-data create-test-data
 
@@ -20,7 +28,7 @@ mypy:
 	poetry run mypy $$(git ls-files '*.py') --check-untyped-defs --explicit-package-bases
 
 test:
-	poetry run python3 -m pytest -vv
+	poetry run python -m pytest -vv
 
 complexity:
 	poetry run xenon --max-absolute C --max-modules B --max-average B $$(git ls-files '*.py')

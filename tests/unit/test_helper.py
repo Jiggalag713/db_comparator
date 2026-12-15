@@ -3,7 +3,7 @@
 import logging
 import os
 
-from helpers.helper import write_to_file
+from helpers.helper import safe_file_stem, write_to_file
 
 LOGGER = logging.getLogger("test_helper")
 
@@ -13,15 +13,15 @@ def test_write_to_file_safe_table_name(tmp_path):
     result = (["a"], [(1, 2)])
     result_dir = f"{tmp_path}{os.sep}"
     written = write_to_file(result, "db:user:table", result_dir, LOGGER)
-    assert written is True
+    assert written == f"{result_dir}db_user_table.html"
     assert (tmp_path / "db_user_table.html").exists()
 
 
 def test_write_to_file_empty_result(tmp_path):
-    """Empty result is not written to file"""
+    """Empty result is not written to file, None is returned"""
     result_dir = f"{tmp_path}{os.sep}"
     written = write_to_file(([], []), "first", result_dir, LOGGER)
-    assert written is False
+    assert written is None
     assert not (tmp_path / "first.html").exists()
 
 
@@ -30,9 +30,17 @@ def test_write_to_file_escapes_html(tmp_path):
     result_dir = f"{tmp_path}{os.sep}"
     result = (["a"], [("<b>&", None)])
     written = write_to_file(result, "first", result_dir, LOGGER)
-    assert written is True
+    assert written == f"{result_dir}first.html"
     content = (tmp_path / "first.html").read_text(encoding="utf-8")
     assert "&lt;b&gt;&amp;" in content
     assert "<b>&" not in content
     assert "<th>a</th>" in content
-    assert "<td></td>" in content
+    assert "<td>NULL</td>" in content
+
+
+def test_safe_file_stem_reserved_windows_names():
+    """Windows reserved device names must be prefixed to stay creatable"""
+    assert safe_file_stem("con") == "_con"
+    assert safe_file_stem("NUL.txt") == "_NUL.txt"
+    assert safe_file_stem("com1") == "_com1"
+    assert safe_file_stem("regular") == "regular"

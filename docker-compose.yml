@@ -10,7 +10,7 @@ services:
       - './it-results:/comparator/test_results'
 
   mysql:
-    image: "mysql"
+    image: "mysql:8.4"
     restart: always
     environment:
       MYSQL_ROOT_PASSWORD: test1

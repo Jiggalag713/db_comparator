@@ -2,8 +2,12 @@
 .idea
 .opencode
 **/__pycache__
+.venv
+.pytest_cache
+.mypy_cache
 it-results
 test_results
 review.md
 review2.md
+review3.md
 docs

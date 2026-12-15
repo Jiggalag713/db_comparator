@@ -19,7 +19,12 @@ class ComparingThread(QThread):
 
     def run(self) -> None:
         """Method performs comparing in separate thread"""
-        summary = start(self.variables, self.progress_window)
+        try:
+            summary = start(self.variables, self.progress_window)
+        except Exception:  # pylint: disable=broad-exception-caught
+            self.variables.sql_variables.logger.exception("Comparing failed in UI thread")
+            self.progress_window.set_result_label("Comparing failed, see logs...", False)
+            return
         if summary is not None:
             write_summary(self.variables, summary)
 
@@ -48,6 +53,7 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
         self.data_label: QLabel = QLabel()
         self.result_label: QLabel = QLabel()
         self.btn_ok: QPushButton = QPushButton("OK")
+        self.btn_ok.setEnabled(False)
         if isinstance(self.btn_ok, QPushButton):
             self.btn_ok.clicked.connect(self.ok_pressed)
         self.logger: logging.Logger = variables.sql_variables.logger

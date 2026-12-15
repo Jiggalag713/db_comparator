@@ -4,7 +4,7 @@ import logging
 from dataclasses import dataclass
 from typing import List, Dict
 import sqlalchemy
-from sqlalchemy import create_engine, exc
+from sqlalchemy import create_engine, exc, text
 from sqlalchemy.engine import Engine, URL
 
 
@@ -88,8 +88,11 @@ class SqlAlchemyHelper:
         port = self.credentials.port
         if isinstance(port, int):
             return port
-        if isinstance(port, str) and port.isdigit():
-            return int(port)
+        if isinstance(port, str):
+            if not port:
+                return None
+            if port.isdigit():
+                return int(port)
         self.logger.error(f"Invalid port value: {port!r}, engine is not generated...")
         return None
 
@@ -97,19 +100,23 @@ class SqlAlchemyHelper:
         """Method gets database list"""
         if self.engine:
             try:
-                with self.engine.connect():
-                    pass
-                inspection = sqlalchemy.inspect(self.engine)
-                db_list = inspection.get_schema_names()
-                if all([self.credentials.base, db_list]):
-                    if self.credentials.base not in db_list:
-                        self.logger.error(
-                            f"Database {self.credentials.base} " f"is not found in database list!"
-                        )
-                return db_list
+                with self.engine.connect() as connection:
+                    if getattr(self.credentials, "engine", "mysql") == "postgres":
+                        rows = connection.execute(
+                            text("select datname from pg_database where datistemplate = false")
+                        ).fetchall()
+                        return [row[0] for row in rows]
             except exc.OperationalError as exception:
                 self.logger.error(exception)
                 return []
+            inspection = sqlalchemy.inspect(self.engine)
+            db_list = inspection.get_schema_names()
+            if all([self.credentials.base, db_list]):
+                if self.credentials.base not in db_list:
+                    self.logger.error(
+                        f"Database {self.credentials.base} " f"is not found in database list!"
+                    )
+            return db_list
         return []
 
     def get_tables(self) -> Dict[str, List[str]]:
@@ -165,7 +172,17 @@ DIALECTS: Dict[str, str] = {
 
 def get_dialect(credentials) -> str | None:
     """Maps the credentials engine name to a SQLAlchemy dialect+driver string"""
-    dialect = DIALECTS.get(getattr(credentials, "engine", "mysql"))
+    engine_name = normalize_engine(getattr(credentials, "engine", "mysql")) or "mysql"
+    dialect = DIALECTS.get(str(engine_name))
     if dialect is None:
         return None
     return dialect
+
+
+def normalize_engine(value) -> str | None:
+    """Lower-cases engine names and maps 'postgresql' to 'postgres' (U10)"""
+    if isinstance(value, str):
+        value = value.strip().lower()
+        if value == "postgresql":
+            return "postgres"
+    return value

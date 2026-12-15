@@ -71,20 +71,35 @@ def make_variables(result_dir, result):
     )
 
 
+def make_failing_variables(result_dir, exception):
+    """Builds variables mock whose comparisons always raise"""
+    variables = make_variables(result_dir, ([], []))
+
+    def fail(*_args, **_kwargs):
+        """Simulate a broken comparison"""
+        raise exception
+
+    variables.sql_variables.compare_table_metadata = fail
+    variables.sql_variables.compare_data = fail
+    return variables
+
+
 def test_check_tables_metadata_empty():
     """check_tables_metadata returns zero timedelta and no counts for empty list"""
     variables = SimpleNamespace(sql_variables=SimpleNamespace(logger=LOGGER))
-    elapsed, counts = check_tables_metadata(variables, [], None)
+    elapsed, counts, errors = check_tables_metadata(variables, [], None)
     assert elapsed == timedelta(0)
     assert not counts
+    assert not errors
 
 
 def test_check_tables_data_empty():
     """check_tables_data returns zero timedelta and no counts for empty list"""
     variables = SimpleNamespace(sql_variables=SimpleNamespace(logger=LOGGER))
-    elapsed, counts = check_tables_data(variables, [], None)
+    elapsed, counts, errors = check_tables_data(variables, [], None)
     assert elapsed == timedelta(0)
     assert not counts
+    assert not errors
 
 
 def test_check_table_metadata(tmp_path):
@@ -92,10 +107,12 @@ def test_check_table_metadata(tmp_path):
     diff = (["column_name"], [("a",)])
     variables = make_variables(tmp_path, diff)
     progress = FakeProgressWindow()
-    check_table_metadata("first", ["first"], variables, progress)
+    errors: dict = {}
+    check_table_metadata("first", ["first"], variables, progress, errors)
     assert (tmp_path / "first.html").exists()
     assert ("schema_progress", 100) in progress.calls
     assert ("result_label", True) in progress.calls
+    assert not errors
 
 
 def test_check_table_data(tmp_path):
@@ -103,17 +120,43 @@ def test_check_table_data(tmp_path):
     diff = (["a"], [(1,), (2,)])
     variables = make_variables(tmp_path, diff)
     progress = FakeProgressWindow()
-    check_table_data("first", ["first"], variables, progress)
+    errors: dict = {}
+    check_table_data("first", ["first"], variables, progress, errors)
     assert (tmp_path / "first.html").exists()
     assert ("data_progress", 100) in progress.calls
     assert ("result_label", True) in progress.calls
+    assert not errors
+
+
+def test_check_table_data_captures_failure(tmp_path):
+    """A failing comparison is recorded as an error instead of aborting the run"""
+    variables = make_failing_variables(tmp_path, RuntimeError("boom"))
+    progress = FakeProgressWindow()
+    errors: dict = {}
+    count = check_table_data("first", ["first"], variables, progress, errors)
+    assert count == 0
+    assert "first" in errors
+    assert "boom" in errors["first"]
+    assert not (tmp_path / "first.html").exists()
+    assert ("data_progress", 100) in progress.calls
+
+
+def test_check_table_metadata_captures_failure(tmp_path):
+    """A failing metadata comparison is recorded as an error"""
+    variables = make_failing_variables(tmp_path, ValueError("bad identifier"))
+    progress = FakeProgressWindow()
+    errors: dict = {}
+    count = check_table_metadata("first", ["first"], variables, progress, errors)
+    assert count == 0
+    assert "first" in errors
+    assert not (tmp_path / "first.html").exists()
 
 
 def test_check_table_data_no_diff(tmp_path):
     """check_table_data does not write file when tables are equal"""
     variables = make_variables(tmp_path, ([], []))
     progress = FakeProgressWindow()
-    check_table_data("first", ["first"], variables, progress)
+    check_table_data("first", ["first"], variables, progress, {})
     assert not (tmp_path / "first.html").exists()
     assert ("result_label", True) not in progress.calls
 
@@ -122,7 +165,7 @@ def test_check_table_metadata_no_diff(tmp_path):
     """check_table_metadata does not write file when schemas are equal"""
     variables = make_variables(tmp_path, ([], []))
     progress = FakeProgressWindow()
-    check_table_metadata("first", ["first"], variables, progress)
+    check_table_metadata("first", ["first"], variables, progress, {})
     assert not (tmp_path / "first.html").exists()
     assert ("result_label", True) not in progress.calls
 
@@ -132,12 +175,13 @@ def test_check_tables_metadata_progress(tmp_path):
     diff = (["column_name"], [("a",)])
     variables = make_variables(tmp_path, diff)
     progress = FakeProgressWindow()
-    elapsed, counts = check_tables_metadata(variables, ["first", "second"], progress)
+    elapsed, counts, errors = check_tables_metadata(variables, ["first", "second"], progress)
     assert (tmp_path / "first.html").exists()
     assert (tmp_path / "second.html").exists()
     assert ("schema_progress", 50) in progress.calls
     assert ("schema_progress", 100) in progress.calls
     assert counts == {"first": 1, "second": 1}
+    assert not errors
     assert elapsed > timedelta(0)
 
 
@@ -146,7 +190,10 @@ def test_start_returns_summary(tmp_path):
     diff = (["a"], [(1,)])
     variables = make_variables(tmp_path, diff)
     summary = start(variables, None)
-    assert summary == {"tables": {"first": {"schema_diff_rows": 1, "data_diff_rows": 1}}}
+    assert summary == {
+        "tables": {"first": {"schema_diff_rows": 1, "data_diff_rows": 1}},
+        "errors": {},
+    }
 
 
 def test_start_summary_schema_disabled(tmp_path):
@@ -155,14 +202,28 @@ def test_start_summary_schema_disabled(tmp_path):
     variables = make_variables(tmp_path, diff)
     variables.default_values.checks_customization = {"check_schema": False}
     summary = start(variables, None)
-    assert summary == {"tables": {"first": {"schema_diff_rows": None, "data_diff_rows": 1}}}
+    assert summary == {
+        "tables": {"first": {"schema_diff_rows": None, "data_diff_rows": 1}},
+        "errors": {},
+    }
 
 
 def test_start_summary_empty_diff(tmp_path):
     """start() reports zero counts and no schema counts when diff is empty"""
     variables = make_variables(tmp_path, ([], []))
     summary = start(variables, None)
-    assert summary == {"tables": {"first": {"schema_diff_rows": 0, "data_diff_rows": 0}}}
+    assert summary == {
+        "tables": {"first": {"schema_diff_rows": 0, "data_diff_rows": 0}},
+        "errors": {},
+    }
+
+
+def test_start_collects_errors(tmp_path):
+    """start() surfaces per-table failures in the errors section"""
+    variables = make_failing_variables(tmp_path, RuntimeError("attach failed"))
+    summary = start(variables, None)
+    assert summary["tables"]["first"] == {"schema_diff_rows": 0, "data_diff_rows": 0}
+    assert "first" in summary["errors"]
 
 
 def test_completed_percent_clamps_and_caps_last():
@@ -180,7 +241,7 @@ def test_write_summary_creates_json(tmp_path):
         ),
         logger=LOGGER,
     )
-    summary = {"tables": {"first": {"schema_diff_rows": 1, "data_diff_rows": 0}}}
+    summary = {"tables": {"first": {"schema_diff_rows": 1, "data_diff_rows": 0}}, "errors": {}}
 
     path = write_summary(variables, summary)
 

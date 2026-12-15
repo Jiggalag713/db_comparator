@@ -10,7 +10,7 @@ from typing import Any
 import PyQt5
 from PyQt5.QtGui import QIcon
 from PyQt5.QtWidgets import QApplication, QWidget, QMainWindow, QAction, qApp, QCheckBox
-from PyQt5.QtWidgets import QMenu, QStatusBar, QFileDialog
+from PyQt5.QtWidgets import QMenu, QStatusBar, QFileDialog, QMessageBox
 
 from configuration.main_config import Configuration
 from configuration.variables import Variables
@@ -156,8 +156,15 @@ class MainWindow(QMainWindow):
             self, "QFileDialog.getSaveFileName()", "", "All Files (*);;Text Files (*.txt)"
         )
         if file_name:
-            with open(file_name, "w", encoding="utf-8") as file:
-                json.dump(data, file, indent=4)
+            try:
+                with open(file_name, "w", encoding="utf-8") as file:
+                    json.dump(data, file, indent=4)
+            except OSError as err:
+                self.main_window.variables.logger.error(
+                    "Configuration file could not be written: %s", err
+                )
+                QMessageBox.warning(self, "db_comparator", "Configuration file could not be saved")
+                return
             logger.info(f"Configuration successfully saved to {file_name}")
 
     def load_properties(self):
@@ -176,24 +183,37 @@ class MainWindow(QMainWindow):
         try:
             with open(file_name, "r", encoding="utf-8") as file:
                 data = file.read()
-                config_serialization.deserialize_config(
-                    self.main_window.variables, json.loads(data)
-                )
-                self.main_window.variables.logger.debug(
-                    "Configuration from file %s " "successfully loaded...", file_name
-                )
+            config_serialization.deserialize_config(self.main_window.variables, json.loads(data))
+            self.main_window.variables.logger.debug(
+                "Configuration from file %s " "successfully loaded...", file_name
+            )
         except FileNotFoundError as err:
             self.main_window.variables.logger.warning(
-                "File not found, or, probably, " "you just pressed cancel. Warn: " "%s", err.args[1]
+                "File not found, or, probably, " "you just pressed cancel. Warn: " "%s",
+                err.args[1] if err.args else err,
             )
+        except (json.JSONDecodeError, UnicodeDecodeError) as err:
+            self.main_window.variables.logger.error(
+                "Configuration file %s has invalid format: %s", file_name, err
+            )
+            QMessageBox.warning(self, "db_comparator", "Configuration file has invalid format")
+        except OSError as err:
+            self.main_window.variables.logger.error(
+                "Configuration file %s could not be read: %s", file_name, err
+            )
+            QMessageBox.warning(self, "db_comparator", "Configuration file could not be read")
 
     def set_excluded_tables(self, table_calculation) -> None:
         """Method sets excluded tables"""
         selected_tables = self.line_edits_logic.get_selected_excluded_tables()
-        if not selected_tables:
-            return
         line_edits = self.main_window.configuration.ui_elements.line_edits
         excluded_tables_line_edit = line_edits.excluded_tables
+        tables = self.main_window.configuration.variables.sql_variables.tables
+        if not selected_tables:
+            tables.excluded = {}
+            excluded_tables_line_edit.setText("")
+            excluded_tables_line_edit.setToolTip("")
+            return
         excluded_tables_line_edit.setText(",".join(selected_tables))
         tables = self.main_window.configuration.variables.sql_variables.tables
         hard_excluded = tables.hard_excluded
@@ -206,11 +226,14 @@ class MainWindow(QMainWindow):
     def set_included_tables(self, table_calculation) -> None:
         """Method sets included tables to UI"""
         selected_tables = self.line_edits_logic.get_selected_included_tables()
-        if not selected_tables:
-            return
         line_edits = self.main_window.configuration.ui_elements.line_edits
         included_tables_line_edit = line_edits.included_tables
         tables = self.main_window.configuration.variables.sql_variables.tables
+        if not selected_tables:
+            tables.included = {}
+            included_tables_line_edit.setText("")
+            included_tables_line_edit.setToolTip("")
+            return
         tables.included = table_calculation.get_tables_dict(selected_tables)
         included_tables_line_edit.setText(",".join(selected_tables))
         line_edits.included_tables.setToolTip(",".join(selected_tables))
@@ -218,11 +241,14 @@ class MainWindow(QMainWindow):
     def set_excluded_columns(self) -> None:
         """Method sets excluded columns"""
         selected_columns = self.line_edits_logic.get_selected_excluded_columns()
-        if not selected_columns:
-            return
         line_edits = self.main_window.configuration.ui_elements.line_edits
         excluded_columns_line_edit = line_edits.excluded_columns
         columns = self.main_window.configuration.variables.sql_variables.columns
+        if not selected_columns:
+            columns.excluded = []
+            excluded_columns_line_edit.setText("")
+            excluded_columns_line_edit.setToolTip("")
+            return
         columns.excluded = selected_columns
         excluded_columns_line_edit.setText(",".join(selected_columns))
         line_edits.excluded_columns.setToolTip(",".join(selected_columns))
@@ -230,7 +256,11 @@ class MainWindow(QMainWindow):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    main_window = MainWindow()
+    try:
+        main_window = MainWindow()
+    except RuntimeError as err:
+        QMessageBox.critical(None, "db_comparator", f"Application failed to start: {err}")
+        os._exit(1)  # pylint: disable=protected-access
     exit_code = app.exec_()
     # Qt 5.15.2 teardown access-violates during interpreter finalization
     # (0xC0000005 after the event loop) — skip finalization entirely.

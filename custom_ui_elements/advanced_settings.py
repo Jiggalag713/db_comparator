@@ -86,11 +86,12 @@ class AdvancedSettingsItem(QDialog):
     ) -> None:
         """Sets combo_boxes value from ui to appropriate variable"""
         text = widget.currentText()
-        current_level = logger.level
-        if logging.__dict__.get(text) != current_level:
-            fields.__dict__.update({key: text})
-            logger.setLevel(text)
-            logger.info(f"Logging level changed to {text}")
+        level = logging.getLevelName(text)
+        if not isinstance(level, int) or level == logger.level:
+            return
+        fields.__dict__.update({key: level})
+        logger.setLevel(level)
+        logger.info(f"Logging level changed to {text}")
 
     def validate_int_and_set(self, key):
         """Validates and sets comparing_step"""

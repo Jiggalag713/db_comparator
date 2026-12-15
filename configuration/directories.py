@@ -57,9 +57,4 @@ class Directories:
     def set_dir(self, path: str):
         """Method returns path to directory where will be stored results of comparing metadata
         of databases in current run"""
-        if self.operating_system == "Windows":
-            divider = "\\"
-        else:
-            divider = "/"
-        directory_name = self.result_dir + divider + path + divider
-        return self._mkdir(directory_name)
+        return self._mkdir(os.path.join(self.result_dir, path) + os.sep)
