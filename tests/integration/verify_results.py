@@ -43,6 +43,8 @@ def compare_results(expected, actual) -> list:
                 mismatches.append(
                     f"{table}.{key}: expected {expected_value!r}, " f"got {actual_value!r}"
                 )
+    for table, error in sorted(actual.get("errors", {}).items()):
+        mismatches.append(f"{table}: comparison error: {error}")
     return mismatches
 
 

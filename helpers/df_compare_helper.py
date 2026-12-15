@@ -1,12 +1,12 @@
 """Comparison helpers: schema diff via SQLAlchemy, data diff via DuckDB."""
 
 import re
-from urllib.parse import quote_plus
+from urllib.parse import quote
 
 import duckdb
 from sqlalchemy import text
 
-IDENTIFIER_PATTERN = r"^[A-Za-z0-9_$]+$"
+IDENTIFIER_PATTERN = r"^[^\x00\r\n`]+$"
 
 PROD_REF = "prod_ref"
 TEST_REF = "test_ref"
@@ -15,10 +15,18 @@ ATTACH_TYPES = {"mysql": "mysql", "postgres": "postgres"}
 
 
 def validate_identifier(identifier: str) -> str:
-    """Return the identifier if it matches the safe pattern, raise otherwise."""
+    """Return the identifier if it contains no SQL-breaking characters, raise otherwise.
+
+    Identifiers are later double-quoted in queries, so any printable name
+    (spaces, hyphens, unicode) is allowed; backtick, NUL and line breaks are not."""
     if re.fullmatch(IDENTIFIER_PATTERN, identifier):
         return identifier
     raise ValueError(f"Unsafe SQL identifier: {identifier!r}")
+
+
+def _quote_identifier(identifier: str) -> str:
+    """Double-quote an identifier for use inside a DuckDB query."""
+    return '"' + identifier.replace('"', '""') + '"'
 
 
 def _quote_libpq(value: object) -> str:
@@ -30,10 +38,10 @@ def attach_string(credentials) -> str:
     """Build a DuckDB ATTACH connection string for the credentials dialect."""
     engine = getattr(credentials, "engine", "mysql")
     if engine == "mysql":
-        return (
-            f"mysql://{quote_plus(str(credentials.user))}:{quote_plus(str(credentials.password))}"
-            f"@{credentials.host}:{credentials.port}/{credentials.base}"
-        )
+        user = quote(str(credentials.user), safe="")
+        password = quote(str(credentials.password), safe="")
+        base = quote(str(credentials.base), safe="")
+        return f"mysql://{user}:{password}@{credentials.host}:{credentials.port}/{base}"
     if engine == "postgres":
         return (
             f"host={_quote_libpq(credentials.host)} port={_quote_libpq(credentials.port)} "
@@ -44,14 +52,19 @@ def attach_string(credentials) -> str:
 
 
 def build_diff_query(table: str, columns: list[str]) -> str:
-    """Build the symmetric difference query between prod and test tables."""
-    selected = ", ".join(columns)
+    """Build the symmetric difference query between prod and test tables.
+
+    EXCEPT ALL keeps duplicate multiplicity, so rows present a different
+    number of times on each side are reported."""
+    selected = ", ".join(_quote_identifier(column) for column in columns)
+    prod_table = f"{PROD_REF}.{_quote_identifier(table)}"
+    test_table = f"{TEST_REF}.{_quote_identifier(table)}"
     return (
-        f"(SELECT {selected} FROM {PROD_REF}.{table} "
-        f"EXCEPT SELECT {selected} FROM {TEST_REF}.{table}) "
+        f"(SELECT {selected} FROM {prod_table} "
+        f"EXCEPT ALL SELECT {selected} FROM {test_table}) "
         f"UNION ALL "
-        f"(SELECT {selected} FROM {TEST_REF}.{table} "
-        f"EXCEPT SELECT {selected} FROM {PROD_REF}.{table})"
+        f"(SELECT {selected} FROM {test_table} "
+        f"EXCEPT ALL SELECT {selected} FROM {prod_table})"
     )
 
 
@@ -67,27 +80,30 @@ def compute_diff(connection, table: str, columns: list[str]) -> list[tuple]:
 def get_tables_diff(
     prod_credentials, test_credentials, table: str, columns: list[str], logger
 ) -> list[tuple]:
-    """Compare table rows between two attached databases and return diff rows."""
+    """Compare table rows between two attached databases and return diff rows.
+
+    Raises on any failure (unsupported engine, connection/extension error,
+    invalid identifiers or missing table) so callers never mistake a failed
+    comparison for an empty difference."""
+    logger.debug("DuckDB data diff for table %s", table)
     prod_engine = getattr(prod_credentials, "engine", "mysql")
     test_engine = getattr(test_credentials, "engine", "mysql")
-    try:
-        prod_type = ATTACH_TYPES[prod_engine]
-        test_type = ATTACH_TYPES[test_engine]
-    except KeyError:
-        logger.error("Unsupported engine: %s, supported: %s", prod_engine, sorted(ATTACH_TYPES))
-        return []
+    if prod_engine not in ATTACH_TYPES or test_engine not in ATTACH_TYPES:
+        raise ValueError(
+            f"Unsupported engine: {prod_engine!r}/{test_engine!r}, "
+            f"supported: {sorted(ATTACH_TYPES)}"
+        )
     connection = duckdb.connect()
     try:
         connection.execute(
-            f"ATTACH '{attach_string(prod_credentials)}' AS {PROD_REF} (TYPE {prod_type})"
+            f"ATTACH '{attach_string(prod_credentials)}' AS {PROD_REF} "
+            f"(TYPE {ATTACH_TYPES[prod_engine]})"
         )
         connection.execute(
-            f"ATTACH '{attach_string(test_credentials)}' AS {TEST_REF} (TYPE {test_type})"
+            f"ATTACH '{attach_string(test_credentials)}' AS {TEST_REF} "
+            f"(TYPE {ATTACH_TYPES[test_engine]})"
         )
         return compute_diff(connection, table, columns)
-    except duckdb.Error:
-        logger.exception("DuckDB comparison failed for table %s", table)
-        return []
     finally:
         connection.close()
 
@@ -116,6 +132,11 @@ def get_table_schema_dataframe(instance_type: str, table: str, engine, columns: 
     return names, rows
 
 
+def _row_sort_key(row: tuple) -> tuple:
+    """None-safe, type-safe sort key for metadata row tuples."""
+    return tuple((value is None, "" if value is None else str(value)) for value in row)
+
+
 def get_schema_diff(prod_instance, test_instance, table: str, columns: list[str], logger):
     """Compare table metadata between prod and test, return (column names, diff rows)."""
     prod_names, prod_rows = get_table_schema_dataframe(
@@ -126,5 +147,5 @@ def get_schema_diff(prod_instance, test_instance, table: str, columns: list[str]
     )
     if len(prod_names) != len(test_names):
         logger.warning("Schema column lists differ for table %s", table)
-    diff_rows = sorted(set(map(tuple, prod_rows)) ^ set(map(tuple, test_rows)))
+    diff_rows = sorted(set(map(tuple, prod_rows)) ^ set(map(tuple, test_rows)), key=_row_sort_key)
     return prod_names, diff_rows

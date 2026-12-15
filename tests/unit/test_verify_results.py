@@ -41,6 +41,16 @@ def test_compare_results_value_mismatch():
     assert "first.data_diff_rows" in mismatches[0]
 
 
+def test_compare_results_errors_reported():
+    """Comparison errors recorded in the summary fail verification (C1)"""
+    actual = {
+        "tables": {"first": {"schema_diff_rows": 0, "data_diff_rows": 1}},
+        "errors": {"second": "duckdb.Error: attach failed"},
+    }
+    mismatches = verify_results.compare_results(EXPECTED, actual)
+    assert mismatches == ["second: comparison error: duckdb.Error: attach failed"]
+
+
 def test_compare_results_missing_and_extra_tables():
     """Missing and unexpected tables are reported"""
     actual = {"tables": {"other": {"schema_diff_rows": 0, "data_diff_rows": 1}}}

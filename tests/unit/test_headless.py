@@ -32,7 +32,9 @@ def run_main(tmp_path, monkeypatch, variables, summary=None):
     config_path = tmp_path / "config.json"
     config_path.write_text("{}", encoding="utf-8")
     monkeypatch.setattr(headless, "Variables", lambda: variables)
-    monkeypatch.setattr(headless, "start", lambda variables_: summary or {"tables": {}})
+    monkeypatch.setattr(
+        headless, "start", lambda variables_: summary or {"tables": {}, "errors": {}}
+    )
     monkeypatch.setattr(sys, "argv", ["headless.py", "--config", str(config_path)])
     return headless.main()
 
@@ -42,8 +44,22 @@ def test_main_writes_summary(tmp_path, monkeypatch):
     result_dir = tmp_path / "results"
     result_dir.mkdir()
     variables = make_variables(result_dir)
-    summary = {"tables": {"first": {"schema_diff_rows": 0, "data_diff_rows": 1}}}
+    summary = {"tables": {"first": {"schema_diff_rows": 0, "data_diff_rows": 1}}, "errors": {}}
     assert run_main(tmp_path, monkeypatch, variables, summary) == 0
+    written = json.loads((result_dir / "summary.json").read_text(encoding="utf-8"))
+    assert written == summary
+
+
+def test_main_fails_when_comparison_errors(tmp_path, monkeypatch):
+    """main() returns 1 when start() reports per-table errors, summary still written"""
+    result_dir = tmp_path / "results"
+    result_dir.mkdir()
+    variables = make_variables(result_dir)
+    summary = {
+        "tables": {"first": {"schema_diff_rows": 0, "data_diff_rows": 0}},
+        "errors": {"first": "duckdb.Error: attach failed"},
+    }
+    assert run_main(tmp_path, monkeypatch, variables, summary) == 1
     written = json.loads((result_dir / "summary.json").read_text(encoding="utf-8"))
     assert written == summary
 

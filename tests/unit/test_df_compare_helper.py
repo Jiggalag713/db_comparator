@@ -65,6 +65,21 @@ class FakeConnection:
         return False
 
 
+class FakeDuckConnection:
+    """DuckDB connection stub whose execute always fails, close is tracked."""
+
+    def __init__(self):
+        self.closed = False
+
+    def execute(self, _query):
+        """Raise as a real ATTACH/connection failure would."""
+        raise duckdb.Error("attach failed")
+
+    def close(self):
+        """Track closing."""
+        self.closed = True
+
+
 def make_fake_engine(dialect, result):
     """Build a fake SQLAlchemy engine returning the given result."""
     return SimpleNamespace(
@@ -78,6 +93,19 @@ def make_instance(base, result):
         credentials=SimpleNamespace(base=base),
         engine=make_fake_engine("postgresql", result),
     )
+
+
+def test_validate_identifier_allows_legal_names():
+    """Spaces, hyphens, unicode and dollar are legal (they get quoted)."""
+    for name in ["first", "a_b$c1", "order-items", "First Name", "первая таблица"]:
+        assert df_compare_helper.validate_identifier(name) == name
+
+
+def test_validate_identifier_rejects_dangerous_names():
+    """Empty names, backticks, NUL and line breaks must be rejected."""
+    for name in ["", "tab`le", "name\n", "tab\x00le"]:
+        with pytest.raises(ValueError):
+            df_compare_helper.validate_identifier(name)
 
 
 def test_compute_diff_rows_differ():
@@ -127,28 +155,54 @@ def test_compute_diff_column_projection():
     connection.close()
 
 
+def test_compute_diff_reserved_word_table():
+    """Reserved-word table names must work thanks to double-quoting."""
+    connection = make_diff_connection()
+    seed_table(connection, df_compare_helper.PROD_REF, '"order"', [(1, "x"), (2, "y")])
+    seed_table(connection, df_compare_helper.TEST_REF, '"order"', [(1, "x")])
+    assert df_compare_helper.compute_diff(connection, "order", ["a"]) == [(2,)]
+    connection.close()
+
+
+def test_compute_diff_reports_multiplicity_drift():
+    """A row repeated a different number of times must be reported (EXCEPT ALL)."""
+    connection = make_diff_connection()
+    seed_table(connection, df_compare_helper.PROD_REF, "t1", [(1, None)] * 3)
+    seed_table(connection, df_compare_helper.TEST_REF, "t1", [(1, None)] * 2)
+    assert df_compare_helper.compute_diff(connection, "t1", ["a", "b"]) == [(1, None)]
+    connection.close()
+
+
 def test_compute_diff_rejects_unsafe_identifier():
-    """Unsafe table names must be rejected before reaching SQL."""
+    """Names with backticks must be rejected before reaching SQL."""
     connection = make_diff_connection()
     with pytest.raises(ValueError):
-        df_compare_helper.compute_diff(connection, "tab;le", ["a"])
+        df_compare_helper.compute_diff(connection, "tab`le", ["a"])
     connection.close()
 
 
 def test_build_diff_query_structure():
-    """The query must be a symmetric difference with parenthesized sides."""
+    """The query must be a quoted symmetric difference with EXCEPT ALL sides."""
     query = df_compare_helper.build_diff_query("t1", ["a"])
-    assert "(SELECT a FROM prod_ref.t1 EXCEPT SELECT a FROM test_ref.t1)" in query
-    assert "(SELECT a FROM test_ref.t1 EXCEPT SELECT a FROM prod_ref.t1)" in query
+    assert '(SELECT "a" FROM prod_ref."t1" EXCEPT ALL SELECT "a" FROM test_ref."t1")' in query
+    assert '(SELECT "a" FROM test_ref."t1" EXCEPT ALL SELECT "a" FROM prod_ref."t1")' in query
     assert "UNION ALL" in query
 
 
 def test_attach_string_mysql():
-    """MySQL credentials must become a quoted connection URI."""
+    """MySQL credentials must become a percent-encoded connection URI."""
     credentials = SimpleNamespace(
         engine="mysql", host="h", port=3306, user="u", password="p@ss w", base="db"
     )
-    assert df_compare_helper.attach_string(credentials) == "mysql://u:p%40ss+w@h:3306/db"
+    assert df_compare_helper.attach_string(credentials) == "mysql://u:p%40ss%20w@h:3306/db"
+
+
+def test_attach_string_mysql_quotes_db_name():
+    """Database names with URI-special characters must be percent-encoded."""
+    credentials = SimpleNamespace(
+        engine="mysql", host="h", port=3306, user="u", password="p", base="a/b?c"
+    )
+    assert df_compare_helper.attach_string(credentials).endswith("/a%2Fb%3Fc")
 
 
 def test_attach_string_postgres():
@@ -173,24 +227,42 @@ def test_attach_string_unknown_engine():
         df_compare_helper.attach_string(credentials)
 
 
-def test_get_tables_diff_unsupported_engine():
-    """Unsupported engine must be logged and produce no rows."""
-
-    class Logger:  # pylint: disable=too-few-public-methods
-        """Logger stub capturing errors."""
-
-        def __init__(self):
-            self.errors = []
-
-        def error(self, message, *args):
-            """Capture error messages."""
-            self.errors.append(message % args if args else message)
-
-    logger = Logger()
+def test_get_tables_diff_unsupported_engine_raises():
+    """Unsupported engine must raise instead of returning an empty diff."""
     prod = SimpleNamespace(engine="oracle", host="h", port=1, user="u", password="p", base="db")
     test = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
-    assert not df_compare_helper.get_tables_diff(prod, test, "t1", ["a"], logger)
-    assert logger.errors
+    with pytest.raises(ValueError):
+        df_compare_helper.get_tables_diff(prod, test, "t1", ["a"], LOGGER)
+
+
+def test_get_tables_diff_attaching_failure_propagates(monkeypatch):
+    """DuckDB failures (extension, connection, missing table) must propagate
+    so callers never mistake a failed comparison for an empty difference."""
+    fake_connection = FakeDuckConnection()
+    monkeypatch.setattr(duckdb, "connect", lambda: fake_connection)
+    prod = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
+    test = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
+    with pytest.raises(duckdb.Error):
+        df_compare_helper.get_tables_diff(prod, test, "t1", ["a"], LOGGER)
+    assert fake_connection.closed
+
+
+def test_get_tables_diff_returns_rows(monkeypatch):
+    """A successful run must return compute_diff rows and close the connection."""
+    fake_connection = FakeDuckConnection()
+
+    def execute(_query):
+        return None
+
+    fake_connection.execute = execute  # type: ignore[method-assign]
+    monkeypatch.setattr(duckdb, "connect", lambda: fake_connection)
+    monkeypatch.setattr(
+        df_compare_helper, "compute_diff", lambda _connection, _table, _columns: [(1, "d")]
+    )
+    prod = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
+    test = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
+    assert df_compare_helper.get_tables_diff(prod, test, "t1", ["a"], LOGGER) == [(1, "d")]
+    assert fake_connection.closed
 
 
 def test_get_table_schema_dataframe_engine_none():
@@ -243,3 +315,11 @@ def test_get_schema_diff_missing_engine():
     test.engine = None
     _names, rows = df_compare_helper.get_schema_diff(prod, test, "t1", ["column_name"], LOGGER)
     assert rows == [("a",)]
+
+
+def test_get_schema_diff_sorts_nulls_safely():
+    """Sorting must not crash on rows mixing None and strings (COLUMN_DEFAULT)"""
+    prod = make_instance("my_prod_db", FakeResult(["column_default"], [(None,)]))
+    test = make_instance("my_test_db", FakeResult(["column_default"], [("NULL",)]))
+    _names, rows = df_compare_helper.get_schema_diff(prod, test, "t1", ["column_default"], LOGGER)
+    assert rows == [("NULL",), (None,)]

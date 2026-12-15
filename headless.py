@@ -66,6 +66,11 @@ def main() -> int:
         return 1
     summary = start(common_variables)
     write_summary(common_variables, summary)
+    if summary.get("errors"):
+        console_logger.error(
+            "Comparing finished with errors for tables: %s", ", ".join(sorted(summary["errors"]))
+        )
+        return 1
     return 0
 
 

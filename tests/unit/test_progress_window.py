@@ -1,6 +1,7 @@
 """Tests of ProgressWindow and ComparingThread interaction (V2 regression guards)"""
 
 import os
+from types import SimpleNamespace
 
 import pytest
 
@@ -55,6 +56,21 @@ def test_comparing_thread_passes_progress_window(monkeypatch, tmp_path):
     thread = ComparingThread(variables, "window-marker")
     thread.run()  # synchronous call, no event loop needed
     assert calls == [(variables, "window-marker")]
+
+
+def test_comparing_thread_catches_exceptions(monkeypatch, tmp_path):
+    """ComparingThread.run must not crash the thread when start() raises (U5)"""
+    labels = []
+
+    def broken_start(variables, progress_window=None):
+        raise RuntimeError("attach failed")
+
+    monkeypatch.setattr("custom_ui_elements.progress_window.start", broken_start)
+    variables = make_variables(monkeypatch, tmp_path, [])
+    window = SimpleNamespace(set_result_label=lambda text, link: labels.append(text))
+    thread = ComparingThread(variables, window)
+    thread.run()  # must return instead of raising
+    assert labels == ["Comparing failed, see logs..."]
 
 
 def test_progress_window_updates_bars_and_enables_ok(qtbot, monkeypatch, tmp_path):
