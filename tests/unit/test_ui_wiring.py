@@ -1,4 +1,5 @@
 """Tests of line-edit to store wiring (V4 regression guards) and UIElements toggle"""
+
 from types import SimpleNamespace
 
 import pytest
@@ -12,9 +13,10 @@ from configuration.ui_config import UIElements
 from configuration.variables import Variables
 
 pytestmark = [
-    pytest.mark.skipif(not qapplication_supported(),
-                       reason='QApplication is not available in this environment'),
-    pytest.mark.usefixtures('qapp'),
+    pytest.mark.skipif(
+        not qapplication_supported(), reason="QApplication is not available in this environment"
+    ),
+    pytest.mark.usefixtures("qapp"),
 ]
 
 
@@ -23,14 +25,18 @@ def make_configuration(variables, included_tables=None, excluded_tables=None):
     When included/excluded widgets are passed, they are attached as a
     ui_elements stub, because product code (disable_exclude) reads them."""
     configuration = Configuration.__new__(Configuration)
-    configuration.__dict__.update({
-        'variables': variables,
-        'logger': variables.sql_variables.logger,
-    })
+    configuration.__dict__.update(
+        {
+            "variables": variables,
+            "logger": variables.sql_variables.logger,
+        }
+    )
     if included_tables is not None and excluded_tables is not None:
         configuration.ui_elements = SimpleNamespace(  # type: ignore[assignment]
-            line_edits=SimpleNamespace(included_tables=included_tables,
-                                       excluded_tables=excluded_tables))
+            line_edits=SimpleNamespace(
+                included_tables=included_tables, excluded_tables=excluded_tables
+            )
+        )
     return configuration
 
 
@@ -42,12 +48,12 @@ def test_tables_typing_updates_stores(qtbot):
     included, excluded, columns = QLineEdit(), QLineEdit(), QLineEdit()
     configuration = make_configuration(variables, included, excluded)
     configuration.connect_other_line_edits(included, excluded, columns)
-    qtbot.keyClicks(excluded, 'third')
-    qtbot.keyClicks(included, 'first, second')
-    qtbot.keyClicks(columns, 't.col, d.col')
-    assert variables.sql_variables.tables.included == {'first': [], 'second': []}
-    assert variables.sql_variables.columns.excluded == ['t.col', 'd.col']
-    assert variables.sql_variables.tables.excluded == {'third': []}
+    qtbot.keyClicks(excluded, "third")
+    qtbot.keyClicks(included, "first, second")
+    qtbot.keyClicks(columns, "t.col, d.col")
+    assert variables.sql_variables.tables.included == {"first": [], "second": []}
+    assert variables.sql_variables.columns.excluded == ["t.col", "d.col"]
+    assert variables.sql_variables.tables.excluded == {"third": []}
 
 
 def test_included_typing_disables_excluded(qtbot):
@@ -56,7 +62,7 @@ def test_included_typing_disables_excluded(qtbot):
     included, excluded, columns = QLineEdit(), QLineEdit(), QLineEdit()
     configuration = make_configuration(variables, included, excluded)
     configuration.connect_other_line_edits(included, excluded, columns)
-    qtbot.keyClicks(included, 'first')
+    qtbot.keyClicks(included, "first")
     assert not excluded.isEnabled()
     included.clear()
     assert excluded.isEnabled()
@@ -64,26 +70,28 @@ def test_included_typing_disables_excluded(qtbot):
 
 def test_sql_credentials_typing_updates_store(qtbot):
     """Typing into sql line edits updates credentials store"""
-    widgets = SimpleNamespace(host=QLineEdit(), port=QLineEdit(), user=QLineEdit(),
-                              password=QLineEdit(), base=QLineEdit())
+    widgets = SimpleNamespace(
+        host=QLineEdit(), port=QLineEdit(), user=QLineEdit(), password=QLineEdit(), base=QLineEdit()
+    )
     credentials = SimpleNamespace()
     configuration = make_configuration(Variables())
     configuration.connect_sql_related_line_edits(widgets, credentials)
-    qtbot.keyClicks(widgets.host, 'myhost')
-    qtbot.keyClicks(widgets.port, '3306')
-    assert credentials.host == 'myhost'
-    assert credentials.port == '3306'
+    qtbot.keyClicks(widgets.host, "myhost")
+    qtbot.keyClicks(widgets.port, "3306")
+    assert credentials.host == "myhost"
+    assert credentials.port == "3306"
 
 
 def test_sql_credentials_comma_joined_back_to_string(qtbot):
     """Comma-separated credential input is stored as a single string"""
-    widgets = SimpleNamespace(host=QLineEdit(), port=QLineEdit(), user=QLineEdit(),
-                              password=QLineEdit(), base=QLineEdit())
+    widgets = SimpleNamespace(
+        host=QLineEdit(), port=QLineEdit(), user=QLineEdit(), password=QLineEdit(), base=QLineEdit()
+    )
     credentials = SimpleNamespace()
     configuration = make_configuration(Variables())
     configuration.connect_sql_related_line_edits(widgets, credentials)
-    qtbot.keyClicks(widgets.host, 'a,b')
-    assert credentials.host == 'a,b'
+    qtbot.keyClicks(widgets.host, "a,b")
+    assert credentials.host == "a,b"
     assert not isinstance(credentials.host, list)
 
 
@@ -91,9 +99,9 @@ def test_uielements_smoke_and_toggle():
     """UIElements constructs with default state; unchecking check_entities
     disables dependent check_reports"""
     elements = UIElements()
-    check_schema = elements.checkboxes.get('check_schema')
-    check_entities = elements.checkboxes.get('check_entities')
-    check_reports = elements.checkboxes.get('check_reports')
+    check_schema = elements.checkboxes.get("check_schema")
+    check_entities = elements.checkboxes.get("check_entities")
+    check_reports = elements.checkboxes.get("check_reports")
     assert check_schema is not None and check_entities is not None
     assert check_reports is not None
     assert check_schema.isChecked()

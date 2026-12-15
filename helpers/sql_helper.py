@@ -1,4 +1,5 @@
 """Module contains implementation of class, intended to work with SQL"""
+
 import logging
 from dataclasses import dataclass
 from typing import List, Dict
@@ -9,6 +10,7 @@ from sqlalchemy.engine import Engine, URL
 
 class SqlAlchemyHelper:
     """Class implements work with SQL"""
+
     def __init__(self, credentials, logger):
         self.meta = sqlalchemy.schema.MetaData()
         self.credentials = credentials
@@ -22,29 +24,56 @@ class SqlAlchemyHelper:
         port = self.get_port()
         if port is None:
             return None
-        if all([self.credentials.host, self.credentials.port, self.credentials.user,
-               self.credentials.password, self.credentials.base]):
-            self.logger.debug(f'Engine to {self.credentials.host}:{self.credentials.port}/'
-                              f'{self.credentials.base} successfully generated with credentials...')
-            return create_engine(URL.create('mysql+pymysql',
-                                            username=self.credentials.user,
-                                            password=self.credentials.password,
-                                            host=self.credentials.host,
-                                            port=port,
-                                            database=self.credentials.base))
-        if all([self.credentials.host, self.credentials.port, self.credentials.user,
-                self.credentials.password]):
-            self.logger.debug(f'Engine to {self.credentials.host}:{self.credentials.port} '
-                              f'successfully generated with credentials...')
-            return create_engine(URL.create('mysql+pymysql',
-                                            username=self.credentials.user,
-                                            password=self.credentials.password,
-                                            host=self.credentials.host,
-                                            port=port))
-        self.logger.debug('There is no some connection parameters, engine is not generated...')
-        self.logger.debug(f'host is {self.credentials.host}, port is {self.credentials.port}, '
-                          f'user is {self.credentials.user}, '
-                          f'password is ********, db is {self.credentials.base}')
+        if all(
+            [
+                self.credentials.host,
+                self.credentials.port,
+                self.credentials.user,
+                self.credentials.password,
+                self.credentials.base,
+            ]
+        ):
+            self.logger.debug(
+                f"Engine to {self.credentials.host}:{self.credentials.port}/"
+                f"{self.credentials.base} successfully generated with credentials..."
+            )
+            return create_engine(
+                URL.create(
+                    "mysql+pymysql",
+                    username=self.credentials.user,
+                    password=self.credentials.password,
+                    host=self.credentials.host,
+                    port=port,
+                    database=self.credentials.base,
+                )
+            )
+        if all(
+            [
+                self.credentials.host,
+                self.credentials.port,
+                self.credentials.user,
+                self.credentials.password,
+            ]
+        ):
+            self.logger.debug(
+                f"Engine to {self.credentials.host}:{self.credentials.port} "
+                f"successfully generated with credentials..."
+            )
+            return create_engine(
+                URL.create(
+                    "mysql+pymysql",
+                    username=self.credentials.user,
+                    password=self.credentials.password,
+                    host=self.credentials.host,
+                    port=port,
+                )
+            )
+        self.logger.debug("There is no some connection parameters, engine is not generated...")
+        self.logger.debug(
+            f"host is {self.credentials.host}, port is {self.credentials.port}, "
+            f"user is {self.credentials.user}, "
+            f"password is ********, db is {self.credentials.base}"
+        )
         return None
 
     def get_port(self) -> int | None:
@@ -54,7 +83,7 @@ class SqlAlchemyHelper:
             return port
         if isinstance(port, str) and port.isdigit():
             return int(port)
-        self.logger.error(f'Invalid port value: {port!r}, engine is not generated...')
+        self.logger.error(f"Invalid port value: {port!r}, engine is not generated...")
         return None
 
     def get_databases(self) -> List[str]:
@@ -67,8 +96,9 @@ class SqlAlchemyHelper:
                 db_list = inspection.get_schema_names()
                 if all([self.credentials.base, db_list]):
                     if self.credentials.base not in db_list:
-                        self.logger.error(f'Database {self.credentials.base} '
-                                          f'is not found in database list!')
+                        self.logger.error(
+                            f"Database {self.credentials.base} " f"is not found in database list!"
+                        )
                 return db_list
             except exc.OperationalError as exception:
                 self.logger.error(exception)
@@ -82,7 +112,7 @@ class SqlAlchemyHelper:
                 try:
                     self.meta.reflect(bind=self.engine)
                 except exc.SQLAlchemyError as exception:
-                    self.logger.error(f'Tables reflection failed: {exception}')
+                    self.logger.error(f"Tables reflection failed: {exception}")
                     return {}
                 result_tables: Dict[str, List[str]] = {}
                 tables = self.meta.tables
@@ -111,8 +141,9 @@ class SqlAlchemyHelper:
 @dataclass
 class SqlCredentials:
     """Class intended for storing SQL credentials"""
-    host: str = ''
-    port: str | int = ''
-    user: str = ''
-    password: str = ''
-    base: str = ''
+
+    host: str = ""
+    port: str | int = ""
+    user: str = ""
+    password: str = ""
+    base: str = ""

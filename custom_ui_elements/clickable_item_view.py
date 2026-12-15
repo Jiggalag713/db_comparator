@@ -1,4 +1,5 @@
 """Module contains abstract clickable item view class"""
+
 import collections
 from typing import List, Any, Dict
 
@@ -9,9 +10,14 @@ from PyQt5.QtWidgets import QListView, QGridLayout, QPushButton, QDialog
 
 class ClickableItemsView(QDialog):
     """Implements abstract class clickable items view"""
-    def __init__(self, item_list: Any, selected_items: List[str],
-                 hard_excluded: Dict | None = None,
-                 include: bool = False):
+
+    def __init__(
+        self,
+        item_list: Any,
+        selected_items: List[str],
+        hard_excluded: Dict | None = None,
+        include: bool = False,
+    ):
         super().__init__()
         grid: QGridLayout = QGridLayout()
         grid.setSpacing(10)
@@ -21,11 +27,11 @@ class ClickableItemsView(QDialog):
         self.item_list = self.get_sorted(item_list)
         self.model: QStandardItemModel = QStandardItemModel()
 
-        btn_ok: QPushButton = QPushButton('OK', self)
+        btn_ok: QPushButton = QPushButton("OK", self)
         btn_ok.clicked.connect(self.ok_pressed)
-        btn_cancel: QPushButton = QPushButton('Cancel', self)
+        btn_cancel: QPushButton = QPushButton("Cancel", self)
         btn_cancel.clicked.connect(self.cancel_pressed)
-        btn_clear_all: QPushButton = QPushButton('Clear all', self)
+        btn_clear_all: QPushButton = QPushButton("Clear all", self)
         btn_clear_all.clicked.connect(self.clear_all)
 
         self.view: QListView = QListView()
@@ -42,8 +48,7 @@ class ClickableItemsView(QDialog):
     def get_sorted(item_list) -> Any:
         """Returns sorted item_list"""
         if isinstance(item_list, dict):
-            return collections.OrderedDict(sorted(item_list.items(),
-                                                  key=lambda i: i[0].lower()))
+            return collections.OrderedDict(sorted(item_list.items(), key=lambda i: i[0].lower()))
         if isinstance(item_list, list):
             return sorted(item_list, key=str.lower)
         return item_list

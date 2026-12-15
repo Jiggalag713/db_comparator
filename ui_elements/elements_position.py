@@ -1,9 +1,11 @@
 """Module contains class intended for positioning main window UI elements"""
+
 from PyQt5.QtWidgets import QGridLayout
 
 
 class ElementPositions:
     """Class for positioning UI elements of main window"""
+
     def __init__(self):
         self.grid: QGridLayout = QGridLayout()
         self.grid.setSpacing(10)
@@ -39,16 +41,16 @@ class ElementPositions:
 
     def locate_other(self, checkboxes, buttons, radio_buttons) -> None:
         """Method locates checkboxes, buttons and radio_buttons
-         of main window on a grid"""
+        of main window on a grid"""
         self.grid.addWidget(buttons.btn_check_prod, 5, 1)
         self.grid.addWidget(buttons.btn_check_test, 5, 3)
-        self.grid.addWidget(checkboxes.get('check_schema'), 10, 0)
-        self.grid.addWidget(checkboxes.get('fail_fast'), 11, 0)
-        self.grid.addWidget(checkboxes.get('check_reports'), 10, 1)
-        self.grid.addWidget(checkboxes.get('check_entities'), 11, 1)
-        self.grid.addWidget(radio_buttons.get('day-sum'), 7, 3)
-        self.grid.addWidget(radio_buttons.get('section-sum'), 8, 3)
-        self.grid.addWidget(radio_buttons.get('detailed'), 9, 3)
+        self.grid.addWidget(checkboxes.get("check_schema"), 10, 0)
+        self.grid.addWidget(checkboxes.get("fail_fast"), 11, 0)
+        self.grid.addWidget(checkboxes.get("check_reports"), 10, 1)
+        self.grid.addWidget(checkboxes.get("check_entities"), 11, 1)
+        self.grid.addWidget(radio_buttons.get("day-sum"), 7, 3)
+        self.grid.addWidget(radio_buttons.get("section-sum"), 8, 3)
+        self.grid.addWidget(radio_buttons.get("detailed"), 9, 3)
         self.grid.addWidget(buttons.btn_clear_all, 6, 1)
         self.grid.addWidget(buttons.btn_advanced, 10, 3)
         self.grid.addWidget(buttons.btn_set_configuration, 11, 3)

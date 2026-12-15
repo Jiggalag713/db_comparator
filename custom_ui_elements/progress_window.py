@@ -1,9 +1,9 @@
 """Module intended to store progress window class"""
+
 import logging
 
 from PyQt5.QtCore import QThread, pyqtSignal
-from PyQt5.QtWidgets import (QDialog, QGridLayout, QLabel, QProgressBar,
-                             QPushButton)
+from PyQt5.QtWidgets import QDialog, QGridLayout, QLabel, QProgressBar, QPushButton
 from configuration.sql_variables import SqlVariables
 from configuration.variables import Variables
 from logic.start_comparing import start, write_summary
@@ -11,6 +11,7 @@ from logic.start_comparing import start, write_summary
 
 class ComparingThread(QThread):
     """Thread intended to run comparing task out of the UI thread"""
+
     def __init__(self, variables: Variables, progress_window):
         super().__init__()
         self.variables = variables
@@ -46,12 +47,12 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
         self.schema_label: QLabel = QLabel()
         self.data_label: QLabel = QLabel()
         self.result_label: QLabel = QLabel()
-        self.btn_ok: QPushButton = QPushButton('OK')
+        self.btn_ok: QPushButton = QPushButton("OK")
         if isinstance(self.btn_ok, QPushButton):
             self.btn_ok.clicked.connect(self.ok_pressed)
         self.logger: logging.Logger = variables.sql_variables.logger
-        schema_checking: QLabel = QLabel('Schema checking')
-        data_checking: QLabel = QLabel('Data checking')
+        schema_checking: QLabel = QLabel("Schema checking")
+        data_checking: QLabel = QLabel("Data checking")
         grid.addWidget(schema_checking, 0, 0, 1, 1)
         grid.addWidget(self.progress_schema, 0, 1, 1, 1)
         grid.addWidget(self.schema_label, 1, 0, 1, 2)

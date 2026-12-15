@@ -28,7 +28,8 @@ lint = [
     "xenon (>=0.9,<1.0)",
     "complexipy (>=9.0,<10.0) ; python_version < '3.16'",
     "pre-commit (>=4.0,<5.0)",
-    "types-pymysql>=1.0.19.5"
+    "types-pymysql>=1.0.19.5",
+    "black (>=26,<27)"
 ]
 dev = [
     { include-group = "test" },
@@ -54,3 +55,7 @@ follow_imports = "skip"
 [build-system]
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
+
+[tool.black]
+line-length = 100
+
