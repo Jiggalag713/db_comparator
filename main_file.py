@@ -6,6 +6,7 @@ import os
 import sys
 from typing import Any
 
+import PyQt5
 from PyQt5.QtGui import QIcon
 from PyQt5.QtWidgets import QApplication, QWidget, QMainWindow, QAction, qApp, QCheckBox
 from PyQt5.QtWidgets import QMenu, QStatusBar, QFileDialog
@@ -20,6 +21,23 @@ from ui_logic.table_calculation import TableCalculation
 
 ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          'resources', 'slowpoke.png')
+
+
+def _ensure_qt_plugin_path() -> None:
+    """Points Qt at the PyQt5 wheel platform plugins.
+
+    Qt 5.15 resolves its plugins directory through the ANSI code page, so a
+    non-ASCII user home (e.g. Cyrillic 'Администратор') becomes literal '?'
+    and plugin lookup fails with a fatal 'no Qt platform plugin could be
+    initialized' dialog. The environment variable is UTF-16 on Windows and
+    immune to that conversion."""
+    plugins_dir = os.path.join(os.path.dirname(PyQt5.__file__),
+                               'Qt5', 'plugins', 'platforms')
+    if os.path.isdir(plugins_dir):
+        os.environ.setdefault('QT_QPA_PLATFORM_PLUGIN_PATH', plugins_dir)
+
+
+_ensure_qt_plugin_path()
 
 
 class MainUI(QWidget):  # pylint: disable=too-few-public-methods
@@ -205,4 +223,7 @@ class MainWindow(QMainWindow):
 if __name__ == '__main__':
     app = QApplication(sys.argv)
     main_window = MainWindow()
-    sys.exit(app.exec_())
+    exit_code = app.exec_()
+    # Qt 5.15.2 teardown access-violates during interpreter finalization
+    # (0xC0000005 after the event loop) — skip finalization entirely.
+    os._exit(exit_code)  # pylint: disable=protected-access
