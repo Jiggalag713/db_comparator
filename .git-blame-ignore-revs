@@ -1,0 +1,4 @@
+# One-time mechanical reformat with black (line-length 100); no behavior
+# changes. Excluded from git blame so history stays readable.
+# https://github.com/Jiggalag713/db_comparator/issues/44
+77db9760f7b7327a81c99acc9cdc2e18b83384ed
