@@ -3,9 +3,9 @@
 import logging
 from typing import Any
 
-from sqlalchemy import engine, text
+from sqlalchemy import engine, inspect
 from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QApplication, QLineEdit
+from PyQt5.QtWidgets import QApplication, QLineEdit, QMessageBox
 
 from configuration.default_variables import DefaultValues
 from configuration.advanced_ui_config import UIElements
@@ -118,6 +118,14 @@ class AdvancedWindowLogic:
             QApplication.setOverrideCursor(Qt.WaitCursor)  # type: ignore[attr-defined]
             try:
                 self.default_values.schema_columns = self.get_schema_columns()
+            except Exception:  # pylint: disable=broad-exception-caught
+                self.logger.exception("Could not load information_schema columns")
+                QMessageBox.warning(
+                    self.advanced_window,
+                    "db_comparator",
+                    "Could not load schema columns, see logs",
+                )
+                return
             finally:
                 QApplication.restoreOverrideCursor()
         if self.default_values.selected_schema_columns:
@@ -135,21 +143,21 @@ class AdvancedWindowLogic:
         self.main_ui.line_edits.schema_columns.setToolTip(tooltip_text)
 
     def get_schema_columns(self):
-        """Returns full list of columns of information_schema for schema comparing"""
-        host = self.variables.sql_variables.prod.credentials.host
-        port = self.variables.sql_variables.prod.credentials.port
-        user = self.variables.sql_variables.prod.credentials.user
-        password = self.variables.sql_variables.prod.credentials.password
-        columns = []
-        base = "information_schema"
+        """Returns full list of columns of information_schema for schema comparing.
+        Uses inspector reflection so both MySQL and PostgreSQL dialects work (U3)."""
+        creds = self.variables.sql_variables.prod.credentials
         info_schema_creds = SqlCredentials(
-            host=host, port=port, user=user, password=password, base=base
+            host=creds.host,
+            port=creds.port,
+            user=creds.user,
+            password=creds.password,
+            base="information_schema",
+            engine=creds.engine,
         )
         sql_engine = SqlAlchemyHelper(info_schema_creds, self.logger).engine
+        columns = []
         if isinstance(sql_engine, engine.Engine):
-            with sql_engine.connect() as connection:
-                result = connection.execute(text("describe information_schema.columns;"))
-                raw = result.fetchall()
-                for item in raw:
-                    columns.append(item[0])
+            inspector = inspect(sql_engine)
+            for item in inspector.get_columns("columns", schema="information_schema"):
+                columns.append(item["name"])
         return columns

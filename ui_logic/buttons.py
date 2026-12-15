@@ -65,6 +65,7 @@ class ButtonsLogic:
 
     def advanced(self) -> None:
         """Method works after pressing advanced button in main window"""
+        self.advanced_settings.advanced_logic.set_default()
         self.advanced_settings.exec_()
         logging_level = self.variables.system_config.logging_level
         self.variables.system_config.logger.setLevel(logging_level)

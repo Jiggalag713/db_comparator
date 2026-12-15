@@ -10,7 +10,7 @@ from typing import Any
 import PyQt5
 from PyQt5.QtGui import QIcon
 from PyQt5.QtWidgets import QApplication, QWidget, QMainWindow, QAction, qApp, QCheckBox
-from PyQt5.QtWidgets import QMenu, QStatusBar, QFileDialog
+from PyQt5.QtWidgets import QMenu, QStatusBar, QFileDialog, QMessageBox
 
 from configuration.main_config import Configuration
 from configuration.variables import Variables
@@ -176,16 +176,25 @@ class MainWindow(QMainWindow):
         try:
             with open(file_name, "r", encoding="utf-8") as file:
                 data = file.read()
-                config_serialization.deserialize_config(
-                    self.main_window.variables, json.loads(data)
-                )
-                self.main_window.variables.logger.debug(
-                    "Configuration from file %s " "successfully loaded...", file_name
-                )
+            config_serialization.deserialize_config(self.main_window.variables, json.loads(data))
+            self.main_window.variables.logger.debug(
+                "Configuration from file %s " "successfully loaded...", file_name
+            )
         except FileNotFoundError as err:
             self.main_window.variables.logger.warning(
-                "File not found, or, probably, " "you just pressed cancel. Warn: " "%s", err.args[1]
+                "File not found, or, probably, " "you just pressed cancel. Warn: " "%s",
+                err.args[1] if err.args else err,
             )
+        except (json.JSONDecodeError, UnicodeDecodeError) as err:
+            self.main_window.variables.logger.error(
+                "Configuration file %s has invalid format: %s", file_name, err
+            )
+            QMessageBox.warning(self, "db_comparator", "Configuration file has invalid format")
+        except OSError as err:
+            self.main_window.variables.logger.error(
+                "Configuration file %s could not be read: %s", file_name, err
+            )
+            QMessageBox.warning(self, "db_comparator", "Configuration file could not be read")
 
     def set_excluded_tables(self, table_calculation) -> None:
         """Method sets excluded tables"""
