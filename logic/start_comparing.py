@@ -1,9 +1,20 @@
 """Stores logic for comparing"""
+import json
 import logging
 
 from datetime import datetime, timedelta, timezone
 
 from helpers.helper import write_to_file
+
+
+def write_summary(variables, summary) -> str:
+    """Saves comparing summary to the result directory, returns its path.
+    Used by both headless and UI modes (issue #52 unification)"""
+    summary_path = f'{variables.system_config.directories.result_dir}summary.json'
+    with open(summary_path, 'w', encoding='utf-8') as file:
+        json.dump(summary, file, indent=2)
+    variables.logger.info('Comparing summary saved to %s', summary_path)
+    return summary_path
 
 
 def start(variables, progress_window=None) -> dict:

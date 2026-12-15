@@ -13,6 +13,7 @@ LOGGER = logging.getLogger('test_headless')
 def make_variables(result_dir, prod_warming_up=None):
     """Builds variables mock with successful warming_up by default"""
     return SimpleNamespace(
+        logger=LOGGER,
         default_values=SimpleNamespace(),
         sql_variables=SimpleNamespace(
             prod=SimpleNamespace(warming_up=prod_warming_up or (lambda: None),

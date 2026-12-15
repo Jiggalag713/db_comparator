@@ -1,4 +1,5 @@
 """Module contains tests for start_comparing"""
+import json
 import logging
 import os
 from datetime import timedelta
@@ -7,7 +8,7 @@ from types import SimpleNamespace
 import pandas as pd
 
 from logic.start_comparing import check_table_data, check_table_metadata, \
-    check_tables_data, check_tables_metadata, completed_percent, start
+    check_tables_data, check_tables_metadata, completed_percent, start, write_summary
 
 LOGGER = logging.getLogger('test_start_comparing')
 
@@ -161,3 +162,18 @@ def test_completed_percent_clamps_and_caps_last():
     tables = [f'table_{i}' for i in range(150)]
     assert completed_percent(tables, 'table_99') == 67
     assert completed_percent(tables, 'table_149') == 100
+
+
+def test_write_summary_creates_json(tmp_path):
+    """write_summary dumps the comparing summary next to the reports"""
+    variables = SimpleNamespace(
+        system_config=SimpleNamespace(
+            directories=SimpleNamespace(result_dir=f'{tmp_path}{os.sep}')),
+        logger=LOGGER)
+    summary = {'tables': {'first': {'schema_diff_rows': 1, 'data_diff_rows': 0}}}
+
+    path = write_summary(variables, summary)
+
+    assert path == f'{tmp_path}{os.sep}summary.json'
+    with open(path, encoding='utf-8') as file:
+        assert json.load(file) == summary

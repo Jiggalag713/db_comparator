@@ -4,7 +4,7 @@ import json
 import sys
 
 from configuration.variables import Variables
-from logic.start_comparing import start
+from logic.start_comparing import start, write_summary
 from ui_logic import config_serialization
 from ui_logic.table_calculation import TableCalculation
 
@@ -64,10 +64,7 @@ def main() -> int:
                              'check connection settings and included/excluded lists...')
         return 1
     summary = start(common_variables)
-    summary_path = f'{common_variables.system_config.directories.result_dir}summary.json'
-    with open(summary_path, 'w', encoding='utf-8') as file:
-        json.dump(summary, file, indent=2)
-    console_logger.info('Comparing summary saved to %s', summary_path)
+    write_summary(common_variables, summary)
     return 0
 
 
