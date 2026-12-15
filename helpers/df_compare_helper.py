@@ -16,18 +16,36 @@ def validate_identifier(name, kind) -> str:
 
 
 def get_table_schema_dataframe(instance_type, table, engine, columns):
-    """Returns dataframe red from sql"""
+    """Returns dataframe red from sql.
+    instance_type is the database name; MySQL stores it in table_schema,
+    PostgreSQL in table_catalog with the table living in the 'public' schema."""
     validate_identifier(table, "table")
     columns_list = ",".join(validate_identifier(column, "column") for column in columns)
-    query = text(
-        f"select {columns_list} from information_schema.columns "
-        f"where table_schema=:table_schema and table_name=:table_name;"
-    )
+    dialect = getattr(getattr(engine, "dialect", None), "name", "")
+    if dialect == "postgresql":
+        query = text(
+            f"select {columns_list} from information_schema.columns "
+            "where table_catalog=:table_schema and table_schema='public' "
+            "and table_name=:table_name;"
+        )
+    else:
+        query = text(
+            f"select {columns_list} from information_schema.columns "
+            "where table_schema=:table_schema and table_name=:table_name;"
+        )
     with engine.connect() as conn:
         dataframe = pd.read_sql(
             sql=query, con=conn, params={"table_schema": instance_type, "table_name": table}
         )
     return dataframe
+
+
+def quote_char(engine) -> str:
+    """Returns the identifier quote character for the engine's dialect"""
+    dialect = getattr(getattr(engine, "dialect", None), "name", "")
+    if dialect == "mysql":
+        return "`"
+    return '"'
 
 
 def get_table_data_dataframe(table, engine, logger, excluded_columns=None):
@@ -38,7 +56,8 @@ def get_table_data_dataframe(table, engine, logger, excluded_columns=None):
         logger.error("Engine is not created, data of table %s is not read...", table)
         return pd.DataFrame()
     validate_identifier(table, "table")
-    query = text(f"select * from `{table}`")
+    quote = quote_char(engine)
+    query = text(f"select * from {quote}{table}{quote}")
     with engine.connect() as conn:
         dataframe = pd.read_sql(sql=query, con=conn)
     if excluded_columns:

@@ -129,3 +129,42 @@ def test_validate_identifier_rejects_trailing_newline():
     """Trailing newline is not silently allowed (fullmatch guard)"""
     with pytest.raises(ValueError):
         df_compare_helper.validate_identifier("name\n", "table")
+
+
+def test_quote_char_by_dialect():
+    """quote_char picks backtick for mysql and double quote otherwise"""
+
+    def fake_engine(name):
+        return SimpleNamespace(dialect=SimpleNamespace(name=name))
+
+    assert df_compare_helper.quote_char(fake_engine("mysql")) == "`"
+    assert df_compare_helper.quote_char(fake_engine("postgresql")) == '"'
+    assert df_compare_helper.quote_char(fake_engine("sqlite")) == '"'
+
+
+def test_get_table_schema_dataframe_postgres_query(monkeypatch):
+    """postgres metadata query filters by table_catalog and public schema"""
+    captured: dict = {}
+
+    class FakeConnection:
+        """Context-manager stand-in for a sqlalchemy connection"""
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    def fake_read_sql(sql, **kwargs):
+        captured["sql"] = str(sql)
+        captured["params"] = kwargs.get("params")
+        return pd.DataFrame()
+
+    fake_engine = SimpleNamespace(
+        dialect=SimpleNamespace(name="postgresql"), connect=FakeConnection
+    )
+    monkeypatch.setattr(pd, "read_sql", fake_read_sql)
+    df_compare_helper.get_table_schema_dataframe("mydb", "users", fake_engine, ["col1"])
+    assert "table_catalog=:table_schema" in captured["sql"]
+    assert "table_schema='public'" in captured["sql"]
+    assert captured["params"] == {"table_schema": "mydb", "table_name": "users"}

@@ -99,3 +99,32 @@ def test_get_tables_reflect_failure_returns_empty(tmp_path):
     helper.meta = MagicMock()
     helper.meta.reflect.side_effect = exc.SQLAlchemyError("boom")
     assert not helper.get_tables()
+
+
+def test_get_engine_postgres_dialect():
+    """get_engine uses postgresql+psycopg driver for engine='postgres'"""
+    credentials = SqlCredentials(
+        host="127.0.0.1",
+        port="5432",
+        user="user",
+        password="pass",
+        base="db",
+        engine="postgres",
+    )
+    engine = make_helper(credentials).get_engine()
+    assert isinstance(engine, Engine)
+    assert engine.url.drivername == "postgresql+psycopg"
+    assert engine.url.database == "db"
+
+
+def test_get_engine_unknown_engine_returns_none():
+    """get_engine returns None for unsupported engine names"""
+    credentials = SqlCredentials(
+        host="127.0.0.1",
+        port="5432",
+        user="user",
+        password="pass",
+        base="db",
+        engine="oracle",
+    )
+    assert make_helper(credentials).get_engine() is None
