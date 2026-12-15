@@ -1,5 +1,6 @@
 """Module contains implementation of TableCalculation class, intended
- for calculating table lists"""
+for calculating table lists"""
+
 from typing import Dict
 
 from configuration.sql_variables import SqlVariables
@@ -8,6 +9,7 @@ from configuration.variables import Variables
 
 class TableCalculation:
     """Class intended for calculating different table lists"""
+
     def __init__(self, variables: Variables):
         self.sql_variables: SqlVariables = variables.sql_variables
         self.logger = variables.logger
@@ -38,8 +40,10 @@ class TableCalculation:
         if unique:
             host = instance.credentials.host
             base = instance.credentials.base
-            self.logger.warning(f'There is some unique tables for {host}:{base} - '
-                                f'{", ".join(unique)} excluded from any comparing')
+            self.logger.warning(
+                f"There is some unique tables for {host}:{base} - "
+                f'{", ".join(unique)} excluded from any comparing'
+            )
 
     def calculate_includes_excludes(self) -> None:
         """Calculates included and excluded tables"""
@@ -64,9 +68,11 @@ class TableCalculation:
             else:
                 reason = self.get_hard_excluded_reason(table, prod, test)
                 self.sql_variables.tables.hard_excluded.update({table: reason})
-                self.logger.warning(f'Table {table} was added to hard_excluded '
-                                    f'with reason: {reason}'
-                                    f'tables and excluded from comparing')
+                self.logger.warning(
+                    f"Table {table} was added to hard_excluded "
+                    f"with reason: {reason}"
+                    f"tables and excluded from comparing"
+                )
                 if table in self.sql_variables.tables.included.keys():
                     self.sql_variables.tables.included.pop(table)
 
@@ -75,10 +81,8 @@ class TableCalculation:
         named tables in different databases"""
         prod_columns = prod.tables.get(table)
         test_columns = test.tables.get(table)
-        prod_reason = self.unique_table_columns(table, prod_columns, test_columns,
-                                                prod.credentials)
-        test_reason = self.unique_table_columns(table, test_columns, prod_columns,
-                                                test.credentials)
+        prod_reason = self.unique_table_columns(table, prod_columns, test_columns, prod.credentials)
+        test_reason = self.unique_table_columns(table, test_columns, prod_columns, test.credentials)
         reason = self.get_reason(prod_reason, test_reason)
         self.logger.error(f"There is different columns for table {table}.")
         return reason
@@ -89,11 +93,12 @@ class TableCalculation:
         if unique_columns:
             host = credentials.host
             base = credentials.base
-            message = (f"Uniq columns for table {table} on "
-                       f"{host}:{base} - {','.join(unique_columns)}")
+            message = (
+                f"Uniq columns for table {table} on " f"{host}:{base} - {','.join(unique_columns)}"
+            )
             self.logger.info(message)
             return message
-        return ''
+        return ""
 
     def get_tables_dict(self, table_list) -> Dict:
         """Returns included tables dict"""
@@ -111,7 +116,7 @@ class TableCalculation:
             reason.append(prod)
         if test:
             reason.append(test)
-        return ','.join(reason)
+        return ",".join(reason)
 
     def calculate_excluded_columns(self) -> None:
         """Method calculates list of excluded column"""
@@ -121,5 +126,5 @@ class TableCalculation:
                 for column in columns:
                     excluded_columns = self.sql_variables.columns.excluded
                     if column not in excluded_columns:
-                        excluded_columns.append(f'{table}.{column}')
+                        excluded_columns.append(f"{table}.{column}")
         self.sql_variables.columns.excluded.sort()

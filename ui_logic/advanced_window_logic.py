@@ -1,4 +1,5 @@
 """Module intended to store logic, worked on advanced settings window"""
+
 import logging
 from typing import Any
 
@@ -14,6 +15,7 @@ from helpers.sql_helper import SqlCredentials, SqlAlchemyHelper
 
 class AdvancedWindowLogic:
     """Class intended to store logic, worked on advanced settings window"""
+
     def __init__(self, advanced_window, main_ui, config):
         self.advanced_window = advanced_window
         self.main_ui: UIElements = main_ui
@@ -27,13 +29,19 @@ class AdvancedWindowLogic:
         logging_level = self.main_ui.combo_boxes.currentText()
         self.system_config.logging_level = self.set_logging_level(logging_level)
         constants = self.default_values.constants
-        for key in ('comparing_step', 'depth_report_check', 'retry_attempts',
-                    'table_timeout', 'strings_amount'):
+        for key in (
+            "comparing_step",
+            "depth_report_check",
+            "retry_attempts",
+            "table_timeout",
+            "strings_amount",
+        ):
             raw_value = getattr(self.main_ui.line_edits, key).text()
             constants.update({key: self.parse_int(raw_value, constants, key)})
-        schema_columns = self.main_ui.line_edits.schema_columns.text().split(',')
-        self.default_values.selected_schema_columns = [column.strip() for column
-                                                       in schema_columns if column.strip()]
+        schema_columns = self.main_ui.line_edits.schema_columns.text().split(",")
+        self.default_values.selected_schema_columns = [
+            column.strip() for column in schema_columns if column.strip()
+        ]
         path_to_logs = self.main_ui.line_edits.path_to_logs.text()
         self.system_config.path_to_logs = path_to_logs
         self.advanced_window.close()
@@ -43,8 +51,9 @@ class AdvancedWindowLogic:
         try:
             return int(value)
         except (TypeError, ValueError):
-            self.logger.warning(f'Invalid numeric value {value!r} for {key}, '
-                                f'previous value kept...')
+            self.logger.warning(
+                f"Invalid numeric value {value!r} for {key}, " f"previous value kept..."
+            )
             previous = store.get(key)
             return previous if isinstance(previous, int) else 0
 
@@ -52,13 +61,13 @@ class AdvancedWindowLogic:
     def set_logging_level(current_level: str) -> int:
         """Method gets text logging level, transform it to logging format and returns it"""
         logging_levels = {
-            'NOTSET': logging.NOTSET,
-            'DEBUG': logging.DEBUG,
-            'INFO': logging.INFO,
-            'WARNING': logging.WARNING,
-            'WARN': logging.WARN,
-            'ERROR': logging.ERROR,
-            'CRITICAL': logging.CRITICAL
+            "NOTSET": logging.NOTSET,
+            "DEBUG": logging.DEBUG,
+            "INFO": logging.INFO,
+            "WARNING": logging.WARNING,
+            "WARN": logging.WARN,
+            "ERROR": logging.ERROR,
+            "CRITICAL": logging.CRITICAL,
         }
         return logging_levels.get(current_level, 10)
 
@@ -71,20 +80,28 @@ class AdvancedWindowLogic:
         default_values = DefaultValues()
         self.main_ui.combo_boxes.setCurrentIndex(4)
         mapping = [
-            (self.main_ui.line_edits.comparing_step,
-             default_values.constants.get('comparing_step')),
-            (self.main_ui.line_edits.depth_report_check,
-             default_values.constants.get('depth_report_check')),
-            (self.main_ui.line_edits.schema_columns,
-             ','.join(default_values.selected_schema_columns)),
-            (self.main_ui.line_edits.retry_attempts,
-             default_values.constants.get('retry_attempts')),
-            (self.main_ui.line_edits.table_timeout,
-             default_values.constants.get('table_timeout')),
-            (self.main_ui.line_edits.strings_amount,
-             default_values.constants.get('strings_amount')),
-            (self.main_ui.line_edits.path_to_logs,
-             self.system_config.path_to_logs)
+            (
+                self.main_ui.line_edits.comparing_step,
+                default_values.constants.get("comparing_step"),
+            ),
+            (
+                self.main_ui.line_edits.depth_report_check,
+                default_values.constants.get("depth_report_check"),
+            ),
+            (
+                self.main_ui.line_edits.schema_columns,
+                ",".join(default_values.selected_schema_columns),
+            ),
+            (
+                self.main_ui.line_edits.retry_attempts,
+                default_values.constants.get("retry_attempts"),
+            ),
+            (self.main_ui.line_edits.table_timeout, default_values.constants.get("table_timeout")),
+            (
+                self.main_ui.line_edits.strings_amount,
+                default_values.constants.get("strings_amount"),
+            ),
+            (self.main_ui.line_edits.path_to_logs, self.system_config.path_to_logs),
         ]
         for item in mapping:
             self.set_default_value(*item)
@@ -107,13 +124,14 @@ class AdvancedWindowLogic:
             selected_schema_columns = self.default_values.selected_schema_columns
         else:
             selected_schema_columns = self.default_values.schema_columns
-        schema_columns = ClickableItemsView(self.default_values.schema_columns,
-                                            selected_schema_columns)
+        schema_columns = ClickableItemsView(
+            self.default_values.schema_columns, selected_schema_columns
+        )
         schema_columns.exec_()
-        selected_items_text = ','.join(schema_columns.selected_items)
+        selected_items_text = ",".join(schema_columns.selected_items)
         self.main_ui.line_edits.schema_columns.setText(selected_items_text)
         self.default_values.selected_schema_columns = schema_columns.selected_items
-        tooltip_text = self.main_ui.line_edits.schema_columns.text().replace(',', ',\n')
+        tooltip_text = self.main_ui.line_edits.schema_columns.text().replace(",", ",\n")
         self.main_ui.line_edits.schema_columns.setToolTip(tooltip_text)
 
     def get_schema_columns(self):
@@ -123,9 +141,10 @@ class AdvancedWindowLogic:
         user = self.variables.sql_variables.prod.credentials.user
         password = self.variables.sql_variables.prod.credentials.password
         columns = []
-        base = 'information_schema'
-        info_schema_creds = SqlCredentials(host=host, port=port, user=user, password=password,
-                                           base=base)
+        base = "information_schema"
+        info_schema_creds = SqlCredentials(
+            host=host, port=port, user=user, password=password, base=base
+        )
         sql_engine = SqlAlchemyHelper(info_schema_creds, self.logger).engine
         if isinstance(sql_engine, engine.Engine):
             with sql_engine.connect() as connection:

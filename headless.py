@@ -1,4 +1,5 @@
 """Stores logic for headless comparing"""
+
 import argparse
 import json
 import sys
@@ -11,33 +12,31 @@ from ui_logic.table_calculation import TableCalculation
 
 def get_args() -> argparse.Namespace:
     """Returns script arguments"""
-    parser = argparse.ArgumentParser(description='Console db_comparator')
-    parser.add_argument('--config', type=str, help='Path to config (/home/user/Desktop/1.txt)',
-                        required=True)
+    parser = argparse.ArgumentParser(description="Console db_comparator")
+    parser.add_argument(
+        "--config", type=str, help="Path to config (/home/user/Desktop/1.txt)", required=True
+    )
     return parser.parse_args()
 
 
 def open_file(file_name, sql_variables, logger):
     """Method loads application configuration from file"""
     try:
-        with open(file_name, 'r', encoding="utf-8") as file:
+        with open(file_name, "r", encoding="utf-8") as file:
             data = file.read()
-            config_serialization.deserialize_config(sql_variables,
-                                                    json.loads(data))
-            logger.debug('Configuration from file %s successfully loaded...', file_name)
+            config_serialization.deserialize_config(sql_variables, json.loads(data))
+            logger.debug("Configuration from file %s successfully loaded...", file_name)
     except FileNotFoundError as err:
-        logger.warning('File not found, or, probably, you just pressed cancel. '
-                       'Warn: %s', err)
+        logger.warning("File not found, or, probably, you just pressed cancel. " "Warn: %s", err)
     except (json.JSONDecodeError, UnicodeDecodeError) as err:
-        logger.error(f'Configuration file {file_name} has invalid format: {err}')
+        logger.error(f"Configuration file {file_name} has invalid format: {err}")
     except OSError as err:
-        logger.error(f'Configuration file {file_name} could not be read: {err}')
+        logger.error(f"Configuration file {file_name} could not be read: {err}")
 
 
 def update_variables(variables) -> None:
     """Checks connections"""
-    if all([variables.sql_variables.prod.tables,
-            variables.sql_variables.test.tables]):
+    if all([variables.sql_variables.prod.tables, variables.sql_variables.test.tables]):
         table_calculation = TableCalculation(variables)
         variables.sql_variables.tables.all = table_calculation.calculate_table_list()
         variables.sql_variables.tables.get_compare()
@@ -55,18 +54,20 @@ def main() -> int:
         common_variables.sql_variables.prod.warming_up()
         common_variables.sql_variables.test.warming_up()
     except Exception:  # pylint: disable=broad-exception-caught
-        console_logger.exception('Connection check failed, comparing aborted...')
+        console_logger.exception("Connection check failed, comparing aborted...")
         return 1
     update_variables(common_variables)
     compare_list = common_variables.sql_variables.tables.get_compare()
     if not compare_list:
-        console_logger.error('No tables to compare found between databases, '
-                             'check connection settings and included/excluded lists...')
+        console_logger.error(
+            "No tables to compare found between databases, "
+            "check connection settings and included/excluded lists..."
+        )
         return 1
     summary = start(common_variables)
     write_summary(common_variables, summary)
     return 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     sys.exit(main())

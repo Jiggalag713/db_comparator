@@ -1,5 +1,6 @@
 """Module contains class with custom implementation of radio button view used
 in modal window when user selects databases"""
+
 from typing import List
 
 from PyQt5.QtWidgets import QDialog, QPushButton, QButtonGroup, QRadioButton
@@ -9,15 +10,16 @@ from PyQt5.QtWidgets import QVBoxLayout, QScrollArea, QWidget, QGridLayout
 class RadiobuttonItemsView(QDialog):
     """Class contains custom implementation of radio button view used
     in modal window when user selects databases"""
+
     def __init__(self, dbs: List, selected_db: str):
         super().__init__()
         self.dialog_layout: QGridLayout = QGridLayout()
         self.selected_db: str = selected_db
         self.databases: List[str] = dbs
 
-        btn_ok = QPushButton('OK', self)
+        btn_ok = QPushButton("OK", self)
         btn_ok.clicked.connect(self.ok_pressed)
-        btn_cancel = QPushButton('Cancel', self)
+        btn_cancel = QPushButton("Cancel", self)
         btn_cancel.clicked.connect(self.cancel_pressed)
 
         scroll = QScrollArea(self)
@@ -41,7 +43,7 @@ class RadiobuttonItemsView(QDialog):
         self.dialog_layout.addWidget(btn_ok, 0, 1)
         self.dialog_layout.addWidget(btn_cancel, 0, 2)
 
-        self.setWindowTitle('Select database')
+        self.setWindowTitle("Select database")
         self.setLayout(self.dialog_layout)
         self.setModal(True)
         self.show()

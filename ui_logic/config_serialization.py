@@ -1,4 +1,5 @@
 """Module contains class implemented serialization of application configuration"""
+
 from typing import Dict
 
 from configuration.default_variables import DefaultValues
@@ -14,16 +15,17 @@ def save_configuration(variables: Variables) -> Dict:
     config = {}
     sql_variables: SqlVariables = variables.sql_variables
     for key in sql_variables.__dict__:
-        if key in ['prod', 'test']:
+        if key in ["prod", "test"]:
             config.update(host_properties_to_json(key, sql_variables))
-    for key in ['included', 'excluded']:
+    for key in ["included", "excluded"]:
         value = sql_variables.tables.__dict__.get(key)
         if isinstance(value, dict):
-            config.update({key: {table: columns for table, columns in value.items()
-                                 if table != ''}})
-    value = sql_variables.columns.__dict__.get('excluded')
+            config.update(
+                {key: {table: columns for table, columns in value.items() if table != ""}}
+            )
+    value = sql_variables.columns.__dict__.get("excluded")
     if isinstance(value, list):
-        config.update({'excluded_columns': [column for column in value if column != '']})
+        config.update({"excluded_columns": [column for column in value if column != ""]})
     config.update(variables_to_json(variables))
     config.update(serialize_check_customization_state(variables.default_values))
     return config
@@ -33,11 +35,11 @@ def serialize_check_customization_state(default_values: DefaultValues) -> Dict:
     """Method intended for state serialization of main window check_boxes"""
     checks = default_values.checks_customization
     return {
-        'check_entities': checks.get('check_entities'),
-        'check_reports': checks.get('check_reports'),
-        'check_schema': checks.get('check_schema'),
-        'fail_fast': checks.get('fail_fast'),
-        'report_check_type': default_values.mode
+        "check_entities": checks.get("check_entities"),
+        "check_reports": checks.get("check_reports"),
+        "check_schema": checks.get("check_schema"),
+        "fail_fast": checks.get("fail_fast"),
+        "report_check_type": default_values.mode,
     }
 
 
@@ -48,11 +50,11 @@ def host_properties_to_json(instance_type: str, instance: SqlVariables) -> Dict:
     if not isinstance(example, SqlAlchemyHelper):
         return {}
     return {
-        f'{instance_type}.host': example.credentials.host,
-        f'{instance_type}.port': example.credentials.port,
-        f'{instance_type}.user': example.credentials.user,
-        f'{instance_type}.password': example.credentials.password,
-        f'{instance_type}.base': example.credentials.base
+        f"{instance_type}.host": example.credentials.host,
+        f"{instance_type}.port": example.credentials.port,
+        f"{instance_type}.user": example.credentials.user,
+        f"{instance_type}.password": example.credentials.password,
+        f"{instance_type}.base": example.credentials.base,
     }
 
 
@@ -61,45 +63,48 @@ def system_variables_to_json(system_config: SystemConfig) -> Dict:
     Machine-specific paths (log/service/result directories) are not serialized,
     they are derived from the current machine on load"""
     return {
-        'logging_level': system_config.logging_level,
+        "logging_level": system_config.logging_level,
     }
 
 
 def variables_to_json(variables: Variables) -> Dict:
     """Method intended to serialization of all other variables to config file"""
-    system_config = variables.__dict__.get('system_config')
+    system_config = variables.__dict__.get("system_config")
     if isinstance(system_config, SystemConfig):
         property_dict: Dict = system_variables_to_json(system_config)
         default_values = variables.default_values
-        property_dict.update({
-            'comparing_step': default_values.constants.get('comparing_step'),
-            'depth_report_check': default_values.constants.get('depth_report_check'),
-            'retry_attempts': default_values.constants.get('retry_attempts'),
-            'strings_amount': default_values.constants.get('strings_amount'),
-            'table_timeout': default_values.constants.get('table_timeout'),
-            'schema_columns': default_values.selected_schema_columns
-        })
+        property_dict.update(
+            {
+                "comparing_step": default_values.constants.get("comparing_step"),
+                "depth_report_check": default_values.constants.get("depth_report_check"),
+                "retry_attempts": default_values.constants.get("retry_attempts"),
+                "strings_amount": default_values.constants.get("strings_amount"),
+                "table_timeout": default_values.constants.get("table_timeout"),
+                "schema_columns": default_values.selected_schema_columns,
+            }
+        )
         return property_dict
     return {}
 
 
-CHECK_BOX_KEYS = frozenset({'check_schema', 'fail_fast', 'check_reports', 'check_entities'})
-CONSTANT_KEYS = frozenset({'comparing_step', 'depth_report_check', 'retry_attempts',
-                           'strings_amount', 'table_timeout'})
-TABLE_KEYS = frozenset({'included', 'excluded', 'included_tables', 'excluded_tables'})
-INSTANCE_TYPES = frozenset({'prod', 'test'})
-CREDENTIAL_FIELDS = frozenset({'host', 'port', 'user', 'password', 'base'})
+CHECK_BOX_KEYS = frozenset({"check_schema", "fail_fast", "check_reports", "check_entities"})
+CONSTANT_KEYS = frozenset(
+    {"comparing_step", "depth_report_check", "retry_attempts", "strings_amount", "table_timeout"}
+)
+TABLE_KEYS = frozenset({"included", "excluded", "included_tables", "excluded_tables"})
+INSTANCE_TYPES = frozenset({"prod", "test"})
+CREDENTIAL_FIELDS = frozenset({"host", "port", "user", "password", "base"})
 
 
 def is_credential_key(key: str) -> bool:
     """Returns True for keys of the 'prod.host' form targeting SqlCredentials"""
-    instance_type, _, field = key.partition('.')
+    instance_type, _, field = key.partition(".")
     return instance_type in INSTANCE_TYPES and field in CREDENTIAL_FIELDS
 
 
 def apply_credential_value(sql_variables, key, value) -> None:
     """Writes a 'prod.host'-style key into the credentials of the named instance"""
-    instance_type, _, field = key.partition('.')
+    instance_type, _, field = key.partition(".")
     instance = sql_variables.__dict__.get(instance_type)
     if isinstance(instance, SqlAlchemyHelper):
         instance.credentials.__dict__.update({field: value})
@@ -118,11 +123,11 @@ def apply_default_value(variables, key, value) -> None:
         default_values.checks_customization.update({key: value})
     elif key in CONSTANT_KEYS:
         default_values.constants.update({key: value})
-    elif key == 'logging_level':
+    elif key == "logging_level":
         apply_logging_level(variables, value)
-    elif 'schema_columns' in key:
+    elif "schema_columns" in key:
         default_values.selected_schema_columns = value
-    elif key == 'report_check_type':
+    elif key == "report_check_type":
         default_values.mode = value
 
 
@@ -136,17 +141,17 @@ def deserialize_config(variables, config: Dict) -> None:
             apply_credential_value(sql_variables, key, value)
         elif key in TABLE_KEYS:
             proc_tables_key(sql_variables.tables, key, value)
-        elif key == 'excluded_columns' and isinstance(value, list):
-            sql_variables.columns.__dict__.update({'excluded': value})
+        elif key == "excluded_columns" and isinstance(value, list):
+            sql_variables.columns.__dict__.update({"excluded": value})
         else:
             apply_default_value(variables, key, value)
 
 
 TABLES_ATTR = {
-    'included': 'included',
-    'included_tables': 'included',
-    'excluded': 'excluded',
-    'excluded_tables': 'excluded',
+    "included": "included",
+    "included_tables": "included",
+    "excluded": "excluded",
+    "excluded_tables": "excluded",
 }
 
 

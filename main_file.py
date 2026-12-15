@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 # -*- coding: utf-8 -*-
 """Main class of application"""
+
 import json
 import os
 import sys
@@ -19,8 +20,7 @@ from ui_logic import config_serialization
 from ui_logic.line_edits import LineEditsLogic
 from ui_logic.table_calculation import TableCalculation
 
-ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                         'resources', 'slowpoke.png')
+ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "resources", "slowpoke.png")
 
 
 def _ensure_qt_plugin_path() -> None:
@@ -31,10 +31,9 @@ def _ensure_qt_plugin_path() -> None:
     and plugin lookup fails with a fatal 'no Qt platform plugin could be
     initialized' dialog. The environment variable is UTF-16 on Windows and
     immune to that conversion."""
-    plugins_dir = os.path.join(os.path.dirname(PyQt5.__file__),
-                               'Qt5', 'plugins', 'platforms')
+    plugins_dir = os.path.join(os.path.dirname(PyQt5.__file__), "Qt5", "plugins", "platforms")
     if os.path.isdir(plugins_dir):
-        os.environ.setdefault('QT_QPA_PLATFORM_PLUGIN_PATH', plugins_dir)
+        os.environ.setdefault("QT_QPA_PLATFORM_PLUGIN_PATH", plugins_dir)
 
 
 _ensure_qt_plugin_path()
@@ -42,6 +41,7 @@ _ensure_qt_plugin_path()
 
 class MainUI(QWidget):  # pylint: disable=too-few-public-methods
     """Class, contained almost all application UI elements"""
+
     def __init__(self, status_bar):
         super().__init__()
         self.status_bar: QStatusBar = status_bar
@@ -50,20 +50,21 @@ class MainUI(QWidget):  # pylint: disable=too-few-public-methods
         self.setLayout(self.configuration.ui_elements.positions.grid)
         checkboxes = self.configuration.ui_elements.checkboxes
         radio_buttons = self.configuration.ui_elements.radio_buttons
-        self.configuration.variables.default_values.set_default_values(checkboxes,
-                                                                       radio_buttons)
+        self.configuration.variables.default_values.set_default_values(checkboxes, radio_buttons)
         self.advanced_settings = AdvancedSettingsItem(self.configuration)
-        self.setWindowTitle('db_comparator')
+        self.setWindowTitle("db_comparator")
         self.setWindowIcon(QIcon(ICON_PATH))
+
 
 class MainWindow(QMainWindow):
     """MainWindow class contains all UI elements"""
+
     def __init__(self):
         super().__init__()
 
         self.status_bar = self.statusBar()
         if self.status_bar:
-            self.status_bar.showMessage('Prod disconnected, test disconnected')
+            self.status_bar.showMessage("Prod disconnected, test disconnected")
         self.main_window = MainUI(self.status_bar)
         self.setCentralWidget(self.main_window)
         self.menubar = self.menuBar()
@@ -74,7 +75,7 @@ class MainWindow(QMainWindow):
         self.add_connects(table_calculation)
 
         self.setGeometry(300, 300, 900, 600)
-        self.setWindowTitle('db_comparator')
+        self.setWindowTitle("db_comparator")
         self.setWindowIcon(QIcon(ICON_PATH))
         self.show()
 
@@ -85,45 +86,49 @@ class MainWindow(QMainWindow):
         buttons.btn_clear_all.clicked.connect(self.logic.clear_all)
         checkboxes = self.main_window.configuration.ui_elements.checkboxes
         buttons.btn_set_configuration.clicked.connect(
-            lambda: self.logic.start_work(self.get_state(checkboxes.get('check_schema'))))
+            lambda: self.logic.start_work(self.get_state(checkboxes.get("check_schema")))
+        )
         buttons.btn_check_prod.clicked.connect(self.logic.check_prod_host)
         buttons.btn_check_test.clicked.connect(self.logic.check_test_host)
 
         line_edits = self.main_window.configuration.ui_elements.line_edits
-        line_edits.excluded_tables.clicked.connect(lambda:
-                                                   self.set_excluded_tables(table_calculation))
+        line_edits.excluded_tables.clicked.connect(
+            lambda: self.set_excluded_tables(table_calculation)
+        )
         line_edits.excluded_columns.clicked.connect(self.set_excluded_columns)
-        line_edits.included_tables.clicked.connect(lambda:
-                                                   self.set_included_tables(table_calculation))
-        line_edits.prod.base.clicked.connect(lambda: self.logic.set_db('prod'))
-        line_edits.test.base.clicked.connect(lambda: self.logic.set_db('test'))
+        line_edits.included_tables.clicked.connect(
+            lambda: self.set_included_tables(table_calculation)
+        )
+        line_edits.prod.base.clicked.connect(lambda: self.logic.set_db("prod"))
+        line_edits.test.base.clicked.connect(lambda: self.logic.set_db("test"))
 
     def get_menu(self) -> QMenu | Any | None:
         """Method builds main window menu"""
-        open_action: QAction = QAction(QIcon('open.png'), '&Open', self.main_window)
-        open_action.setShortcut('Ctrl+O')
-        open_action.setStatusTip('Open custom file with cmp_properties')
+        open_action: QAction = QAction(QIcon("open.png"), "&Open", self.main_window)
+        open_action.setShortcut("Ctrl+O")
+        open_action.setStatusTip("Open custom file with cmp_properties")
         open_action.triggered.connect(self.load_properties)
 
-        compare_action: QAction = QAction(QIcon('compare.png'), '&Compare', self.main_window)
-        compare_action.setShortcut('Ctrl+F')
-        compare_action.setStatusTip('Run comparing')
+        compare_action: QAction = QAction(QIcon("compare.png"), "&Compare", self.main_window)
+        compare_action.setShortcut("Ctrl+F")
+        compare_action.setStatusTip("Run comparing")
         checkboxes = self.main_window.configuration.ui_elements.checkboxes
         compare_action.triggered.connect(
-            lambda: self.logic.start_work(self.get_state(checkboxes.get('check_schema'))))
+            lambda: self.logic.start_work(self.get_state(checkboxes.get("check_schema")))
+        )
 
-        save_action: QAction = QAction(QIcon('save.png'), '&Save', self.main_window)
-        save_action.setShortcut('Ctrl+S')
-        save_action.setStatusTip('Save current configuration to file')
+        save_action: QAction = QAction(QIcon("save.png"), "&Save", self.main_window)
+        save_action.setShortcut("Ctrl+S")
+        save_action.setStatusTip("Save current configuration to file")
         save_action.triggered.connect(self.save_properties)
 
-        exit_action = QAction(QIcon('exit.png'), '&Exit', self.main_window)
-        exit_action.setShortcut('Ctrl+Q')
-        exit_action.setStatusTip('Exit application')
+        exit_action = QAction(QIcon("exit.png"), "&Exit", self.main_window)
+        exit_action.setShortcut("Ctrl+Q")
+        exit_action.setStatusTip("Exit application")
         exit_action.triggered.connect(qApp.quit)
 
         if self.menubar:
-            file_menu = self.menubar.addMenu('&File')
+            file_menu = self.menubar.addMenu("&File")
             if file_menu:
                 file_menu.addAction(open_action)
                 file_menu.addAction(save_action)
@@ -140,20 +145,20 @@ class MainWindow(QMainWindow):
         return True
 
     def save_properties(self):
-        """Runs process for saving property """
+        """Runs process for saving property"""
         variables = self.main_window.configuration.variables
         config = config_serialization.save_configuration(variables)
         self.write_to_file(config, variables.logger)
 
     def write_to_file(self, data, logger) -> None:
         """Writes properties, converted to JSON, to file"""
-        file_name, _ = QFileDialog.getSaveFileName(self,
-                                                   "QFileDialog.getSaveFileName()", "",
-                                                   "All Files (*);;Text Files (*.txt)")
+        file_name, _ = QFileDialog.getSaveFileName(
+            self, "QFileDialog.getSaveFileName()", "", "All Files (*);;Text Files (*.txt)"
+        )
         if file_name:
-            with open(file_name, 'w', encoding="utf-8") as file:
+            with open(file_name, "w", encoding="utf-8") as file:
                 json.dump(data, file, indent=4)
-            logger.info(f'Configuration successfully saved to {file_name}')
+            logger.info(f"Configuration successfully saved to {file_name}")
 
     def load_properties(self):
         """Runs process for loading properties"""
@@ -165,19 +170,22 @@ class MainWindow(QMainWindow):
 
     def open_file(self):
         """Method loads application configuration from file"""
-        file_name = QFileDialog.getOpenFileName(self, 'Open file',
-                                                f'{os.getcwd()}/resources/properties/')[0]
+        file_name = QFileDialog.getOpenFileName(
+            self, "Open file", f"{os.getcwd()}/resources/properties/"
+        )[0]
         try:
-            with open(file_name, 'r', encoding="utf-8") as file:
+            with open(file_name, "r", encoding="utf-8") as file:
                 data = file.read()
-                config_serialization.deserialize_config(self.main_window.variables,
-                                                        json.loads(data))
-                self.main_window.variables.logger.debug('Configuration from file %s '
-                                                        'successfully loaded...', file_name)
+                config_serialization.deserialize_config(
+                    self.main_window.variables, json.loads(data)
+                )
+                self.main_window.variables.logger.debug(
+                    "Configuration from file %s " "successfully loaded...", file_name
+                )
         except FileNotFoundError as err:
-            self.main_window.variables.logger.warning('File not found, or, probably, '
-                                                      'you just pressed cancel. Warn: '
-                                                      '%s', err.args[1])
+            self.main_window.variables.logger.warning(
+                "File not found, or, probably, " "you just pressed cancel. Warn: " "%s", err.args[1]
+            )
 
     def set_excluded_tables(self, table_calculation) -> None:
         """Method sets excluded tables"""
@@ -186,12 +194,12 @@ class MainWindow(QMainWindow):
             return
         line_edits = self.main_window.configuration.ui_elements.line_edits
         excluded_tables_line_edit = line_edits.excluded_tables
-        excluded_tables_line_edit.setText(','.join(selected_tables))
+        excluded_tables_line_edit.setText(",".join(selected_tables))
         tables = self.main_window.configuration.variables.sql_variables.tables
         hard_excluded = tables.hard_excluded
         excluded_list = [table for table in selected_tables if table not in hard_excluded]
         tables.excluded = table_calculation.get_tables_dict(excluded_list)
-        tooltip_text = excluded_tables_line_edit.text().replace(',', ',\n')
+        tooltip_text = excluded_tables_line_edit.text().replace(",", ",\n")
         excluded_tables_line_edit.setToolTip(tooltip_text)
         table_calculation.calculate_excluded_columns()
 
@@ -204,8 +212,8 @@ class MainWindow(QMainWindow):
         included_tables_line_edit = line_edits.included_tables
         tables = self.main_window.configuration.variables.sql_variables.tables
         tables.included = table_calculation.get_tables_dict(selected_tables)
-        included_tables_line_edit.setText(','.join(selected_tables))
-        line_edits.included_tables.setToolTip(','.join(selected_tables))
+        included_tables_line_edit.setText(",".join(selected_tables))
+        line_edits.included_tables.setToolTip(",".join(selected_tables))
 
     def set_excluded_columns(self) -> None:
         """Method sets excluded columns"""
@@ -216,11 +224,11 @@ class MainWindow(QMainWindow):
         excluded_columns_line_edit = line_edits.excluded_columns
         columns = self.main_window.configuration.variables.sql_variables.columns
         columns.excluded = selected_columns
-        excluded_columns_line_edit.setText(','.join(selected_columns))
-        line_edits.excluded_columns.setToolTip(','.join(selected_columns))
+        excluded_columns_line_edit.setText(",".join(selected_columns))
+        line_edits.excluded_columns.setToolTip(",".join(selected_columns))
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     app = QApplication(sys.argv)
     main_window = MainWindow()
     exit_code = app.exec_()

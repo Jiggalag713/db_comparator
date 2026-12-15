@@ -1,4 +1,5 @@
 """Module stores directory configuration"""
+
 import os
 from datetime import datetime, timezone
 from pathlib import Path
@@ -6,6 +7,7 @@ from pathlib import Path
 
 class Directories:
     """Class stores implementation of directory configuration"""
+
     def __init__(self, operating_system):
         self.operating_system = operating_system
         self.service_dir: str = self.set_service_dir()
@@ -23,8 +25,8 @@ class Directories:
         """Method returns path to service directory,
         intended for storing results of database comparing.
         Env var COMPARATOR_RESULTS_DIR (absolute path) overrides the base directory."""
-        timestamp = datetime.now(timezone.utc).strftime('%Y-%m-%d_%H-%M-%S')
-        override = os.environ.get('COMPARATOR_RESULTS_DIR')
+        timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d_%H-%M-%S")
+        override = os.environ.get("COMPARATOR_RESULTS_DIR")
         if override:
             directory_name = os.path.join(override, timestamp) + os.sep
             return self._mkdir(directory_name)
@@ -40,7 +42,7 @@ class Directories:
         if self.operating_system == "Windows":
             directory_name = path
         else:
-            directory_name = (os.path.expanduser('~') + path).replace(' ', '_')
+            directory_name = (os.path.expanduser("~") + path).replace(" ", "_")
         return self._mkdir(directory_name)
 
     @staticmethod
@@ -49,7 +51,7 @@ class Directories:
         try:
             Path(directory_name).mkdir(parents=True, exist_ok=True)
         except OSError as err:
-            raise RuntimeError(f'Cannot create directory {directory_name!r}: {err}') from err
+            raise RuntimeError(f"Cannot create directory {directory_name!r}: {err}") from err
         return directory_name
 
     def set_dir(self, path: str):

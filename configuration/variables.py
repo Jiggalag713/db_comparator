@@ -1,4 +1,5 @@
 """Module intended to store Variables class"""
+
 from dataclasses import dataclass, field
 
 from configuration.default_variables import DefaultValues
@@ -9,6 +10,7 @@ from configuration.system_config import SystemConfig
 @dataclass
 class Variables:
     """Intended to make together different internal variables"""
+
     default_values: DefaultValues = field(init=False, repr=True)
     system_config: SystemConfig = field(init=False, repr=True)
 

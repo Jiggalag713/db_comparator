@@ -1,5 +1,6 @@
 """Module contains class with some sql-related data which would
 be useful during comparing of databases"""
+
 import logging
 from datetime import datetime, timezone
 from typing import List, Dict
@@ -13,6 +14,7 @@ from helpers.sql_helper import SqlAlchemyHelper, SqlCredentials
 
 class SqlVariables:
     """Class contains some sql-related data which would be useful during comparing of databases"""
+
     def __init__(self, logger):
         self.prod: SqlAlchemyHelper = SqlAlchemyHelper(SqlCredentials(), logger)
         self.test: SqlAlchemyHelper = SqlAlchemyHelper(SqlCredentials(), logger)
@@ -24,8 +26,9 @@ class SqlVariables:
         """Method intended to compare metadata of two tables"""
         start_time = datetime.now(timezone.utc)
         self.logger.info(f"Compare schema for table {table}...")
-        diff_df = df_compare_helper.get_metadata_dataframe_diff(self.prod, self.test,
-                                                                table, columns, self.logger)
+        diff_df = df_compare_helper.get_metadata_dataframe_diff(
+            self.prod, self.test, table, columns, self.logger
+        )
         schema_comparing_time = datetime.now(timezone.utc) - start_time
         self.logger.debug(f"Schema of table {table} compared in {schema_comparing_time}")
         return diff_df
@@ -36,19 +39,21 @@ class SqlVariables:
         start_time = datetime.now(timezone.utc)
         self.logger.info(f"Table {table} processing started now...")
         if self.prod.engine is None or self.test.engine is None:
-            self.logger.error('Engine is not created for one of instances, '
-                              'table %s data is not compared...', table)
+            self.logger.error(
+                "Engine is not created for one of instances, " "table %s data is not compared...",
+                table,
+            )
             return pd.DataFrame()
         excluded = self.get_table_excluded_columns(table, excluded_columns)
-        prod_data = df_compare_helper.get_table_data_dataframe(table,
-                                                               self.prod.engine,
-                                                               self.logger, excluded)
-        test_data = df_compare_helper.get_table_data_dataframe(table,
-                                                               self.test.engine,
-                                                               self.logger, excluded)
+        prod_data = df_compare_helper.get_table_data_dataframe(
+            table, self.prod.engine, self.logger, excluded
+        )
+        test_data = df_compare_helper.get_table_data_dataframe(
+            table, self.test.engine, self.logger, excluded
+        )
         result = df_compare_helper.get_dataframes_diff(prod_data, test_data, self.logger)
         data_comparing_time = datetime.now(timezone.utc) - start_time
-        self.logger.info(f'Table {table} checked, comparing finished in {data_comparing_time}')
+        self.logger.info(f"Table {table} checked, comparing finished in {data_comparing_time}")
         return result
 
     @staticmethod
@@ -60,8 +65,8 @@ class SqlVariables:
             return []
         result = []
         for column in excluded_columns:
-            if '.' in str(column):
-                prefix, name = str(column).split('.', 1)
+            if "." in str(column):
+                prefix, name = str(column).split(".", 1)
                 if prefix == table:
                     result.append(name)
             else:
@@ -72,6 +77,7 @@ class SqlVariables:
 @dataclass
 class Tables:
     """Class intended for included and excluded tables"""
+
     included: Dict = field(default_factory=lambda: {})
     excluded: Dict = field(default_factory=lambda: {})
     hard_excluded: Dict = field(default_factory=lambda: {})
@@ -82,8 +88,7 @@ class Tables:
         """Calculates list of tables to compare.
         Excluded tables take precedence over included ones."""
         if self.included:
-            self.to_compare = [table for table in self.included
-                               if table not in self.excluded]
+            self.to_compare = [table for table in self.included if table not in self.excluded]
         elif self.excluded:
             tables: List = []
             for table in self.all:
@@ -102,5 +107,6 @@ class Tables:
 @dataclass
 class Columns:
     """Class intended for included and excluded columns"""
+
     excluded: List = field(default_factory=lambda: [])
     included: List = field(default_factory=lambda: [])

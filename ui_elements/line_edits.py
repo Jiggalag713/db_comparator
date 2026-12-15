@@ -1,4 +1,5 @@
 """Module intended to store LineEdits class for main window"""
+
 from PyQt5.QtWidgets import QLineEdit
 
 from custom_ui_elements.clickable_lineedit import ClickableLineEdit
@@ -6,6 +7,7 @@ from custom_ui_elements.clickable_lineedit import ClickableLineEdit
 
 class LineEdits:
     """Class intended for line edits of main window"""
+
     def __init__(self):
         self.prod: SqlLineEdits = SqlLineEdits()
         self.test: SqlLineEdits = SqlLineEdits()
@@ -23,11 +25,12 @@ class LineEdits:
     @staticmethod
     def set_tooltip(element: QLineEdit) -> None:
         """Unified method for setting tooltip"""
-        element.setToolTip(element.text().replace(',', ',\n'))
+        element.setToolTip(element.text().replace(",", ",\n"))
 
 
 class SqlLineEdits:
     """Intended for specific line edits, related to SQL variables"""
+
     def __init__(self):
         self.host: QLineEdit = QLineEdit()
         self.port: QLineEdit = QLineEdit()

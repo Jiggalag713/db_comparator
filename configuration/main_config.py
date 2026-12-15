@@ -1,4 +1,5 @@
 """Module intended for storing Configuration class"""
+
 from dataclasses import dataclass, field
 
 from PyQt5.QtWidgets import QCheckBox, QRadioButton, QLineEdit, QLabel
@@ -12,6 +13,7 @@ from helpers.sql_helper import SqlAlchemyHelper
 class Configuration:
     """Class intended to make together some different variables
     in purposes throwing of this to different methods"""
+
     variables: Variables
     ui_elements: UIElements = field(init=False, repr=True)
 
@@ -30,50 +32,54 @@ class Configuration:
         """Connects line_edits with appropriate variables in
         sql_variables/default_variables object"""
         line_edits = self.ui_elements.line_edits
-        self.connect_sql_related_line_edits(line_edits.prod,
-                                            self.variables.sql_variables.prod.credentials)
-        self.connect_sql_related_line_edits(line_edits.test,
-                                            self.variables.sql_variables.test.credentials)
-        self.connect_other_line_edits(line_edits.included_tables,
-                                      line_edits.excluded_tables,
-                                      line_edits.excluded_columns)
+        self.connect_sql_related_line_edits(
+            line_edits.prod, self.variables.sql_variables.prod.credentials
+        )
+        self.connect_sql_related_line_edits(
+            line_edits.test, self.variables.sql_variables.test.credentials
+        )
+        self.connect_other_line_edits(
+            line_edits.included_tables, line_edits.excluded_tables, line_edits.excluded_columns
+        )
 
     def connect_sql_related_line_edits(self, instance, credentials) -> None:
         """Connects sql-related line_edits with appropriate internal classes attributes"""
-        instance.host.textChanged.connect(lambda: self.set_sql_related_value(instance,
-                                                                             credentials,
-                                                                             'host'))
-        instance.port.textChanged.connect(lambda: self.set_sql_related_value(instance,
-                                                                             credentials,
-                                                                             'port'))
-        instance.user.textChanged.connect(lambda: self.set_sql_related_value(instance,
-                                                                             credentials,
-                                                                             'user'))
-        instance.password.textChanged.connect(lambda: self.set_sql_related_value(instance,
-                                                                                 credentials,
-                                                                                 'password'))
-        instance.base.textChanged.connect(lambda: self.set_sql_related_value(instance,
-                                                                             credentials,
-                                                                             'base'))
+        instance.host.textChanged.connect(
+            lambda: self.set_sql_related_value(instance, credentials, "host")
+        )
+        instance.port.textChanged.connect(
+            lambda: self.set_sql_related_value(instance, credentials, "port")
+        )
+        instance.user.textChanged.connect(
+            lambda: self.set_sql_related_value(instance, credentials, "user")
+        )
+        instance.password.textChanged.connect(
+            lambda: self.set_sql_related_value(instance, credentials, "password")
+        )
+        instance.base.textChanged.connect(
+            lambda: self.set_sql_related_value(instance, credentials, "base")
+        )
 
-    def connect_other_line_edits(self, included_tables,
-                                 excluded_tables, excluded_columns) -> None:
+    def connect_other_line_edits(self, included_tables, excluded_tables, excluded_columns) -> None:
         """Connects another line_edits with appropriate internal classes attributes"""
         tables = self.variables.sql_variables.tables
         columns = self.variables.sql_variables.columns
         included_tables.textChanged.connect(
-            lambda: set_tables_value(included_tables, tables, 'included'))
+            lambda: set_tables_value(included_tables, tables, "included")
+        )
         included_tables.textChanged.connect(self.disable_exclude)
         excluded_tables.textChanged.connect(
-            lambda: set_tables_value(excluded_tables, tables, 'excluded'))
+            lambda: set_tables_value(excluded_tables, tables, "excluded")
+        )
         excluded_columns.textChanged.connect(
-            lambda: set_value(excluded_columns, columns.__dict__, 'excluded', list))
+            lambda: set_value(excluded_columns, columns.__dict__, "excluded", list)
+        )
 
     def set_sql_related_value(self, instance, credentials, item) -> None:
         """Sets sql related value. Credentials are always stored as plain strings"""
         value = self.transform_text(instance.__dict__.get(item))
         if isinstance(value, list):
-            value = ','.join(str(part) for part in value)
+            value = ",".join(str(part) for part in value)
         credentials.__dict__.update({item: value})
 
     @staticmethod
@@ -81,8 +87,8 @@ class Configuration:
         """Transforms text from widget to appropriate form:
         comma-separated text becomes list of stripped non-empty parts"""
         text = widget.text()
-        if ',' in text:
-            return [part.strip() for part in text.split(',') if part.strip()]
+        if "," in text:
+            return [part.strip() for part in text.split(",") if part.strip()]
         return text
 
     def set_check_boxes_variables(self) -> None:
@@ -90,26 +96,26 @@ class Configuration:
         SQL_variables/default_variables object"""
         check_boxes = self.ui_elements.checkboxes
         store = self.variables.default_values.checks_customization
-        check_schema = check_boxes.get('check_schema')
+        check_schema = check_boxes.get("check_schema")
         if isinstance(check_schema, QCheckBox):
-            check_schema.stateChanged.connect(lambda: self.set_check_box_value(check_schema,
-                                              store,
-                                              'check_schema'))
-        check_reports = check_boxes.get('check_reports')
+            check_schema.stateChanged.connect(
+                lambda: self.set_check_box_value(check_schema, store, "check_schema")
+            )
+        check_reports = check_boxes.get("check_reports")
         if isinstance(check_reports, QCheckBox):
-            check_reports.stateChanged.connect(lambda: self.set_check_box_value(check_reports,
-                                               store,
-                                               'check_reports'))
-        fail_fast = check_boxes.get('fail_fast')
+            check_reports.stateChanged.connect(
+                lambda: self.set_check_box_value(check_reports, store, "check_reports")
+            )
+        fail_fast = check_boxes.get("fail_fast")
         if isinstance(fail_fast, QCheckBox):
-            fail_fast.stateChanged.connect(lambda: self.set_check_box_value(fail_fast,
-                                           store,
-                                           'fail_fast'))
-        check_entities = check_boxes.get('check_entities')
+            fail_fast.stateChanged.connect(
+                lambda: self.set_check_box_value(fail_fast, store, "fail_fast")
+            )
+        check_entities = check_boxes.get("check_entities")
         if isinstance(check_entities, QCheckBox):
-            check_entities.stateChanged.connect(lambda: self.set_check_box_value(check_entities,
-                                                store,
-                                                'check_entities'))
+            check_entities.stateChanged.connect(
+                lambda: self.set_check_box_value(check_entities, store, "check_entities")
+            )
 
     @staticmethod
     def set_check_box_value(widget, fields, key) -> None:
@@ -120,18 +126,18 @@ class Configuration:
         """Connects radio_buttons with appropriate variables in
         SQL_variables/default_variables object"""
         radio_buttons = self.ui_elements.radio_buttons
-        day_sum = radio_buttons.get('day-sum')
+        day_sum = radio_buttons.get("day-sum")
         if isinstance(day_sum, QRadioButton):
             day_sum.clicked.connect(self.get_radio_button_value)
-            self.logger.debug('day-sum radio_button successfully connected with mode')
-        section_sum = radio_buttons.get('section-sum')
+            self.logger.debug("day-sum radio_button successfully connected with mode")
+        section_sum = radio_buttons.get("section-sum")
         if isinstance(section_sum, QRadioButton):
             section_sum.clicked.connect(self.get_radio_button_value)
-            self.logger.debug('section-sum radio_button successfully connected with mode')
-        detailed = radio_buttons.get('detailed')
+            self.logger.debug("section-sum radio_button successfully connected with mode")
+        detailed = radio_buttons.get("detailed")
         if isinstance(detailed, QRadioButton):
             detailed.clicked.connect(self.get_radio_button_value)
-            self.logger.debug('detailed radio_button successfully connected with mode')
+            self.logger.debug("detailed radio_button successfully connected with mode")
 
     def get_radio_button_value(self) -> None:
         """Connects radio_buttons with internal variables"""
@@ -141,11 +147,11 @@ class Configuration:
             if isinstance(widget, QRadioButton):
                 if widget.isChecked():
                     if widget.text() == "Day summary":
-                        self.variables.default_values.mode = 'day-sum'
+                        self.variables.default_values.mode = "day-sum"
                     elif widget.text() == "Section summary":
-                        self.variables.default_values.mode = 'section-sum'
+                        self.variables.default_values.mode = "section-sum"
                     else:
-                        self.variables.default_values.mode = 'detailed'
+                        self.variables.default_values.mode = "detailed"
 
     def load_from_internal(self):
         """Loads values from internal objects to ui elements"""
@@ -155,8 +161,8 @@ class Configuration:
 
     def load_line_edits(self):
         """Loads values from internal objects to line edits"""
-        self.load_sql_line_edits('prod')
-        self.load_sql_line_edits('test')
+        self.load_sql_line_edits("prod")
+        self.load_sql_line_edits("test")
         self.load_another_line_edits()
 
     def load_sql_line_edits(self, instance_type):
@@ -172,7 +178,7 @@ class Configuration:
                 if isinstance(line_edit, QLineEdit):
                     line_edit.setText(line_edit_value)
                     label = instance_labels.__dict__.get(key)
-                    if 'base' in key and isinstance(label, QLabel):
+                    if "base" in key and isinstance(label, QLabel):
                         if line_edit_value:
                             line_edit.show()
                             label.show()
@@ -185,14 +191,14 @@ class Configuration:
     def load_another_line_edits(self):
         """Loads values from internal objects to ui line edits"""
         included_tables = self.variables.sql_variables.tables.included
-        self.ui_elements.line_edits.included_tables.setText(','.join(included_tables))
+        self.ui_elements.line_edits.included_tables.setText(",".join(included_tables))
         excluded_tables = self.variables.sql_variables.tables.excluded
         common_excluded_tables = excluded_tables.copy()
         hard_excluded = self.variables.sql_variables.tables.hard_excluded
         common_excluded_tables.update(hard_excluded)
-        self.ui_elements.line_edits.excluded_tables.setText(','.join(common_excluded_tables))
+        self.ui_elements.line_edits.excluded_tables.setText(",".join(common_excluded_tables))
         excluded_columns = self.variables.sql_variables.columns.excluded
-        self.ui_elements.line_edits.excluded_columns.setText(','.join(excluded_columns))
+        self.ui_elements.line_edits.excluded_columns.setText(",".join(excluded_columns))
 
     def load_check_boxes(self):
         """Loads checkboxes state from internal object"""
@@ -205,8 +211,9 @@ class Configuration:
                 if isinstance(cb_value, bool):
                     check_box.setChecked(cb_value)
                 else:
-                    self.logger.debug("Incorrect type of checkbox value for cb %s",
-                                      check_box.text())
+                    self.logger.debug(
+                        "Incorrect type of checkbox value for cb %s", check_box.text()
+                    )
                     self.logger.debug("ER: bool, AR: %s", type(cb_value))
 
     def load_radio_buttons(self):
