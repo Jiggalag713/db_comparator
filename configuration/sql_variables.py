@@ -6,8 +6,6 @@ from datetime import datetime, timezone
 from typing import List, Dict
 from dataclasses import dataclass, field
 
-import pandas as pd  # type: ignore
-
 from helpers import df_compare_helper
 from helpers.sql_helper import SqlAlchemyHelper, SqlCredentials
 
@@ -22,20 +20,22 @@ class SqlVariables:
         self.columns = Columns()
         self.logger: logging.Logger = logger
 
-    def compare_table_metadata(self, table, columns) -> pd.DataFrame:
-        """Method intended to compare metadata of two tables"""
+    def compare_table_metadata(self, table, columns) -> tuple[list, list]:
+        """Method intended to compare metadata of two tables.
+        Returns (column names, metadata difference rows)."""
         start_time = datetime.now(timezone.utc)
         self.logger.info(f"Compare schema for table {table}...")
-        diff_df = df_compare_helper.get_metadata_dataframe_diff(
+        names, diff_rows = df_compare_helper.get_schema_diff(
             self.prod, self.test, table, columns, self.logger
         )
         schema_comparing_time = datetime.now(timezone.utc) - start_time
         self.logger.debug(f"Schema of table {table} compared in {schema_comparing_time}")
-        return diff_df
+        return names, diff_rows
 
-    def compare_data(self, table: str, excluded_columns=None) -> pd.DataFrame:
+    def compare_data(self, table: str, excluded_columns=None) -> tuple[list, list]:
         """Method intended to compare data of two tables.
-        Columns from excluded_columns are not taken into account."""
+        Columns from excluded_columns are not taken into account.
+        Returns (columns, difference rows)."""
         start_time = datetime.now(timezone.utc)
         self.logger.info(f"Table {table} processing started now...")
         if self.prod.engine is None or self.test.engine is None:
@@ -43,18 +43,22 @@ class SqlVariables:
                 "Engine is not created for one of instances, " "table %s data is not compared...",
                 table,
             )
-            return pd.DataFrame()
+            return [], []
         excluded = self.get_table_excluded_columns(table, excluded_columns)
-        prod_data = df_compare_helper.get_table_data_dataframe(
-            table, self.prod.engine, self.logger, excluded
+        columns = [
+            column for column in self.tables.all.get(table, []) or [] if column not in excluded
+        ]
+        if not columns:
+            self.logger.warning(
+                "No comparable columns for table %s, data is not compared...", table
+            )
+            return [], []
+        rows = df_compare_helper.get_tables_diff(
+            self.prod.credentials, self.test.credentials, table, columns, self.logger
         )
-        test_data = df_compare_helper.get_table_data_dataframe(
-            table, self.test.engine, self.logger, excluded
-        )
-        result = df_compare_helper.get_dataframes_diff(prod_data, test_data, self.logger)
         data_comparing_time = datetime.now(timezone.utc) - start_time
         self.logger.info(f"Table {table} checked, comparing finished in {data_comparing_time}")
-        return result
+        return columns, rows
 
     @staticmethod
     def get_table_excluded_columns(table, excluded_columns) -> List[str]:

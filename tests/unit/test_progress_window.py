@@ -2,7 +2,6 @@
 
 import os
 
-import pandas as pd  # type: ignore
 import pytest
 
 from PyQt5.QtGui import QCloseEvent
@@ -35,12 +34,12 @@ def make_variables(monkeypatch, tmp_path, compare_list):
     monkeypatch.setattr(
         variables.sql_variables,
         "compare_table_metadata",
-        lambda table, columns: pd.DataFrame({"a": [1]}),
+        lambda table, columns: (["a"], [(1,)]),
     )
     monkeypatch.setattr(
         variables.sql_variables,
         "compare_data",
-        lambda table, excluded_columns=None: pd.DataFrame({"a": [1]}),
+        lambda table, excluded_columns=None: (["a"], [(1,)]),
     )
     return variables
 
