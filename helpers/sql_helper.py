@@ -24,6 +24,13 @@ class SqlAlchemyHelper:
         port = self.get_port()
         if port is None:
             return None
+        dialect = get_dialect(self.credentials)
+        if dialect is None:
+            self.logger.error(
+                f"Unknown engine {self.credentials.engine!r}, "
+                f"supported: {sorted(DIALECTS)}, engine is not generated..."
+            )
+            return None
         if all(
             [
                 self.credentials.host,
@@ -39,7 +46,7 @@ class SqlAlchemyHelper:
             )
             return create_engine(
                 URL.create(
-                    "mysql+pymysql",
+                    dialect,
                     username=self.credentials.user,
                     password=self.credentials.password,
                     host=self.credentials.host,
@@ -61,7 +68,7 @@ class SqlAlchemyHelper:
             )
             return create_engine(
                 URL.create(
-                    "mysql+pymysql",
+                    dialect,
                     username=self.credentials.user,
                     password=self.credentials.password,
                     host=self.credentials.host,
@@ -147,3 +154,18 @@ class SqlCredentials:
     user: str = ""
     password: str = ""
     base: str = ""
+    engine: str = "mysql"
+
+
+DIALECTS: Dict[str, str] = {
+    "mysql": "mysql+pymysql",
+    "postgres": "postgresql+psycopg",
+}
+
+
+def get_dialect(credentials) -> str | None:
+    """Maps the credentials engine name to a SQLAlchemy dialect+driver string"""
+    dialect = DIALECTS.get(getattr(credentials, "engine", "mysql"))
+    if dialect is None:
+        return None
+    return dialect

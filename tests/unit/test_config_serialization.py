@@ -37,6 +37,7 @@ def test_prod_host_properties_to_json(variables):
         "prod.user": raw.get("prod.user"),
         "prod.password": raw.get("prod.password"),
         "prod.base": raw.get("prod.base"),
+        "prod.engine": raw.get("prod.engine"),
     }
     assert actual == expected, get_error_text(actual, expected)
 
@@ -51,6 +52,7 @@ def test_test_host_properties_to_json(variables):
         "test.user": raw.get("test.user"),
         "test.password": raw.get("test.password"),
         "test.base": raw.get("test.base"),
+        "test.engine": raw.get("test.engine"),
     }
     assert actual == expected, get_error_text(actual, expected)
 
