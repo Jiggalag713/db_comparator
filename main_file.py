@@ -190,10 +190,14 @@ class MainWindow(QMainWindow):
     def set_excluded_tables(self, table_calculation) -> None:
         """Method sets excluded tables"""
         selected_tables = self.line_edits_logic.get_selected_excluded_tables()
-        if not selected_tables:
-            return
         line_edits = self.main_window.configuration.ui_elements.line_edits
         excluded_tables_line_edit = line_edits.excluded_tables
+        tables = self.main_window.configuration.variables.sql_variables.tables
+        if not selected_tables:
+            tables.excluded = {}
+            excluded_tables_line_edit.setText("")
+            excluded_tables_line_edit.setToolTip("")
+            return
         excluded_tables_line_edit.setText(",".join(selected_tables))
         tables = self.main_window.configuration.variables.sql_variables.tables
         hard_excluded = tables.hard_excluded
@@ -206,11 +210,14 @@ class MainWindow(QMainWindow):
     def set_included_tables(self, table_calculation) -> None:
         """Method sets included tables to UI"""
         selected_tables = self.line_edits_logic.get_selected_included_tables()
-        if not selected_tables:
-            return
         line_edits = self.main_window.configuration.ui_elements.line_edits
         included_tables_line_edit = line_edits.included_tables
         tables = self.main_window.configuration.variables.sql_variables.tables
+        if not selected_tables:
+            tables.included = {}
+            included_tables_line_edit.setText("")
+            included_tables_line_edit.setToolTip("")
+            return
         tables.included = table_calculation.get_tables_dict(selected_tables)
         included_tables_line_edit.setText(",".join(selected_tables))
         line_edits.included_tables.setToolTip(",".join(selected_tables))
@@ -218,11 +225,14 @@ class MainWindow(QMainWindow):
     def set_excluded_columns(self) -> None:
         """Method sets excluded columns"""
         selected_columns = self.line_edits_logic.get_selected_excluded_columns()
-        if not selected_columns:
-            return
         line_edits = self.main_window.configuration.ui_elements.line_edits
         excluded_columns_line_edit = line_edits.excluded_columns
         columns = self.main_window.configuration.variables.sql_variables.columns
+        if not selected_columns:
+            columns.excluded = []
+            excluded_columns_line_edit.setText("")
+            excluded_columns_line_edit.setToolTip("")
+            return
         columns.excluded = selected_columns
         excluded_columns_line_edit.setText(",".join(selected_columns))
         line_edits.excluded_columns.setToolTip(",".join(selected_columns))

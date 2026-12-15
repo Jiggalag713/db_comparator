@@ -25,6 +25,11 @@ class SqlVariables:
         Returns (column names, metadata difference rows)."""
         start_time = datetime.now(timezone.utc)
         self.logger.info(f"Compare schema for table {table}...")
+        if not columns:
+            self.logger.warning(
+                "Schema column list is empty for table %s, metadata is not compared", table
+            )
+            return [], []
         names, diff_rows = df_compare_helper.get_schema_diff(
             self.prod, self.test, table, columns, self.logger
         )

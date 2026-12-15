@@ -7,6 +7,18 @@ from configuration.sql_variables import SqlVariables, Tables
 LOGGER = logging.getLogger("test_sql_variables")
 
 
+def test_compare_table_metadata_empty_columns(monkeypatch):
+    """Empty schema column list must not reach SQL, returns empty diff (U5)"""
+
+    def boom(*args, **kwargs):
+        raise AssertionError("get_schema_diff must not be called with empty columns")
+
+    monkeypatch.setattr("configuration.sql_variables.df_compare_helper.get_schema_diff", boom)
+    sql_variables = SqlVariables(LOGGER)
+    names, rows = sql_variables.compare_table_metadata("first", [])
+    assert not names and not rows
+
+
 def test_get_table_excluded_columns_table_scoped():
     """'table.column' applies to that table only, bare 'column' — to every table"""
     actual = SqlVariables.get_table_excluded_columns("first", ["first.b", "second.c", "d"])

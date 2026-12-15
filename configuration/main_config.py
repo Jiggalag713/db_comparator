@@ -253,8 +253,10 @@ def set_value(widget, store, key, value_type) -> None:
 
 def set_tables_value(widget, tables, key) -> None:
     """Fills tables.included / tables.excluded dict ({table: [columns]})
-    from comma-separated widget text"""
+    from comma-separated widget text. Column values are taken from tables.all
+    reflection so that textChanged does not wipe already known columns (U1)."""
     names = Configuration.transform_text(widget)
     if isinstance(names, str):
         names = [names] if names else []
-    tables.__dict__.update({key: {str(name): [] for name in names}})
+    reflected = getattr(tables, "all", None) or {}
+    tables.__dict__.update({key: {str(name): reflected.get(str(name)) or [] for name in names}})
