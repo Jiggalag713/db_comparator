@@ -2,7 +2,7 @@
 Application for comparing mysql databases and viewing differences
 
 1. Install PyCharm (it makes work easier)
-2. Install python 3.10+ (3.12 recommended). Ubuntu:
+2. Install python 3.11+ (3.12 recommended). Ubuntu:
 
 ```
 sudo apt-get install python3
