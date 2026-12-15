@@ -1,0 +1,47 @@
+# Runs project quality gates before each commit.
+# All hooks use the project environment (language: system) — the same
+# environment CI checks, so results match CI exactly.
+repos:
+  - repo: local
+    hooks:
+      - id: pylint
+        name: pylint (changed files)
+        entry: py
+        args: ['-3', '-m', pylint, --rcfile=.pylintrc]
+        language: system
+        types: [python]
+
+      - id: mypy
+        name: mypy (changed files)
+        entry: py
+        args: ['-3', '-m', mypy, --check-untyped-defs, --explicit-package-bases]
+        language: system
+        types: [python]
+
+      - id: unit-tests
+        name: unit tests
+        entry: py
+        args: ['-3', '-m', pytest, tests/unit, -q]
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: complexity
+        name: complexity gates (xenon + complexipy)
+        entry: py
+        args: ['-3', scripts/precommit_complexity.py]
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      # Heavy docker-based check: not runnable on every commit on machines
+      # without docker/make, so it lives on the manual stage.
+      # Run explicitly:  pre-commit run integration-tests --all-files
+      # CI runs it automatically on every push (it-tests workflow).
+      - id: integration-tests
+        name: integration tests (docker, manual stage)
+        entry: make
+        args: [run-it-tests]
+        language: system
+        pass_filenames: false
+        stages: [manual]

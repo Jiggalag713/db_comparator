@@ -6,7 +6,7 @@ from PyQt5.QtWidgets import (QDialog, QGridLayout, QLabel, QProgressBar,
                              QPushButton)
 from configuration.sql_variables import SqlVariables
 from configuration.variables import Variables
-from logic.start_comparing import start
+from logic.start_comparing import start, write_summary
 
 
 class ComparingThread(QThread):
@@ -18,7 +18,9 @@ class ComparingThread(QThread):
 
     def run(self) -> None:
         """Method performs comparing in separate thread"""
-        start(self.variables, self.progress_window)
+        summary = start(self.variables, self.progress_window)
+        if summary is not None:
+            write_summary(self.variables, summary)
 
 
 class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
