@@ -137,8 +137,17 @@ def _row_sort_key(row: tuple) -> tuple:
     return tuple((value is None, "" if value is None else str(value)) for value in row)
 
 
+IDENTITY_SCHEMA_COLUMNS = {"table_catalog", "table_name"}
+
+
+def diffable_columns(columns: list[str]) -> list[str]:
+    """Drops catalog/table-name columns: they differ per database by design (E6)."""
+    return [column for column in columns if str(column).lower() not in IDENTITY_SCHEMA_COLUMNS]
+
+
 def get_schema_diff(prod_instance, test_instance, table: str, columns: list[str], logger):
     """Compare table metadata between prod and test, return (column names, diff rows)."""
+    columns = diffable_columns(columns)
     prod_names, prod_rows = get_table_schema_dataframe(
         prod_instance.credentials.base, table, prod_instance.engine, columns
     )

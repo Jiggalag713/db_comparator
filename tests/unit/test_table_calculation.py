@@ -92,6 +92,22 @@ def test_calculate_includes_excludes_respects_excluded(table_calculation):
     assert "second.one" in table_calc.sql_variables.columns.excluded
 
 
+def test_validate_included_tables_drops_unknown(caplog):
+    """Config included tables missing from reflection are dropped, values normalized (E7)"""
+    variables = make_custom_variables(
+        tables_all={"first": ["one", "two"]},
+        prod_tables={"first": ["one", "two"]},
+        test_tables={"first": ["one", "two"]},
+    )
+    calc = TableCalculation(variables)
+    variables.sql_variables.tables.included = {"first": ["stale"], "ghost": []}
+    with caplog.at_level(logging.WARNING):
+        calc.calculate_includes_excludes()
+    tables = variables.sql_variables.tables
+    assert tables.included == {"first": ["one", "two"]}
+    assert any("ghost" in record.getMessage() for record in caplog.records)
+
+
 def test_find_unique_tables_no_unique_no_warning(table_calculation, caplog):
     """No warning is logged when there are no unique tables"""
     tables = set(table_calculation.sql_variables.prod.tables)

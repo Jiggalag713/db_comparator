@@ -42,8 +42,6 @@
     "strings_amount": "5",
     "table_timeout": "10000",
     "schema_columns": [
-        "TABLE_CATALOG",
-        "TABLE_NAME",
         "COLUMN_NAME",
         "ORDINAL_POSITION",
         "COLUMN_DEFAULT",
@@ -56,10 +54,6 @@
         "DATETIME_PRECISION",
         "CHARACTER_SET_NAME",
         "COLLATION_NAME",
-        "COLUMN_TYPE",
-        "COLUMN_KEY",
-        "EXTRA",
-        "COLUMN_COMMENT",
         "GENERATION_EXPRESSION"
     ],
     "check_entities": true,

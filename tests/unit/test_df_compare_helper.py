@@ -323,3 +323,24 @@ def test_get_schema_diff_sorts_nulls_safely():
     test = make_instance("my_test_db", FakeResult(["column_default"], [("NULL",)]))
     _names, rows = df_compare_helper.get_schema_diff(prod, test, "t1", ["column_default"], LOGGER)
     assert rows == [("NULL",), (None,)]
+
+
+def test_diffable_columns_filters_identity_columns():
+    """TABLE_CATALOG/TABLE_NAME are projected out of schema diffs (E6)"""
+    columns = ["TABLE_CATALOG", "TABLE_NAME", "COLUMN_NAME", "table_name"]
+    assert df_compare_helper.diffable_columns(columns) == ["COLUMN_NAME"]
+
+
+def test_get_schema_diff_uses_diffable_columns(monkeypatch):
+    """get_schema_diff passes filtered columns to the metadata query (E6)"""
+    captured = {}
+
+    def fake_get_schema(_instance_type, _table, _engine, columns):
+        captured["columns"] = columns
+        return ["column_name"], [("a",)]
+
+    monkeypatch.setattr(df_compare_helper, "get_table_schema_dataframe", fake_get_schema)
+    prod = make_instance("my_prod_db", FakeResult(["column_name"], [("a",)]))
+    test = make_instance("my_test_db", FakeResult(["column_name"], [("a",)]))
+    df_compare_helper.get_schema_diff(prod, test, "t1", ["TABLE_NAME", "COLUMN_NAME"], LOGGER)
+    assert captured["columns"] == ["COLUMN_NAME"]
