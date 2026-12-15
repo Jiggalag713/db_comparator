@@ -19,7 +19,7 @@ def make_variables(result_dir, prod_warming_up=None):
         sql_variables=SimpleNamespace(
             prod=SimpleNamespace(warming_up=prod_warming_up or (lambda: None), tables={}),
             test=SimpleNamespace(warming_up=lambda: None, tables={}),
-            tables=SimpleNamespace(get_compare=lambda: ["first"]),
+            tables=SimpleNamespace(get_compare=lambda: ["first"], all={"first": ["one"]}),
         ),
         system_config=SimpleNamespace(
             logger=LOGGER, directories=SimpleNamespace(result_dir=f"{result_dir}{os.sep}")
@@ -78,6 +78,13 @@ def test_main_fails_on_empty_table_list(tmp_path, monkeypatch):
     """main() returns 1 when there are no tables to compare"""
     variables = make_variables(tmp_path)
     variables.sql_variables.tables.get_compare = lambda: []
+    assert run_main(tmp_path, monkeypatch, variables) == 1
+
+
+def test_main_fails_when_reflection_empty(tmp_path, monkeypatch):
+    """main() returns 1 when comparing list is set but reflection returned nothing (E10)"""
+    variables = make_variables(tmp_path)
+    variables.sql_variables.tables.all = {}
     assert run_main(tmp_path, monkeypatch, variables) == 1
 
 

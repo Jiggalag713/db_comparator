@@ -1,6 +1,7 @@
 """Module contains tests for sql_helper"""
 
 import logging
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from sqlalchemy import create_engine, exc
@@ -128,3 +129,43 @@ def test_get_engine_unknown_engine_returns_none():
         engine="oracle",
     )
     assert make_helper(credentials).get_engine() is None
+
+
+class FakePgConnection:
+    """Fake connection returning canned pg_database rows"""
+
+    def __init__(self, rows):
+        self._rows = rows
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def execute(self, _query):
+        """Returns self to allow chained fetchall"""
+        return self
+
+    def fetchall(self):
+        """Returns the prepared rows"""
+        return self._rows
+
+
+def test_get_databases_postgres_lists_databases():
+    """postgres database list comes from pg_database, not schema names (E11)"""
+    helper = make_helper(
+        SqlCredentials(host="h", port=5432, user="u", password="p", base="db", engine="postgres")
+    )
+    helper.engine = SimpleNamespace(  # type: ignore[assignment]
+        connect=lambda: FakePgConnection([("db",), ("other",)])
+    )
+    assert helper.get_databases() == ["db", "other"]
+
+
+def test_get_port_empty_string_is_silent(caplog):
+    """Empty port is treated as absent without error logging (E13)"""
+    helper = make_helper(SqlCredentials(host="h", port=""))
+    with caplog.at_level(logging.ERROR):
+        assert helper.get_port() is None
+    assert not [record for record in caplog.records if record.levelno >= logging.ERROR]

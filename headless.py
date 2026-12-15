@@ -64,6 +64,12 @@ def main() -> int:
             "check connection settings and included/excluded lists..."
         )
         return 1
+    if not common_variables.sql_variables.tables.all:
+        console_logger.error(
+            "Tables reflection returned no tables while the comparing list is not empty, "
+            "comparing aborted..."
+        )
+        return 1
     summary = start(common_variables)
     write_summary(common_variables, summary)
     if summary.get("errors"):
