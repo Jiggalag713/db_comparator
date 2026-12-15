@@ -79,6 +79,18 @@ def compute_diff(connection, table: str, columns: list[str]) -> list[tuple]:
     return list(rows)
 
 
+def missing_test_columns(connection, table: str, columns: list[str]) -> list[str]:
+    """Returns requested columns absent from the attached test table.
+
+    EXCEPT requires identical column sets on both sides; tables whose
+    schemas drifted are covered by the schema report instead."""
+    actual = {
+        str(row[0]).lower()
+        for row in connection.execute(f"DESCRIBE {TEST_REF}.{_quote_identifier(table)}").fetchall()
+    }
+    return [column for column in columns if str(column).lower() not in actual]
+
+
 def get_tables_diff(
     prod_credentials, test_credentials, table: str, columns: list[str], logger
 ) -> list[tuple]:
@@ -86,7 +98,9 @@ def get_tables_diff(
 
     Raises on any failure (unsupported engine, connection/extension error,
     invalid identifiers or missing table) so callers never mistake a failed
-    comparison for an empty difference."""
+    comparison for an empty difference. Requested columns missing from the
+    test table (schema drift) produce an empty result with a warning instead
+    of a query error."""
     logger.debug("DuckDB data diff for table %s", table)
     prod_engine = normalize_engine(getattr(prod_credentials, "engine", "mysql"))
     test_engine = normalize_engine(getattr(test_credentials, "engine", "mysql"))
@@ -105,6 +119,15 @@ def get_tables_diff(
             f"ATTACH '{attach_string(test_credentials)}' AS {TEST_REF} "
             f"(TYPE {ATTACH_TYPES[test_engine]})"
         )
+        missing = missing_test_columns(connection, table, columns)
+        if missing:
+            logger.warning(
+                "Columns %s do not exist in the test table %s, "
+                "data comparison is skipped, see the schema report...",
+                ", ".join(missing),
+                table,
+            )
+            return []
         return compute_diff(connection, table, columns)
     finally:
         connection.close()

@@ -252,7 +252,8 @@ def test_get_tables_diff_returns_rows(monkeypatch):
     fake_connection = FakeDuckConnection()
 
     def execute(_query):
-        return None
+        """No-op ATTACH, answer DESCRIBE with the test table columns."""
+        return FakeResult(["column_name", "column_type"], [("a", "INTEGER")])
 
     fake_connection.execute = execute  # type: ignore[method-assign]
     monkeypatch.setattr(duckdb, "connect", lambda: fake_connection)
@@ -263,6 +264,51 @@ def test_get_tables_diff_returns_rows(monkeypatch):
     test = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
     assert df_compare_helper.get_tables_diff(prod, test, "t1", ["a"], LOGGER) == [(1, "d")]
     assert fake_connection.closed
+
+
+class AttachedFakeConnection:
+    """Connection stub: ATTACH no-ops, DESCRIBE returns canned test columns."""
+
+    def __init__(self, described):
+        self._described = described
+        self.closed = False
+
+    def execute(self, query):
+        """No-op ATTACH, answer DESCRIBE with the canned columns."""
+        if not query.lstrip().upper().startswith("ATTACH"):
+            return FakeResult(["column_name", "column_type"], self._described)
+        return None
+
+    def close(self):
+        """Marks the connection closed."""
+        self.closed = True
+
+
+def test_get_tables_diff_skips_columns_missing_in_test(monkeypatch, caplog):
+    """Columns missing from the test table skip the diff with a warning,
+    instead of a duckdb binder error (it-tests regression)"""
+    connection = AttachedFakeConnection([("a", "INTEGER"), ("b", "VARCHAR")])
+
+    def boom(*_args):
+        raise AssertionError("compute_diff must not run for missing columns")
+
+    monkeypatch.setattr(duckdb, "connect", lambda: connection)
+    monkeypatch.setattr(df_compare_helper, "compute_diff", boom)
+    prod = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
+    test = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
+    with caplog.at_level(logging.WARNING):
+        actual = df_compare_helper.get_tables_diff(prod, test, "t1", ["a", "c"], LOGGER)
+    assert not actual
+    assert connection.closed
+    assert any("do not exist in the test table" in record.getMessage() for record in caplog.records)
+
+
+def test_missing_test_columns_reflects_test_table():
+    """missing_test_columns reads real columns via DESCRIBE on the attached catalog"""
+    connection = make_diff_connection()
+    seed_table(connection, df_compare_helper.TEST_REF, "t1", [(1, "x")])
+    assert df_compare_helper.missing_test_columns(connection, "t1", ["a", "c"]) == ["c"]
+    assert df_compare_helper.missing_test_columns(connection, "t1", ["a", "B"]) == []
 
 
 def test_get_table_schema_dataframe_engine_none():
