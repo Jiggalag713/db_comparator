@@ -142,7 +142,7 @@ def process_table(
             link = f"<a href={directory}{table}.html>{directory}{table}.html</a>"
             progress_window.set_result_label(f" Result of comparing wrote to {link}", True)
     logger.info(f"Checked table {table}, {completed}% of total tables")
-    return len(result)
+    return len(result[1])
 
 
 def completed_percent(tables, table) -> int:

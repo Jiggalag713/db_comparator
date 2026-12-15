@@ -1,83 +1,99 @@
 # dbComparator
-Application for comparing mysql databases and viewing differences
 
-1. Install PyCharm (it makes work easier)
-2. Install python 3.10+ (3.12 recommended). Ubuntu:
+Application for comparing MySQL and PostgreSQL databases and viewing differences.
+
+- Schema comparison via `information_schema` (configurable column set).
+- Data comparison via [duckdb](https://duckdb.org) — symmetric row diff (`EXCEPT`-based, `NULL`-safe, spill-to-disk for large tables).
+- HTML report per table (Jinja2, autoescaped) + `summary.json` with per-table diff row counts.
+- GUI (PyQt5) and headless mode with exit codes.
+
+## Requirements
+
+1. Python 3.11+ (3.12 recommended). Ubuntu:
 
 ```
 sudo apt-get install python3
 ```
 
-3. Install [docker](https://www.digitalocean.com/community/tutorials/how-to-install-and-use-docker-on-ubuntu-22-04) and [docker compose](https://www.digitalocean.com/community/tutorials/how-to-install-and-use-docker-compose-on-ubuntu-22-04).
+2. Install [docker](https://www.digitalocean.com/community/tutorials/how-to-install-and-use-docker-on-ubuntu-22-04) and [docker compose](https://www.digitalocean.com/community/tutorials/how-to-install-and-use-docker-compose-on-ubuntu-22-04) (needed for integration tests).
 
-4. Install mysql-server. Ubuntu:
-
-```
-sudo apt-get install mysql-server
-```
-
-5. Install pipx:
-
-```
-sudo apt-get install pipx
-```
-
-6. Install poetry 
+3. Install [poetry](https://python-poetry.org):
 
 ```
 pipx install poetry
 ```
 
-7. Install dependencies
+4. Install dependencies
 
 ```
 poetry install
 ```
 
-8. Run script main_file.py.
-9. Have fun.
+## Running
 
-To run comparator from command line
-```
-python3 headless.py --config ./resources/properties/1
-```
-
-Run pylint
+GUI mode:
 
 ```
-make lint
+python3 main_file.py
 ```
 
-Run mypy-checks
+Headless mode:
 
 ```
-make mypy
+poetry run python3 headless.py --config ./resources/properties/integration_tests
 ```
 
-Run tests
+The configuration file is a JSON with `prod.*` and `test.*` sections
+(`host`, `port`, `user`, `password`, `base`) plus comparison settings.
+See example configs in `resources/properties/integration_tests`
+(headless) and `resources/properties/integration_tests_ui` (GUI).
+
+To compare PostgreSQL instead of MySQL, set `prod.engine` and `test.engine`
+to `postgres` (default is `mysql`).
+
+Results (HTML reports and `summary.json`) are written to the result
+directory (see `configuration/directories.py`).
+
+## Development
+
+Quality gates (the same ones that run in CI and in pre-commit):
 
 ```
-make test
+make lint        # pylint
+make mypy        # mypy
+make test        # pytest
+make complexity  # xenon + complexipy
+make checks      # lint + mypy + test
 ```
 
-Sequence run pylint, mypy, pytest:
+Code formatting is enforced by black (line length 100):
 
 ```
-make checks
+poetry run black .
 ```
 
-Run integration tests(in docker compose):
+Pre-commit hooks (black, pylint, mypy, unit tests, complexity — run on every commit):
+
+```
+pre-commit install
+```
+
+## Integration tests
+
+Runs the comparator in docker against a disposable MySQL container with
+planted data diffs, then verifies `summary.json` against expected values:
 
 ```
 make run-it-tests
 ```
 
-it-tests report:
+The chain: build image → start MySQL (`--wait` until healthy) → apply test
+fixtures → run comparator → verify results → tear down.
 
 HTML reports of it-test comparison are saved to `./it-results/`
 (see docker compose volumes), comparator output is streamed to console.
 
-shut down it-test compose:
+Shut down it-test compose manually:
 
 ```
 make tear-down

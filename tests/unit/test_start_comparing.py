@@ -6,8 +6,6 @@ import os
 from datetime import timedelta
 from types import SimpleNamespace
 
-import pandas as pd
-
 from logic.start_comparing import (
     check_table_data,
     check_table_metadata,
@@ -91,7 +89,7 @@ def test_check_tables_data_empty():
 
 def test_check_table_metadata(tmp_path):
     """check_table_metadata writes diff to file and updates progress"""
-    diff = pd.DataFrame({"column_name": ["a"]})
+    diff = (["column_name"], [("a",)])
     variables = make_variables(tmp_path, diff)
     progress = FakeProgressWindow()
     check_table_metadata("first", ["first"], variables, progress)
@@ -102,7 +100,7 @@ def test_check_table_metadata(tmp_path):
 
 def test_check_table_data(tmp_path):
     """check_table_data writes diff to file and updates progress"""
-    diff = pd.DataFrame({"a": [1, 2]})
+    diff = (["a"], [(1,), (2,)])
     variables = make_variables(tmp_path, diff)
     progress = FakeProgressWindow()
     check_table_data("first", ["first"], variables, progress)
@@ -113,7 +111,7 @@ def test_check_table_data(tmp_path):
 
 def test_check_table_data_no_diff(tmp_path):
     """check_table_data does not write file when tables are equal"""
-    variables = make_variables(tmp_path, pd.DataFrame())
+    variables = make_variables(tmp_path, ([], []))
     progress = FakeProgressWindow()
     check_table_data("first", ["first"], variables, progress)
     assert not (tmp_path / "first.html").exists()
@@ -122,7 +120,7 @@ def test_check_table_data_no_diff(tmp_path):
 
 def test_check_table_metadata_no_diff(tmp_path):
     """check_table_metadata does not write file when schemas are equal"""
-    variables = make_variables(tmp_path, pd.DataFrame())
+    variables = make_variables(tmp_path, ([], []))
     progress = FakeProgressWindow()
     check_table_metadata("first", ["first"], variables, progress)
     assert not (tmp_path / "first.html").exists()
@@ -131,7 +129,7 @@ def test_check_table_metadata_no_diff(tmp_path):
 
 def test_check_tables_metadata_progress(tmp_path):
     """Full loop over two tables reports 50% then 100%, writes both files, counts diffs"""
-    diff = pd.DataFrame({"column_name": ["a"]})
+    diff = (["column_name"], [("a",)])
     variables = make_variables(tmp_path, diff)
     progress = FakeProgressWindow()
     elapsed, counts = check_tables_metadata(variables, ["first", "second"], progress)
@@ -145,7 +143,7 @@ def test_check_tables_metadata_progress(tmp_path):
 
 def test_start_returns_summary(tmp_path):
     """start() returns per-table summary with schema and data diff counts"""
-    diff = pd.DataFrame({"a": [1]})
+    diff = (["a"], [(1,)])
     variables = make_variables(tmp_path, diff)
     summary = start(variables, None)
     assert summary == {"tables": {"first": {"schema_diff_rows": 1, "data_diff_rows": 1}}}
@@ -153,7 +151,7 @@ def test_start_returns_summary(tmp_path):
 
 def test_start_summary_schema_disabled(tmp_path):
     """start() puts None for schema counts when schema checking is disabled"""
-    diff = pd.DataFrame({"a": [1]})
+    diff = (["a"], [(1,)])
     variables = make_variables(tmp_path, diff)
     variables.default_values.checks_customization = {"check_schema": False}
     summary = start(variables, None)
@@ -162,7 +160,7 @@ def test_start_summary_schema_disabled(tmp_path):
 
 def test_start_summary_empty_diff(tmp_path):
     """start() reports zero counts and no schema counts when diff is empty"""
-    variables = make_variables(tmp_path, pd.DataFrame())
+    variables = make_variables(tmp_path, ([], []))
     summary = start(variables, None)
     assert summary == {"tables": {"first": {"schema_diff_rows": 0, "data_diff_rows": 0}}}
 
