@@ -1,4 +1,4 @@
-﻿"""Module contains tests for start_comparing"""
+"""Module contains tests for start_comparing"""
 
 import json
 import logging
