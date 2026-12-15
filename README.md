@@ -9,7 +9,7 @@ Application for comparing MySQL and PostgreSQL databases and viewing differences
 
 ## Requirements
 
-1. Python 3.11+ (3.12 recommended). Ubuntu:
+1. Python 3.12+. Ubuntu:
 
 ```
 sudo apt-get install python3
