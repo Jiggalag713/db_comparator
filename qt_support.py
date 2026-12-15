@@ -4,7 +4,21 @@ import os
 import subprocess
 import sys
 
-PROBE_CODE = ('import sys; from PyQt5.QtWidgets import QApplication; '
+# qInstallMessageHandler replaces the default Qt fatal handler, which on
+# Windows pops up a native "no Qt platform plugin could be initialized"
+# MessageBox on every probe run. Exiting hard keeps the probe silent.
+FATAL_SILENCER = (
+    'import os, sys\n'
+    'from PyQt5.QtCore import qInstallMessageHandler, QtFatalMsg\n'
+    'def _silence(mode, context, message):\n'
+    '    sys.stderr.write(message)\n'
+    '    sys.stderr.flush()\n'
+    '    os._exit(3)\n'
+    'qInstallMessageHandler(_silence)\n'
+)
+
+PROBE_CODE = (FATAL_SILENCER +
+              'import sys; from PyQt5.QtWidgets import QApplication; '
               'app = QApplication(sys.argv); sys.exit(0)')
 
 
