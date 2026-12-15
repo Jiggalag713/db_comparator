@@ -3,7 +3,7 @@
 import logging
 
 from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QApplication, QMessageBox, QStatusBar, QLineEdit
+from PyQt5.QtWidgets import QApplication, QDialog, QMessageBox, QStatusBar, QLineEdit
 from sqlalchemy.engine import Engine
 
 from configuration.ui_config import UIElements
@@ -66,7 +66,10 @@ class ButtonsLogic:
     def advanced(self) -> None:
         """Method works after pressing advanced button in main window"""
         self.advanced_settings.advanced_logic.set_default()
+        previous_level = self.variables.system_config.logging_level
         self.advanced_settings.exec_()
+        if self.advanced_settings.result() != QDialog.Accepted:
+            self.variables.system_config.logging_level = previous_level
         logging_level = self.variables.system_config.logging_level
         self.variables.system_config.logger.setLevel(logging_level)
 
@@ -150,18 +153,23 @@ class ButtonsLogic:
 
     def set_db(self, instance_type) -> None:
         """Method sets prod database"""
-        is_prod = True
-        if instance_type != "prod":
-            is_prod = False
+        is_prod = instance_type == "prod"
         line_edits = self.main_ui.line_edits
         sql_variables = self.variables.sql_variables.__dict__.get(instance_type)
-        if isinstance(sql_variables, SqlAlchemyHelper):
-            line_edits_logic = LineEditsLogic(self.variables)
+        if not isinstance(sql_variables, SqlAlchemyHelper):
+            self.logger.critical(f"Incompatible types of sql_variables: {type(sql_variables)}")
+            return
+        line_edits_logic = LineEditsLogic(self.variables)
+        QApplication.setOverrideCursor(Qt.WaitCursor)  # type: ignore[attr-defined]
+        try:
             selected_db = line_edits_logic.set_db(
                 sql_variables.databases, sql_variables.credentials.base
             )
+            if not selected_db:
+                self.logger.info("Database selection was cancelled or left unchanged")
+                return
             sql_line_edit = line_edits.__dict__.get(instance_type)
-            if isinstance(sql_line_edit, SqlLineEdits) and selected_db:
+            if isinstance(sql_line_edit, SqlLineEdits):
                 sql_line_edit.base.setText(selected_db)
                 sql_line_edit.base.setToolTip(selected_db)
             sql_instance = self.variables.sql_variables.__dict__.get(instance_type)
@@ -171,9 +179,10 @@ class ButtonsLogic:
                     f"{sql_instance.credentials.port}/{sql_instance.credentials.base} "
                     f"established successfully!"
                 )
+                sql_instance.warming_up()
                 self.change_bar_message(is_prod, True, sql_instance)
-            else:
-                self.logger.critical(f"Incompatible types of sql_instance: {type(sql_instance)}")
+        finally:
+            QApplication.restoreOverrideCursor()
 
     def change_bar_message(
         self, stage_type: bool, value: bool, sql_instance: SqlAlchemyHelper
@@ -185,7 +194,6 @@ class ButtonsLogic:
             self.status_bar.currentMessage(), host_db, status, stage_type
         )
         self.status_bar.showMessage(message)
-        sql_instance.warming_up()
         if all(
             [self.variables.sql_variables.prod.tables, self.variables.sql_variables.test.tables]
         ):

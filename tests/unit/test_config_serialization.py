@@ -132,6 +132,12 @@ def test_deserialize_report_check_type(fresh_variables):
     assert fresh_variables.default_values.mode == "day-sum"
 
 
+def test_engine_alias_normalized(fresh_variables):
+    """'PostgreSQL' engine value from config is normalized to 'postgres' (U10)"""
+    config_serialization.deserialize_config(fresh_variables, {"prod.engine": "PostgreSQL"})
+    assert fresh_variables.sql_variables.prod.credentials.engine == "postgres"
+
+
 def test_host_properties_to_json_non_helper(fresh_variables):
     """Non-SqlAlchemyHelper instance produces empty dict"""
     fresh_variables.sql_variables.prod = SimpleNamespace()

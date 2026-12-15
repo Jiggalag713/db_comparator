@@ -53,6 +53,7 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
         self.data_label: QLabel = QLabel()
         self.result_label: QLabel = QLabel()
         self.btn_ok: QPushButton = QPushButton("OK")
+        self.btn_ok.setEnabled(False)
         if isinstance(self.btn_ok, QPushButton):
             self.btn_ok.clicked.connect(self.ok_pressed)
         self.logger: logging.Logger = variables.sql_variables.logger

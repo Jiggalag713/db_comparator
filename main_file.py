@@ -156,8 +156,15 @@ class MainWindow(QMainWindow):
             self, "QFileDialog.getSaveFileName()", "", "All Files (*);;Text Files (*.txt)"
         )
         if file_name:
-            with open(file_name, "w", encoding="utf-8") as file:
-                json.dump(data, file, indent=4)
+            try:
+                with open(file_name, "w", encoding="utf-8") as file:
+                    json.dump(data, file, indent=4)
+            except OSError as err:
+                self.main_window.variables.logger.error(
+                    "Configuration file could not be written: %s", err
+                )
+                QMessageBox.warning(self, "db_comparator", "Configuration file could not be saved")
+                return
             logger.info(f"Configuration successfully saved to {file_name}")
 
     def load_properties(self):
@@ -249,7 +256,11 @@ class MainWindow(QMainWindow):
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    main_window = MainWindow()
+    try:
+        main_window = MainWindow()
+    except RuntimeError as err:
+        QMessageBox.critical(None, "db_comparator", f"Application failed to start: {err}")
+        os._exit(1)  # pylint: disable=protected-access
     exit_code = app.exec_()
     # Qt 5.15.2 teardown access-violates during interpreter finalization
     # (0xC0000005 after the event loop) — skip finalization entirely.

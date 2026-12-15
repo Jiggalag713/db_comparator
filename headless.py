@@ -47,7 +47,11 @@ def main() -> int:
     """Runs headless comparing: loads config, checks connections and starts.
     Returns process exit code: 0 on success, 1 on failure."""
     args = get_args()
-    common_variables = Variables()
+    try:
+        common_variables = Variables()
+    except RuntimeError as err:
+        print(f"Could not create result directories: {err}", file=sys.stderr)
+        return 1
     console_logger = common_variables.system_config.logger
     open_file(args.config, common_variables, console_logger)
     try:

@@ -6,6 +6,8 @@ from urllib.parse import quote
 import duckdb
 from sqlalchemy import text
 
+from helpers.sql_helper import normalize_engine
+
 IDENTIFIER_PATTERN = r"^[^\x00\r\n`]+$"
 
 PROD_REF = "prod_ref"
@@ -36,7 +38,7 @@ def _quote_libpq(value: object) -> str:
 
 def attach_string(credentials) -> str:
     """Build a DuckDB ATTACH connection string for the credentials dialect."""
-    engine = getattr(credentials, "engine", "mysql")
+    engine = normalize_engine(getattr(credentials, "engine", "mysql"))
     if engine == "mysql":
         user = quote(str(credentials.user), safe="")
         password = quote(str(credentials.password), safe="")
@@ -86,8 +88,8 @@ def get_tables_diff(
     invalid identifiers or missing table) so callers never mistake a failed
     comparison for an empty difference."""
     logger.debug("DuckDB data diff for table %s", table)
-    prod_engine = getattr(prod_credentials, "engine", "mysql")
-    test_engine = getattr(test_credentials, "engine", "mysql")
+    prod_engine = normalize_engine(getattr(prod_credentials, "engine", "mysql"))
+    test_engine = normalize_engine(getattr(test_credentials, "engine", "mysql"))
     if prod_engine not in ATTACH_TYPES or test_engine not in ATTACH_TYPES:
         raise ValueError(
             f"Unsupported engine: {prod_engine!r}/{test_engine!r}, "

@@ -344,3 +344,11 @@ def test_get_schema_diff_uses_diffable_columns(monkeypatch):
     test = make_instance("my_test_db", FakeResult(["column_name"], [("a",)]))
     df_compare_helper.get_schema_diff(prod, test, "t1", ["TABLE_NAME", "COLUMN_NAME"], LOGGER)
     assert captured["columns"] == ["COLUMN_NAME"]
+
+
+def test_attach_string_normalizes_engine():
+    """attach_string resolves the 'PostgreSQL' alias to the libpq branch (U10)"""
+    credentials = SimpleNamespace(
+        engine="PostgreSQL", host="h", port="5432", user="u", password="p", base="db"
+    )
+    assert df_compare_helper.attach_string(credentials).startswith("host=")

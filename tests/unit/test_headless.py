@@ -50,6 +50,19 @@ def test_main_writes_summary(tmp_path, monkeypatch):
     assert written == summary
 
 
+def test_main_fails_when_variables_creation_fails(tmp_path, monkeypatch):
+    """main() returns 1 when Variables() cannot create result directories (U13)"""
+
+    def broken_variables():
+        raise RuntimeError("Could not create directory")
+
+    config_path = tmp_path / "config.json"
+    config_path.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(headless, "Variables", broken_variables)
+    monkeypatch.setattr(sys, "argv", ["headless.py", "--config", str(config_path)])
+    assert headless.main() == 1
+
+
 def test_main_fails_when_comparison_errors(tmp_path, monkeypatch):
     """main() returns 1 when start() reports per-table errors, summary still written"""
     result_dir = tmp_path / "results"

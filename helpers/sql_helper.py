@@ -172,7 +172,17 @@ DIALECTS: Dict[str, str] = {
 
 def get_dialect(credentials) -> str | None:
     """Maps the credentials engine name to a SQLAlchemy dialect+driver string"""
-    dialect = DIALECTS.get(getattr(credentials, "engine", "mysql"))
+    engine_name = normalize_engine(getattr(credentials, "engine", "mysql")) or "mysql"
+    dialect = DIALECTS.get(str(engine_name))
     if dialect is None:
         return None
     return dialect
+
+
+def normalize_engine(value) -> str | None:
+    """Lower-cases engine names and maps 'postgresql' to 'postgres' (U10)"""
+    if isinstance(value, str):
+        value = value.strip().lower()
+        if value == "postgresql":
+            return "postgres"
+    return value

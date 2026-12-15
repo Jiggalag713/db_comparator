@@ -77,9 +77,14 @@ class Configuration:
 
     def set_sql_related_value(self, instance, credentials, item) -> None:
         """Sets sql related value. Credentials are always stored as plain strings"""
-        value = self.transform_text(instance.__dict__.get(item))
-        if isinstance(value, list):
-            value = ",".join(str(part) for part in value)
+        widget = instance.__dict__.get(item)
+        if item == "password" and hasattr(widget, "text"):
+            # Commas are legal password characters — never list-transform them (U15)
+            value = widget.text().strip()
+        else:
+            value = self.transform_text(widget)
+            if isinstance(value, list):
+                value = ",".join(str(part) for part in value)
         credentials.__dict__.update({item: value})
 
     @staticmethod
@@ -176,7 +181,7 @@ class Configuration:
                 line_edit = instance_line_edits.__dict__.get(key)
                 line_edit_value = creds.__dict__.get(key)
                 if isinstance(line_edit, QLineEdit):
-                    line_edit.setText(line_edit_value)
+                    line_edit.setText(str(line_edit_value) if line_edit_value is not None else "")
                     label = instance_labels.__dict__.get(key)
                     if "base" in key and isinstance(label, QLabel):
                         if line_edit_value:
