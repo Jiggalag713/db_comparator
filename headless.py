@@ -35,11 +35,10 @@ def open_file(file_name, sql_variables, logger):
 
 
 def update_variables(variables) -> None:
-    """Checks connections"""
+    """Wires table-list calculation when both sides have reflected tables"""
     if all([variables.sql_variables.prod.tables, variables.sql_variables.test.tables]):
         table_calculation = TableCalculation(variables)
         variables.sql_variables.tables.all = table_calculation.calculate_table_list()
-        variables.sql_variables.tables.get_compare()
         table_calculation.calculate_includes_excludes()
 
 
@@ -74,7 +73,7 @@ def main() -> int:
             "check connection settings and included/excluded lists..."
         )
         console_logger.error(message)
-        write_summary(common_variables, {"tables": {}, "errors": {"connection": message}})
+        write_summary(common_variables, {"tables": {}, "errors": {"compare_list": message}})
         return 1
     if not common_variables.sql_variables.tables.all:
         message = (

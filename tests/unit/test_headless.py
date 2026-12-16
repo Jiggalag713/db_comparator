@@ -96,7 +96,7 @@ def test_main_fails_on_empty_table_list(tmp_path, monkeypatch):
     variables.sql_variables.tables.get_compare = lambda: []
     assert run_main(tmp_path, monkeypatch, variables) == 1
     written = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
-    assert written["errors"]
+    assert written["errors"].get("compare_list")
     assert written["tables"] == {}
 
 
@@ -141,7 +141,7 @@ def test_update_variables_runs_table_calculation(tmp_path, monkeypatch):
 
     assert variables.sql_variables.tables.all == {"t1": []}
     assert calls == ["init", "calculate_table_list", "calculate_includes_excludes"]
-    assert get_compare_calls == ["get_compare"]
+    assert not get_compare_calls  # get_compare is main()'s job, after filters are applied
 
 
 def test_update_variables_skipped_without_tables(tmp_path, monkeypatch):
