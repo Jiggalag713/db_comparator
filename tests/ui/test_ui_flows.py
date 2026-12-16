@@ -56,7 +56,9 @@ def test_combo_boxes_value_stores_int_level(qtbot):
     fields = SimpleNamespace(logging_level=logging.INFO)
     logger = logging.getLogger("ui_flows_level")
     logger.setLevel(logging.INFO)
-    AdvancedSettingsItem.set_combo_boxes_value(combo, fields, "logging_level", logger)  # type: ignore[arg-type]
+    AdvancedSettingsItem.set_combo_boxes_value(
+        combo, fields, "logging_level", logger  # type: ignore[arg-type]
+    )
     assert fields.logging_level == logging.DEBUG
     assert logger.level == logging.DEBUG
 
@@ -70,7 +72,9 @@ def test_combo_boxes_value_ignores_unknown_level(qtbot):
     fields = SimpleNamespace(logging_level=logging.INFO)
     logger = logging.getLogger("ui_flows_bogus")
     logger.setLevel(logging.INFO)
-    AdvancedSettingsItem.set_combo_boxes_value(combo, fields, "logging_level", logger)  # type: ignore[arg-type]
+    AdvancedSettingsItem.set_combo_boxes_value(
+        combo, fields, "logging_level", logger  # type: ignore[arg-type]
+    )
     assert fields.logging_level == logging.INFO
     assert logger.level == logging.INFO
 
