@@ -34,7 +34,7 @@ test:
 	poetry run python -m pytest tests/unit -vv
 
 test-ui:
-	poetry run python -m pytest tests/ui -vv
+	poetry run python -m pytest tests/ui -vv -rs
 
 complexity:
 	poetry run xenon --max-absolute C --max-modules B --max-average B $$(git ls-files '*.py')

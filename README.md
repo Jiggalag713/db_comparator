@@ -61,7 +61,7 @@ Quality gates (the same ones that run in CI and in pre-commit):
 ```
 make lint        # pylint
 make mypy        # mypy
-make test        # pytest
+make test        # pytest (unit tests)
 make complexity  # xenon + complexipy
 make checks      # lint + mypy + test
 ```
@@ -77,6 +77,40 @@ Pre-commit hooks (black, pylint, mypy, unit tests, complexity — run on every c
 ```
 pre-commit install
 ```
+
+## UI tests
+
+The Qt GUI test suite lives in `tests/ui` (pytest marker `ui`). Before
+running, the tests probe whether a real `QApplication` can start
+(`qt_support.qapplication_supported()`): on a machine with a working
+desktop they run (Qt is pinned to the `offscreen` platform by default,
+override with `QT_QPA_PLATFORM`), on headless machines (containers, CI
+agents) they are skipped gracefully instead of crashing the run.
+
+On Windows some PyQt5 wheel builds (e.g. 5.15.11 with Python 3.14) do not
+resolve their bundled Qt plugins, and every UI test skips with "Could not
+find the Qt platform plugin". `qt_support` detects such layouts and points
+`QT_PLUGIN_PATH` at the bundled plugins automatically; if your installation
+keeps plugins elsewhere, set `QT_PLUGIN_PATH` manually, e.g.
+`setx QT_PLUGIN_PATH "<python>\Lib\site-packages\PyQt5\Qt5\plugins"`.
+
+Run UI tests locally:
+
+```
+make test-ui
+```
+
+`-rs` is on in this target, so the report shows skip reasons: how many
+tests ran, how many were skipped and why. Select or exclude the subset
+with the marker:
+
+```
+poetry run python -m pytest tests -m ui -vv
+poetry run python -m pytest tests -m "not ui" -vv
+```
+
+In CI the UI tests always run in the dedicated `ui tests` workflow job
+(Ubuntu with Qt system libraries, `QT_QPA_PLATFORM=offscreen`).
 
 ## Integration tests
 

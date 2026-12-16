@@ -11,13 +11,11 @@ from configuration.default_variables import DefaultValues
 from configuration.variables import Variables
 from custom_ui_elements.advanced_settings import AdvancedSettingsItem
 from main_file import MainWindow
-from qt_support import qapplication_supported
+from qt_support import SKIP_REASON, qapplication_supported
 
 pytestmark = [
-    pytest.mark.skipif(
-        not qapplication_supported(),
-        reason="QApplication is not available in this environment",
-    ),
+    pytest.mark.ui,
+    pytest.mark.skipif(not qapplication_supported(), reason=SKIP_REASON),
     pytest.mark.usefixtures("qapp"),
 ]
 
