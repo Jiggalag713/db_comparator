@@ -78,27 +78,36 @@ def test_main_fails_when_comparison_errors(tmp_path, monkeypatch):
 
 
 def test_main_fails_when_connection_fails(tmp_path, monkeypatch):
-    """main() returns 1 when warming_up raises"""
+    """main() returns 1 and writes summary with non-empty errors when warming_up raises"""
 
     def broken():
         raise ConnectionError("no database")
 
     variables = make_variables(tmp_path, prod_warming_up=broken)
     assert run_main(tmp_path, monkeypatch, variables) == 1
+    written = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
+    assert written["errors"]
+    assert written["tables"] == {}
 
 
 def test_main_fails_on_empty_table_list(tmp_path, monkeypatch):
-    """main() returns 1 when there are no tables to compare"""
+    """main() returns 1 and writes summary with non-empty errors on empty compare list"""
     variables = make_variables(tmp_path)
     variables.sql_variables.tables.get_compare = lambda: []
     assert run_main(tmp_path, monkeypatch, variables) == 1
+    written = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
+    assert written["errors"].get("compare_list")
+    assert written["tables"] == {}
 
 
 def test_main_fails_when_reflection_empty(tmp_path, monkeypatch):
-    """main() returns 1 when comparing list is set but reflection returned nothing (E10)"""
+    """main() returns 1 and writes summary with non-empty errors when reflection is empty (E10)"""
     variables = make_variables(tmp_path)
     variables.sql_variables.tables.all = {}
     assert run_main(tmp_path, monkeypatch, variables) == 1
+    written = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
+    assert written["errors"]
+    assert written["tables"] == {}
 
 
 def test_update_variables_runs_table_calculation(tmp_path, monkeypatch):
@@ -132,7 +141,7 @@ def test_update_variables_runs_table_calculation(tmp_path, monkeypatch):
 
     assert variables.sql_variables.tables.all == {"t1": []}
     assert calls == ["init", "calculate_table_list", "calculate_includes_excludes"]
-    assert get_compare_calls == ["get_compare"]
+    assert not get_compare_calls  # get_compare is main()'s job, after filters are applied
 
 
 def test_update_variables_skipped_without_tables(tmp_path, monkeypatch):

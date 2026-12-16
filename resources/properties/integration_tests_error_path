@@ -1,0 +1,14 @@
+{
+    "prod.host": "127.0.0.1",
+    "prod.user": "comparator",
+    "prod.password": "comparator",
+    "prod.port": "1",
+    "prod.base": "prod",
+    "prod.engine": "mysql",
+    "test.host": "127.0.0.1",
+    "test.user": "comparator",
+    "test.password": "comparator",
+    "test.port": "1",
+    "test.base": "test",
+    "test.engine": "mysql"
+}

@@ -29,4 +29,60 @@ jobs:
       with:
         name: it-results
         path: it-results/
+        if-no-files-found: warn
+        retention-days: 7
+
+  error-path:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v4
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Install poetry
+      uses: ./.github/
+    - name: Install dependencies
+      run: |
+        poetry install --no-root
+    - name: Run headless against unreachable database
+      env:
+        COMPARATOR_RESULTS_DIR: it-error-results
+      run: |
+        set -o pipefail
+        status=0
+        poetry run python headless.py --config ./resources/properties/integration_tests_error_path \
+          2>&1 | tee error_path.log || status=$?
+        if [ "$status" -eq 0 ]; then
+          echo "::error::headless.py unexpectedly exited 0 (must fail on unreachable database)"
+          exit 1
+        fi
+        if [ "$status" -eq 1 ]; then
+          echo "headless.py exited with 1 as expected"
+        else
+          echo "::error::headless.py exited with unexpected code $status (expected 1)"
+          exit 1
+        fi
+    - name: Verify error summary
+      run: |
+        poetry run python - <<'EOF'
+        import json
+        from pathlib import Path
+
+        candidates = sorted(Path("it-error-results").glob("*/summary.json"))
+        assert candidates, "summary.json not found under it-error-results"
+        summary = json.loads(candidates[-1].read_text(encoding="utf-8"))
+        assert summary.get("errors"), f"errors must be non-empty: {summary}"
+        print(f"Error-path summary OK: {candidates[-1]} -> errors: {list(summary['errors'])}")
+        EOF
+    - name: Upload error-path artifacts
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: error-path-results
+        path: |
+          it-error-results/
+          error_path.log
+        if-no-files-found: warn
         retention-days: 7
