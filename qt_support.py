@@ -24,6 +24,13 @@ PROBE_CODE = (
 )
 
 
+# Explains to a human why UI tests were skipped; shown by pytest -rs.
+SKIP_REASON = (
+    "QApplication is unavailable: headless or broken Qt environment. "
+    "On a desktop machine the tests run offscreen; see README 'UI tests'"
+)
+
+
 @functools.lru_cache(maxsize=None)
 def qapplication_supported() -> bool:
     """Returns True if QApplication can be created in this environment.

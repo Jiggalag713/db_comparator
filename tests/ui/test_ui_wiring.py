@@ -6,16 +6,15 @@ import pytest
 
 from PyQt5.QtWidgets import QLineEdit
 
-from qt_support import qapplication_supported
+from qt_support import SKIP_REASON, qapplication_supported
 
 from configuration.main_config import Configuration
 from configuration.ui_config import UIElements
 from configuration.variables import Variables
 
 pytestmark = [
-    pytest.mark.skipif(
-        not qapplication_supported(), reason="QApplication is not available in this environment"
-    ),
+    pytest.mark.ui,
+    pytest.mark.skipif(not qapplication_supported(), reason=SKIP_REASON),
     pytest.mark.usefixtures("qapp"),
 ]
 

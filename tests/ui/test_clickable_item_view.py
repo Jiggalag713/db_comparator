@@ -2,14 +2,13 @@
 
 import pytest
 
-from qt_support import qapplication_supported
+from qt_support import SKIP_REASON, qapplication_supported
 
 from custom_ui_elements.clickable_item_view import ClickableItemsView
 
 pytestmark = [
-    pytest.mark.skipif(
-        not qapplication_supported(), reason="QApplication is not available in this environment"
-    ),
+    pytest.mark.ui,
+    pytest.mark.skipif(not qapplication_supported(), reason=SKIP_REASON),
     pytest.mark.usefixtures("qapp"),
 ]
 

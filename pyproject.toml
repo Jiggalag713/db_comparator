@@ -53,6 +53,9 @@ line-length = 100
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+markers = [
+    "ui: Qt GUI tests from tests/ui; they skip gracefully when QApplication is unavailable (see README 'UI tests')",
+]
 
 [tool.coverage.run]
 omit = ["tests/*"]

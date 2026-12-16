@@ -61,7 +61,8 @@ Quality gates (the same ones that run in CI and in pre-commit):
 ```
 make lint        # pylint
 make mypy        # mypy
-make test        # pytest
+make test        # pytest (unit tests)
+make test-ui     # pytest (Qt UI tests)
 make complexity  # xenon + complexipy
 make checks      # lint + mypy + test
 ```
@@ -77,6 +78,33 @@ Pre-commit hooks (black, pylint, mypy, unit tests, complexity — run on every c
 ```
 pre-commit install
 ```
+
+## UI tests
+
+The Qt GUI test suite lives in `tests/ui` (pytest marker `ui`). Before
+running, the tests probe whether a real `QApplication` can start
+(`qt_support.qapplication_supported()`): on a machine with a working
+desktop they run (Qt is pinned to the `offscreen` platform by default,
+override with `QT_QPA_PLATFORM`), on headless machines (containers, CI
+agents) they are skipped gracefully instead of crashing the run.
+
+Run UI tests locally:
+
+```
+make test-ui
+```
+
+`-rs` is on in this target, so the report shows skip reasons: how many
+tests ran, how many were skipped and why. Select or exclude the subset
+with the marker:
+
+```
+poetry run python -m pytest tests -m ui
+poetry run python -m pytest tests -m "not ui"
+```
+
+In CI the UI tests always run in the dedicated `ui tests` workflow job
+(Ubuntu with Qt system libraries, `QT_QPA_PLATFORM=offscreen`).
 
 ## Integration tests
 
