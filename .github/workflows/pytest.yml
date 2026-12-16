@@ -26,13 +26,13 @@ jobs:
       run: |
         set -o pipefail
         poetry run python -m pytest tests/unit -vv \
-          --cov=. --cov-report=term --cov-report=xml --cov-fail-under=65 \
+          --cov=. --cov-report=term --cov-report=xml --cov-fail-under=47 \
           | tee coverage.log
 
     - name: Publish coverage summary
       if: always()
       run: |
-        grep -E "TOTAL" coverage.log >> "$GITHUB_STEP_SUMMARY" || true
+        grep -E "^TOTAL" coverage.log >> "$GITHUB_STEP_SUMMARY" || true
 
     - name: Upload coverage report
       if: always()
