@@ -29,6 +29,7 @@ jobs:
       with:
         name: it-results
         path: it-results/
+        if-no-files-found: warn
         retention-days: 7
 
   error-path:
@@ -57,8 +58,12 @@ jobs:
           echo "::error::headless.py unexpectedly exited 0 (must fail on unreachable database)"
           exit 1
         fi
-        echo "headless.py exited with $status as expected"
-        test "$status" -eq 1
+        if [ "$status" -eq 1 ]; then
+          echo "headless.py exited with 1 as expected"
+        else
+          echo "::error::headless.py exited with unexpected code $status (expected 1)"
+          exit 1
+        fi
     - name: Verify error summary
       run: |
         poetry run python - <<'EOF'
@@ -79,4 +84,5 @@ jobs:
         path: |
           it-error-results/
           error_path.log
+        if-no-files-found: warn
         retention-days: 7
