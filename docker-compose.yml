@@ -9,6 +9,26 @@ services:
     volumes:
       - './it-results:/comparator/test_results'
 
+  postgres:
+    image: "postgres:16"
+    restart: always
+    environment:
+      POSTGRES_PASSWORD: test1
+    ports:
+      - '54306:5432'
+    volumes:
+      - 'postgres-data:/var/lib/postgresql/data'
+    healthcheck:
+      # pg_isready alone can report healthy during first-boot init: the
+      # temporary init server accepts socket connections before the
+      # password is applied (same quirk as mysql's mysqladmin ping).
+      # Run a real credentialed query over TCP instead.
+      test: ["CMD-SHELL", "PGPASSWORD=test1 psql -h 127.0.0.1 -U postgres -c 'SELECT 1'"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+
   mysql:
     image: "mysql:8.4"
     restart: always
@@ -29,3 +49,6 @@ services:
       start_period: 30s
     # volumes:
     #   - './.mysql-data/db:/var/lib/mysql'
+
+volumes:
+  postgres-data:

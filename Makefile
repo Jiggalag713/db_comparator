@@ -7,7 +7,10 @@ run-it-tests:
 	$(MAKE) run-infra && \
 	$(MAKE) prepare-test-data && \
 	$(MAKE) run-comparator && \
-	$(MAKE) verify-results || status=$$?; \
+	$(MAKE) verify-results && \
+	$(MAKE) prepare-test-data-postgres && \
+	$(MAKE) run-comparator-postgres && \
+	$(MAKE) verify-results-postgres || status=$$?; \
 	exit $$status
 
 build-comparator:
@@ -44,7 +47,7 @@ cleanup-test-data:
 	docker compose exec -T mysql mysql -uroot -ptest1 < ./tests/resources/sql/cleanup_test_data.sql
 
 run-infra:
-	docker compose up -d --wait --wait-timeout 120 mysql
+	docker compose up -d --wait --wait-timeout 120 mysql postgres
 
 tear-down:
 	docker compose down
@@ -54,3 +57,20 @@ mysql-local-connect:
 
 mysql-show-databases:
 	mysql -h localhost -P 33006 --protocol=tcp -u root -ptest1 -e "show databases;"
+
+postgres-local-connect:
+	psql -h localhost -p 54306 -U postgres
+
+create-test-data-postgres:
+	docker compose exec -T postgres psql -U postgres < ./tests/resources/sql/postgres_fullfill_sql_data.sql
+
+cleanup-test-data-postgres:
+	docker compose exec -T postgres psql -U postgres < ./tests/resources/sql/postgres_cleanup_test_data.sql
+
+prepare-test-data-postgres: cleanup-test-data-postgres create-test-data-postgres
+
+run-comparator-postgres:
+	docker compose run --rm comparator poetry run python3 headless.py --config ./resources/properties/integration_tests_postgres
+
+verify-results-postgres:
+	poetry run python tests/integration/verify_results.py --expected tests/resources/expected/integration_tests_postgres_summary.json --results-dir it-results
