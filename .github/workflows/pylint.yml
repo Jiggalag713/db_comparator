@@ -1,4 +1,4 @@
-﻿name: pylint
+name: pylint
 
 on:
   push:
@@ -23,7 +23,7 @@ jobs:
       uses: actions/setup-python@v5
       with:
         python-version: ${{ matrix.python-version }}
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - name: Install poetry
       uses: ./.github/
     - name: Install dependencies
