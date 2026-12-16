@@ -1,0 +1,66 @@
+{
+    "prod.engine": "postgres",
+    "prod.host": "postgres",
+    "prod.user": "postgres",
+    "prod.password": "test1",
+    "prod.port": "5432",
+    "prod.base": "prod",
+    "test.engine": "postgres",
+    "test.host": "postgres",
+    "test.user": "postgres",
+    "test.password": "test1",
+    "test.port": "5432",
+    "test.base": "test",
+    "included": {
+        "one_addition_record": [
+            "first_column",
+            "second_column"
+        ],
+        "one_differ_record": [
+            "first_column",
+            "second_column"
+        ],
+        "different_columns": [
+            "column1",
+            "column2",
+            "column3"
+        ],
+        "different_column_names": [
+            "column1",
+            "column2",
+            "column3"
+        ],
+        "different_types": [
+            "column1",
+            "column2",
+            "column3"
+        ]
+    },
+    "excluded": {},
+    "logging_level": 10,
+    "comparing_step": "1",
+    "depth_report_check": "7",
+    "retry_attempts": "3",
+    "strings_amount": "5",
+    "table_timeout": "10000",
+    "schema_columns": [
+        "COLUMN_NAME",
+        "ORDINAL_POSITION",
+        "COLUMN_DEFAULT",
+        "IS_NULLABLE",
+        "DATA_TYPE",
+        "CHARACTER_MAXIMUM_LENGTH",
+        "CHARACTER_OCTET_LENGTH",
+        "NUMERIC_PRECISION",
+        "NUMERIC_SCALE",
+        "DATETIME_PRECISION",
+        "CHARACTER_SET_NAME",
+        "COLLATION_NAME",
+        "GENERATION_EXPRESSION"
+    ],
+    "check_entities": true,
+    "check_reports": true,
+    "check_schema": true,
+    "fail_fast": false,
+    "report_check_type": "detailed"
+}

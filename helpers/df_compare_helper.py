@@ -36,6 +36,11 @@ def _quote_libpq(value: object) -> str:
     return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
+def _sql_string(value: str) -> str:
+    """Quote a value as a SQL string literal (doubles inner single quotes)."""
+    return "'" + value.replace("'", "''") + "'"
+
+
 def attach_string(credentials) -> str:
     """Build a DuckDB ATTACH connection string for the credentials dialect."""
     engine = normalize_engine(getattr(credentials, "engine", "mysql"))
@@ -112,11 +117,11 @@ def get_tables_diff(
     connection = duckdb.connect()
     try:
         connection.execute(
-            f"ATTACH '{attach_string(prod_credentials)}' AS {PROD_REF} "
+            f"ATTACH {_sql_string(attach_string(prod_credentials))} AS {PROD_REF} "
             f"(TYPE {ATTACH_TYPES[prod_engine]})"
         )
         connection.execute(
-            f"ATTACH '{attach_string(test_credentials)}' AS {TEST_REF} "
+            f"ATTACH {_sql_string(attach_string(test_credentials))} AS {TEST_REF} "
             f"(TYPE {ATTACH_TYPES[test_engine]})"
         )
         missing = missing_test_columns(connection, table, columns)
