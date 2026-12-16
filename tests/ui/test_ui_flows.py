@@ -175,5 +175,6 @@ def test_set_db_success_warms_connection_once(qtbot, monkeypatch, tmp_path):
     monkeypatch.setattr("ui_logic.buttons.LineEditsLogic", make_stub_line_edits_logic("db2"))
     main_window.logic.set_db("prod")
     assert warmed == [True]
-    line_edits = main_window.main_ui.line_edits.__dict__.get("prod")
+    line_edits = main_window.logic.main_ui.line_edits.__dict__.get("prod")
+    assert line_edits is not None
     assert line_edits.base.text() == "db2"
