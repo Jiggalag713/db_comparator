@@ -303,6 +303,52 @@ def test_get_tables_diff_skips_columns_missing_in_test(monkeypatch, caplog):
     assert any("do not exist in the test table" in record.getMessage() for record in caplog.records)
 
 
+def test_get_tables_diff_escapes_postgres_attach(monkeypatch):
+    """Postgres conninfo carries libpq single quotes — ATTACH must SQL-escape them"""
+
+    class RecordingFakeConnection:
+        """Captures executed SQL instead of running it."""
+
+        def __init__(self):
+            self.queries: list = []
+            self.closed = False
+
+        def execute(self, query):
+            """Records the query."""
+            self.queries.append(query)
+
+        def close(self):
+            """Marks the connection closed."""
+            self.closed = True
+
+    connection = RecordingFakeConnection()
+    monkeypatch.setattr(duckdb, "connect", lambda: connection)
+    monkeypatch.setattr(df_compare_helper, "missing_test_columns", lambda *_args: [])
+    monkeypatch.setattr(df_compare_helper, "compute_diff", lambda *_args: [])
+    prod = SimpleNamespace(
+        engine="postgres",
+        host="postgres",
+        port="5432",
+        user="postgres",
+        password="test1",
+        base="prod",
+    )
+    test = SimpleNamespace(
+        engine="postgres",
+        host="postgres",
+        port="5432",
+        user="postgres",
+        password="test1",
+        base="test",
+    )
+    df_compare_helper.get_tables_diff(prod, test, "t1", ["a"], LOGGER)
+    assert connection.queries[0] == (
+        "ATTACH 'host=''postgres'' port=''5432'' user=''postgres'' "
+        "password=''test1'' dbname=''prod''' AS prod_ref (TYPE postgres)"
+    )
+    assert connection.closed
+
+
 def test_missing_test_columns_reflects_test_table():
     """missing_test_columns reads real columns via DESCRIBE on the attached catalog"""
     connection = make_diff_connection()
