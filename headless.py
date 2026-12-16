@@ -45,7 +45,9 @@ def update_variables(variables) -> None:
 
 def main() -> int:
     """Runs headless comparing: loads config, checks connections and starts.
-    Returns process exit code: 0 on success, 1 on failure."""
+    Returns process exit code: 0 on success, 1 on failure.
+    Every failure after configuration load writes summary.json with non-empty
+    errors, so a failed run is always machine-readable."""
     args = get_args()
     try:
         common_variables = Variables()
@@ -57,22 +59,30 @@ def main() -> int:
     try:
         common_variables.sql_variables.prod.warming_up()
         common_variables.sql_variables.test.warming_up()
-    except Exception:  # pylint: disable=broad-exception-caught
+    except Exception as err:  # pylint: disable=broad-exception-caught
         console_logger.exception("Connection check failed, comparing aborted...")
+        write_summary(
+            common_variables,
+            {"tables": {}, "errors": {"connection": f"{type(err).__name__}: {err}"}},
+        )
         return 1
     update_variables(common_variables)
     compare_list = common_variables.sql_variables.tables.get_compare()
     if not compare_list:
-        console_logger.error(
+        message = (
             "No tables to compare found between databases, "
             "check connection settings and included/excluded lists..."
         )
+        console_logger.error(message)
+        write_summary(common_variables, {"tables": {}, "errors": {"connection": message}})
         return 1
     if not common_variables.sql_variables.tables.all:
-        console_logger.error(
+        message = (
             "Tables reflection returned no tables while the comparing list is not empty, "
             "comparing aborted..."
         )
+        console_logger.error(message)
+        write_summary(common_variables, {"tables": {}, "errors": {"reflection": message}})
         return 1
     summary = start(common_variables)
     write_summary(common_variables, summary)
