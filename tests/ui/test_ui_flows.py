@@ -22,17 +22,50 @@ pytestmark = [
 ]
 
 
+def set_results_dir(monkeypatch, tmp_path) -> None:
+    """Points result directories inside tmp_path"""
+    monkeypatch.setenv("COMPARATOR_RESULTS_DIR", str(tmp_path / "results"))
+
+
 def make_main_window(qtbot, tmp_path, monkeypatch) -> MainWindow:
     """Builds the real main window with result directories inside tmp_path"""
-    monkeypatch.setenv("COMPARATOR_RESULTS_DIR", str(tmp_path / "results"))
+    set_results_dir(monkeypatch, tmp_path)
     main_window = MainWindow()
     qtbot.addWidget(main_window)
     return main_window
 
 
+def patch_warning_recorder(monkeypatch) -> list:
+    """Replaces QMessageBox.warning with a recorder, returns the recorded calls"""
+    calls = []
+
+    def fake_warning(*args):
+        """Records warning boxes"""
+        calls.append(args)
+
+    monkeypatch.setattr(main_file.QMessageBox, "warning", fake_warning)
+    return calls
+
+
+def make_stub_line_edits_logic(selection):
+    """Returns a LineEditsLogic stub whose set_db always returns the selection"""
+
+    class StubLineEditsLogic:  # pylint: disable=too-few-public-methods
+        """Stub for LineEditsLogic with a canned selection"""
+
+        def __init__(self, _variables):
+            pass
+
+        def set_db(self, _databases, _base):
+            """Returns the canned selection"""
+            return selection
+
+    return StubLineEditsLogic
+
+
 def test_set_default_restores_fresh_defaults(qtbot, tmp_path, monkeypatch):
     """Reset refreshes widget values from fresh defaults, not from stores (U6)"""
-    monkeypatch.setenv("COMPARATOR_RESULTS_DIR", str(tmp_path / "results"))
+    set_results_dir(monkeypatch, tmp_path)
     variables = Variables()
     configuration = SimpleNamespace(variables=variables, logger=variables.system_config.logger)
     dialog = AdvancedSettingsItem(configuration)
@@ -84,13 +117,7 @@ def test_open_file_invalid_json_warns(qtbot, monkeypatch, tmp_path):
     main_window = make_main_window(qtbot, tmp_path, monkeypatch)
     bad_file = tmp_path / "bad.json"
     bad_file.write_text("{not json", encoding="utf-8")
-    warnings_box = []
-
-    def fake_warning(*args):
-        """Records warning boxes"""
-        warnings_box.append(args)
-
-    monkeypatch.setattr(main_file.QMessageBox, "warning", fake_warning)
+    warnings_box = patch_warning_recorder(monkeypatch)
     monkeypatch.setattr(
         main_file.QFileDialog, "getOpenFileName", lambda *args, **kwargs: (str(bad_file), "")
     )
@@ -102,13 +129,7 @@ def test_open_file_invalid_json_warns(qtbot, monkeypatch, tmp_path):
 def test_open_file_cancel_is_silent(qtbot, monkeypatch, tmp_path):
     """Cancelling the open dialog produces no warnings (U2)"""
     main_window = make_main_window(qtbot, tmp_path, monkeypatch)
-    warnings_box = []
-
-    def fake_warning(*args):
-        """Records warning boxes"""
-        warnings_box.append(args)
-
-    monkeypatch.setattr(main_file.QMessageBox, "warning", fake_warning)
+    warnings_box = patch_warning_recorder(monkeypatch)
     monkeypatch.setattr(main_file.QFileDialog, "getOpenFileName", lambda *args, **kwargs: ("", ""))
     main_window.open_file()
     assert not warnings_box
@@ -117,17 +138,12 @@ def test_open_file_cancel_is_silent(qtbot, monkeypatch, tmp_path):
 def test_write_to_file_os_error_warns(qtbot, monkeypatch, tmp_path):
     """Unwritable save target shows a warning and keeps the app alive (U11)"""
     main_window = make_main_window(qtbot, tmp_path, monkeypatch)
-    warnings_box = []
-
-    def fake_warning(*args):
-        """Records warning boxes"""
-        warnings_box.append(args)
+    warnings_box = patch_warning_recorder(monkeypatch)
 
     def boom(*args, **kwargs):
         """Always fails like a full disk"""
         raise OSError("disk full")
 
-    monkeypatch.setattr(main_file.QMessageBox, "warning", fake_warning)
     monkeypatch.setattr(
         main_file.QFileDialog,
         "getSaveFileName",
@@ -142,20 +158,22 @@ def test_write_to_file_os_error_warns(qtbot, monkeypatch, tmp_path):
 def test_set_db_cancelled_does_not_reconnect(qtbot, monkeypatch, tmp_path):
     """Cancelled database selection does not re-warm the connection (U9)"""
     main_window = make_main_window(qtbot, tmp_path, monkeypatch)
-
-    class StubLineEditsLogic:  # pylint: disable=too-few-public-methods
-        """Stub returning a cancelled selection"""
-
-        def __init__(self, _variables):
-            pass
-
-        def set_db(self, _databases, _base):
-            """Cancelled by the user"""
-            return None
-
     warmed = []
     prod = main_window.main_window.variables.sql_variables.prod
     monkeypatch.setattr(prod, "warming_up", lambda: warmed.append(True))
-    monkeypatch.setattr("ui_logic.buttons.LineEditsLogic", StubLineEditsLogic)
+    monkeypatch.setattr("ui_logic.buttons.LineEditsLogic", make_stub_line_edits_logic(None))
     main_window.logic.set_db("prod")
     assert not warmed
+
+
+def test_set_db_success_warms_connection_once(qtbot, monkeypatch, tmp_path):
+    """Successful database selection warms the connection exactly once (U9)"""
+    main_window = make_main_window(qtbot, tmp_path, monkeypatch)
+    warmed = []
+    prod = main_window.main_window.variables.sql_variables.prod
+    monkeypatch.setattr(prod, "warming_up", lambda: warmed.append(True))
+    monkeypatch.setattr("ui_logic.buttons.LineEditsLogic", make_stub_line_edits_logic("db2"))
+    main_window.logic.set_db("prod")
+    assert warmed == [True]
+    line_edits = main_window.main_ui.line_edits.__dict__.get("prod")
+    assert line_edits.base.text() == "db2"
