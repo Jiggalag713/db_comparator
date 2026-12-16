@@ -28,7 +28,10 @@ mypy:
 	poetry run mypy $$(git ls-files '*.py') --check-untyped-defs --explicit-package-bases
 
 test:
-	poetry run python -m pytest -vv
+	poetry run python -m pytest tests/unit -vv
+
+test-ui:
+	poetry run python -m pytest tests/ui -vv
 
 complexity:
 	poetry run xenon --max-absolute C --max-modules B --max-average B $$(git ls-files '*.py')
