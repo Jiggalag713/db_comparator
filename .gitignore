@@ -10,6 +10,12 @@ __pycache__/
 .pytest_cache/
 .mypy_cache/
 
+# Coverage artifacts
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
 # Virtual environments
 venv/
 .venv/
