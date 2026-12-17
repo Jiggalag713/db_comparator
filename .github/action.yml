@@ -11,7 +11,7 @@ runs:
     - if: ${{ inputs.poetry-version == 'latest' }}
       run: |
         # --only-binary forbids building source distributions, which could run setup scripts
-        pip install --only-binary=:all: "poetry>=2.0,<3"
+        pip install --only-binary=:all: "poetry==2.5.3"
       shell: bash
     - if: ${{ inputs.poetry-version != 'latest' }}
       run: |

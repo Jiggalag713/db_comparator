@@ -26,6 +26,14 @@ def open_file(file_name, sql_variables, logger):
     if not config_path.is_file():
         logger.warning("Configuration file %s does not exist or is not a regular file", file_name)
         return
+    # S8707: canonicalize the path and verify it stays inside the working
+    # directory, so a crafted --config value cannot read arbitrary files
+    resolved = config_path.resolve()
+    if not resolved.is_relative_to(Path.cwd().resolve()):
+        logger.warning(
+            "Configuration file %s is outside the working directory and is not loaded", file_name
+        )
+        return
     try:
         with config_path.open("r", encoding="utf-8") as file:
             data = file.read()

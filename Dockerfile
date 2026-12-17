@@ -1,7 +1,9 @@
 FROM python:3.12-slim
 
 ENV TZ=Europe/Moscow \
-    DEBIAN_FRONTEND=noninteractive
+    DEBIAN_FRONTEND=noninteractive \
+    POETRY_VIRTUALENVS_CREATE=false \
+    POETRY_INSTALLER_MODERN_INSTALLATION=true
 
 # --only-binary forbids building source distributions, which could run setup scripts
 RUN apt-get update && \

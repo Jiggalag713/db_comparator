@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import pathlib
 import sys
 from types import SimpleNamespace
 
@@ -31,6 +32,7 @@ def run_main(tmp_path, monkeypatch, variables, summary=None):
     """Runs headless.main() with patched environment, returns exit code"""
     config_path = tmp_path / "config.json"
     config_path.write_text("{}", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(headless, "Variables", lambda: variables)
     monkeypatch.setattr(
         headless, "start", lambda variables_: summary or {"tables": {}, "errors": {}}
@@ -163,10 +165,11 @@ def test_open_file_missing_file_logs_warning(tmp_path, caplog):
     assert "does not exist or is not a regular file" in caplog.text
 
 
-def test_open_file_invalid_json_logs_error(tmp_path, caplog):
+def test_open_file_invalid_json_logs_error(tmp_path, caplog, monkeypatch):
     """Broken JSON is an error, config silently not loaded"""
     bad_config = tmp_path / "bad.json"
     bad_config.write_text("{oops", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
     with caplog.at_level(logging.ERROR):
         headless.open_file(str(bad_config), SimpleNamespace(), LOGGER)
     assert "invalid format" in caplog.text
@@ -179,24 +182,17 @@ def test_open_file_directory_logs_warning(tmp_path, caplog):
     assert "does not exist or is not a regular file" in caplog.text
 
 
-def test_open_file_read_error_logs_error(monkeypatch, caplog):
+def test_open_file_read_error_logs_error(tmp_path, monkeypatch, caplog):
     """OSError while reading an existing file is an error, not a crash"""
+    existing = tmp_path / "config.json"
+    existing.write_text("{}", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
 
-    class FakePath:
-        """Path stub: regular file that fails on open"""
+    def unreadable(self, *args, **kwargs):
+        """Imitates unreadable file"""
+        raise OSError("permission denied")
 
-        def __init__(self, file_name):
-            self.file_name = file_name
-
-        def is_file(self):
-            """Pretends the file exists"""
-            return True
-
-        def open(self, mode, encoding):
-            """Imitates unreadable file"""
-            raise OSError("permission denied")
-
-    monkeypatch.setattr(headless, "Path", FakePath)
+    monkeypatch.setattr(pathlib.Path, "open", unreadable)
     with caplog.at_level(logging.ERROR):
-        headless.open_file("protected.json", SimpleNamespace(), LOGGER)
+        headless.open_file(str(existing), SimpleNamespace(), LOGGER)
     assert "could not be read" in caplog.text
