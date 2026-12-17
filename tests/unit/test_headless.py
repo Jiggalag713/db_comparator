@@ -182,6 +182,18 @@ def test_open_file_directory_logs_warning(tmp_path, caplog):
     assert "does not exist or is not a regular file" in caplog.text
 
 
+def test_open_file_outside_workdir_is_rejected(tmp_path, monkeypatch, caplog):
+    """Config path outside the working directory is rejected (S8707)"""
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    outside = tmp_path / "outside.json"
+    outside.write_text("{}", encoding="utf-8")
+    monkeypatch.chdir(workdir)
+    with caplog.at_level(logging.WARNING):
+        headless.open_file(str(outside), SimpleNamespace(), LOGGER)
+    assert "outside the working directory" in caplog.text
+
+
 def test_open_file_read_error_logs_error(tmp_path, monkeypatch, caplog):
     """OSError while reading an existing file is an error, not a crash"""
     existing = tmp_path / "config.json"
