@@ -99,7 +99,10 @@ def test_get_tables_reflect_failure_returns_empty(tmp_path):
     helper.engine = create_engine(f'sqlite:///{tmp_path / "db.sqlite3"}')
     helper.meta = MagicMock()
     helper.meta.reflect.side_effect = exc.SQLAlchemyError("boom")
-    assert not helper.get_tables()
+    try:
+        assert not helper.get_tables()
+    finally:
+        helper.engine.dispose()
 
 
 def test_get_engine_postgres_dialect():
@@ -236,7 +239,10 @@ def test_get_tables_happy(tmp_path):
     helper.meta = SimpleNamespace(  # type: ignore[assignment]
         reflect=lambda bind: None, tables={"t1": table}
     )
-    assert helper.get_tables() == {"t1": ["a", "b"]}
+    try:
+        assert helper.get_tables() == {"t1": ["a", "b"]}
+    finally:
+        helper.engine.dispose()
 
 
 def test_get_tables_engine_not_engine():
@@ -251,4 +257,7 @@ def test_get_tables_without_database():
     helper = make_helper(SqlCredentials(host="h", port="3306", user="u", password="p", base="db"))
     helper.engine = create_engine("sqlite://")
     helper.meta = MagicMock()
-    assert not helper.get_tables()
+    try:
+        assert not helper.get_tables()
+    finally:
+        helper.engine.dispose()

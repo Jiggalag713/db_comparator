@@ -147,7 +147,6 @@ def test_set_default_value_sets_text_and_cursor():
 
 def test_set_default_fills_widgets_with_defaults():
     """Reset fills all line edits from fresh defaults and selects combo index 4"""
-    store = {}
 
     class IndexCombo:
         """Combo stub storing selected index"""
@@ -161,9 +160,12 @@ def test_set_default_fills_widgets_with_defaults():
     class StoreLineEdit:
         """Line edit stub storing its text"""
 
+        def __init__(self):
+            self.value = ""
+
         def setText(self, value):
             """Stores the text"""
-            store[id(self)] = value
+            self.value = value
 
         def setCursorPosition(self, position):
             """Ignores cursor position"""
@@ -186,9 +188,9 @@ def test_set_default_fills_widgets_with_defaults():
     AdvancedWindowLogic.set_default(self_stub)  # type: ignore[arg-type]
     fresh = DefaultValues()
     assert combo.index == 4
-    assert store[id(line_edits.comparing_step)] == str(fresh.constants.get("comparing_step"))
-    assert store[id(line_edits.schema_columns)] == ",".join(fresh.selected_schema_columns)
-    assert store[id(line_edits.path_to_logs)] == "/logs"
+    assert line_edits.comparing_step.value == str(fresh.constants.get("comparing_step"))
+    assert line_edits.schema_columns.value == ",".join(fresh.selected_schema_columns)
+    assert line_edits.path_to_logs.value == "/logs"
 
 
 def make_schema_self(monkeypatch, engine_value):
@@ -216,10 +218,14 @@ def make_schema_self(monkeypatch, engine_value):
 
 def test_get_schema_columns_reads_inspector(monkeypatch):
     """Column names come from information_schema inspection (U3)"""
-    self_stub, columns = make_schema_self(monkeypatch, create_engine("sqlite://"))
-    assert AdvancedWindowLogic.get_schema_columns(self_stub) == [  # type: ignore[arg-type]
-        column["name"] for column in columns
-    ]
+    engine = create_engine("sqlite://")
+    try:
+        self_stub, columns = make_schema_self(monkeypatch, engine)
+        assert AdvancedWindowLogic.get_schema_columns(self_stub) == [  # type: ignore[arg-type]
+            column["name"] for column in columns
+        ]
+    finally:
+        engine.dispose()
 
 
 def test_get_schema_columns_without_engine_returns_empty(monkeypatch):

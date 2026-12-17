@@ -10,39 +10,14 @@ import main_file
 from configuration.default_variables import DefaultValues
 from configuration.variables import Variables
 from custom_ui_elements.advanced_settings import AdvancedSettingsItem
-from main_file import MainWindow
 from qt_support import SKIP_REASON, qapplication_supported
+from ui_test_helpers import make_main_window, patch_warning_recorder, set_results_dir
 
 pytestmark = [
     pytest.mark.ui,
     pytest.mark.skipif(not qapplication_supported(), reason=SKIP_REASON),
     pytest.mark.usefixtures("qapp"),
 ]
-
-
-def set_results_dir(monkeypatch, tmp_path) -> None:
-    """Points result directories inside tmp_path"""
-    monkeypatch.setenv("COMPARATOR_RESULTS_DIR", str(tmp_path / "results"))
-
-
-def make_main_window(qtbot, tmp_path, monkeypatch) -> MainWindow:
-    """Builds the real main window with result directories inside tmp_path"""
-    set_results_dir(monkeypatch, tmp_path)
-    main_window = MainWindow()
-    qtbot.addWidget(main_window)
-    return main_window
-
-
-def patch_warning_recorder(monkeypatch) -> list:
-    """Replaces QMessageBox.warning with a recorder, returns the recorded calls"""
-    calls = []
-
-    def fake_warning(*args):
-        """Records warning boxes"""
-        calls.append(args)
-
-    monkeypatch.setattr(main_file.QMessageBox, "warning", fake_warning)
-    return calls
 
 
 def make_stub_line_edits_logic(selection):
@@ -115,7 +90,7 @@ def test_open_file_invalid_json_warns(qtbot, monkeypatch, tmp_path):
     main_window = make_main_window(qtbot, tmp_path, monkeypatch)
     bad_file = tmp_path / "bad.json"
     bad_file.write_text("{not json", encoding="utf-8")
-    warnings_box = patch_warning_recorder(monkeypatch)
+    warnings_box = patch_warning_recorder(monkeypatch, "main_file.QMessageBox.warning")
     monkeypatch.setattr(
         main_file.QFileDialog, "getOpenFileName", lambda *args, **kwargs: (str(bad_file), "")
     )
@@ -127,7 +102,7 @@ def test_open_file_invalid_json_warns(qtbot, monkeypatch, tmp_path):
 def test_open_file_cancel_is_silent(qtbot, monkeypatch, tmp_path):
     """Cancelling the open dialog produces no warnings (U2)"""
     main_window = make_main_window(qtbot, tmp_path, monkeypatch)
-    warnings_box = patch_warning_recorder(monkeypatch)
+    warnings_box = patch_warning_recorder(monkeypatch, "main_file.QMessageBox.warning")
     monkeypatch.setattr(main_file.QFileDialog, "getOpenFileName", lambda *args, **kwargs: ("", ""))
     main_window.open_file()
     assert not warnings_box
@@ -136,7 +111,7 @@ def test_open_file_cancel_is_silent(qtbot, monkeypatch, tmp_path):
 def test_write_to_file_os_error_warns(qtbot, monkeypatch, tmp_path):
     """Unwritable save target shows a warning and keeps the app alive (U11)"""
     main_window = make_main_window(qtbot, tmp_path, monkeypatch)
-    warnings_box = patch_warning_recorder(monkeypatch)
+    warnings_box = patch_warning_recorder(monkeypatch, "main_file.QMessageBox.warning")
 
     def boom(*args, **kwargs):
         """Always fails like a full disk"""

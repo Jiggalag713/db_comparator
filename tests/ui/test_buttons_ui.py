@@ -7,41 +7,15 @@ from PyQt5.QtWidgets import QDialog
 from sqlalchemy import create_engine
 
 import ui_logic.buttons
-from main_file import MainWindow
 from qt_support import SKIP_REASON, qapplication_supported
 from ui_logic.buttons import ButtonsLogic
+from ui_test_helpers import make_main_window, patch_warning_recorder, status_bar
 
 pytestmark = [
     pytest.mark.ui,
     pytest.mark.skipif(not qapplication_supported(), reason=SKIP_REASON),
     pytest.mark.usefixtures("qapp"),
 ]
-
-
-def make_main_window(qtbot, tmp_path, monkeypatch) -> MainWindow:
-    """Builds the real main window with result directories inside tmp_path"""
-    monkeypatch.setenv("COMPARATOR_RESULTS_DIR", str(tmp_path / "results"))
-    window = MainWindow()
-    qtbot.addWidget(window)
-    return window
-
-
-def status_bar(window: MainWindow):
-    """Returns the non-None status bar of the window"""
-    assert window.status_bar is not None
-    return window.status_bar
-
-
-def patch_buttons_warning(monkeypatch) -> list:
-    """Replaces QMessageBox.warning used by ButtonsLogic, returns recordings"""
-    calls = []
-
-    def fake_warning(*args):
-        """Records warning boxes"""
-        calls.append(args)
-
-    monkeypatch.setattr("ui_logic.buttons.QMessageBox.warning", fake_warning)
-    return calls
 
 
 def test_clear_all_resets_inputs_and_status(qtbot, tmp_path, monkeypatch):
@@ -85,7 +59,7 @@ def test_set_sql_credentials_reads_line_edits(qtbot, tmp_path, monkeypatch):
 def test_check_host_without_engine_reports_disconnection(qtbot, tmp_path, monkeypatch):
     """Missing engine is reported as an error without status change"""
     window = make_main_window(qtbot, tmp_path, monkeypatch)
-    calls = patch_buttons_warning(monkeypatch)
+    calls = patch_warning_recorder(monkeypatch, "ui_logic.buttons.QMessageBox.warning")
     status_bar(window).clearMessage()
 
     window.logic.check_prod_host()
@@ -97,7 +71,7 @@ def test_check_host_without_engine_reports_disconnection(qtbot, tmp_path, monkey
 def test_check_host_connection_failure_warns_and_updates_status(qtbot, tmp_path, monkeypatch):
     """Failed warm-up warns the user and shows disconnected state"""
     window = make_main_window(qtbot, tmp_path, monkeypatch)
-    calls = patch_buttons_warning(monkeypatch)
+    calls = patch_warning_recorder(monkeypatch, "ui_logic.buttons.QMessageBox.warning")
     line_edits = window.logic.main_ui.line_edits.prod
     line_edits.host.setText("127.0.0.1")
     line_edits.base.setText("base1")
@@ -118,7 +92,7 @@ def test_check_host_connection_failure_warns_and_updates_status(qtbot, tmp_path,
 def test_check_host_with_engine_reports_connection(qtbot, tmp_path, monkeypatch):
     """Working engine is reported as connected state"""
     window = make_main_window(qtbot, tmp_path, monkeypatch)
-    calls = patch_buttons_warning(monkeypatch)
+    calls = patch_warning_recorder(monkeypatch, "ui_logic.buttons.QMessageBox.warning")
     line_edits = window.logic.main_ui.line_edits.prod
     line_edits.host.setText("127.0.0.1")
     line_edits.base.setText("base1")
@@ -134,6 +108,8 @@ def test_check_host_with_engine_reports_connection(qtbot, tmp_path, monkeypatch)
 
     assert not calls
     assert status_bar(window).currentMessage() == "127.0.0.1:base1 connected"
+    if prod.engine is not None:
+        prod.engine.dispose()
 
 
 def test_start_work_without_tables_skips_progress(qtbot, tmp_path, monkeypatch):
@@ -229,6 +205,8 @@ def test_set_db_updates_base_and_status(qtbot, tmp_path, monkeypatch):
 
     assert window.logic.main_ui.line_edits.prod.base.text() == "chosen"
     assert status_bar(window).currentMessage() == "127.0.0.1:chosen connected"
+    if prod.engine is not None:
+        prod.engine.dispose()
 
 
 def test_set_db_incompatible_instance_is_rejected(qtbot, tmp_path, monkeypatch):
@@ -244,6 +222,8 @@ def test_advanced_accepted_keeps_dialog_level(qtbot, tmp_path, monkeypatch):
     window = make_main_window(qtbot, tmp_path, monkeypatch)
     dialog = window.logic.advanced_settings
     variables = window.logic.variables
+    logger = variables.system_config.logger
+    initial_level = logger.level
     variables.system_config.logging_level = logging.INFO
 
     def fake_exec():
@@ -252,10 +232,13 @@ def test_advanced_accepted_keeps_dialog_level(qtbot, tmp_path, monkeypatch):
         dialog.setResult(QDialog.Accepted)
 
     monkeypatch.setattr(dialog, "exec_", fake_exec)
-    window.logic.advanced()
+    try:
+        window.logic.advanced()
 
-    assert variables.system_config.logging_level == logging.DEBUG
-    assert variables.system_config.logger.level == logging.DEBUG
+        assert variables.system_config.logging_level == logging.DEBUG
+        assert logger.level == logging.DEBUG
+    finally:
+        logger.setLevel(initial_level)
 
 
 def test_advanced_rejected_restores_previous_level(qtbot, tmp_path, monkeypatch):
@@ -263,6 +246,8 @@ def test_advanced_rejected_restores_previous_level(qtbot, tmp_path, monkeypatch)
     window = make_main_window(qtbot, tmp_path, monkeypatch)
     dialog = window.logic.advanced_settings
     variables = window.logic.variables
+    logger = variables.system_config.logger
+    initial_level = logger.level
     variables.system_config.logging_level = logging.INFO
 
     def fake_exec():
@@ -271,7 +256,10 @@ def test_advanced_rejected_restores_previous_level(qtbot, tmp_path, monkeypatch)
         dialog.setResult(QDialog.Rejected)
 
     monkeypatch.setattr(dialog, "exec_", fake_exec)
-    window.logic.advanced()
+    try:
+        window.logic.advanced()
 
-    assert variables.system_config.logging_level == logging.INFO
-    assert variables.system_config.logger.level == logging.INFO
+        assert variables.system_config.logging_level == logging.INFO
+        assert logger.level == logging.INFO
+    finally:
+        logger.setLevel(initial_level)
