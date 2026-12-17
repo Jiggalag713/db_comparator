@@ -22,7 +22,7 @@ verify-results:
 prepare-test-data: cleanup-test-data create-test-data
 
 run-comparator:
-	docker compose run --rm comparator
+	mkdir -p it-results && chmod 0777 it-results && docker compose run --rm comparator
 
 lint:
 	poetry run pylint $$(git ls-files '*.py')
@@ -70,7 +70,7 @@ cleanup-test-data-postgres:
 prepare-test-data-postgres: cleanup-test-data-postgres create-test-data-postgres
 
 run-comparator-postgres:
-	docker compose run --rm comparator python3 headless.py --config ./resources/properties/integration_tests_postgres
+	mkdir -p it-results && chmod 0777 it-results && docker compose run --rm comparator python3 headless.py --config ./resources/properties/integration_tests_postgres
 
 verify-results-postgres:
 	poetry run python tests/integration/verify_results.py --expected tests/resources/expected/integration_tests_postgres_summary.json --results-dir it-results
