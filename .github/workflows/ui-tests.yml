@@ -37,7 +37,7 @@ jobs:
       run: |
         set -o pipefail
         poetry run python -m pytest tests/ui -vv \
-          --cov=. --cov-report=term --cov-report=xml --cov-fail-under=50 \
+          --cov=. --cov-report=term --cov-report=xml --cov-fail-under=65 \
           | tee coverage_ui.log
 
     - name: Publish UI coverage summary
