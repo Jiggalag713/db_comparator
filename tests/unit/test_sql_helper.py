@@ -4,7 +4,7 @@ import logging
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from sqlalchemy import create_engine, exc
+from sqlalchemy import Column, Integer, Table, create_engine, exc
 from sqlalchemy.engine import Engine
 from sqlalchemy.schema import MetaData
 
@@ -99,7 +99,10 @@ def test_get_tables_reflect_failure_returns_empty(tmp_path):
     helper.engine = create_engine(f'sqlite:///{tmp_path / "db.sqlite3"}')
     helper.meta = MagicMock()
     helper.meta.reflect.side_effect = exc.SQLAlchemyError("boom")
-    assert not helper.get_tables()
+    try:
+        assert not helper.get_tables()
+    finally:
+        helper.engine.dispose()
 
 
 def test_get_engine_postgres_dialect():
@@ -183,3 +186,78 @@ def test_get_dialect_normalizes_alias():
     """get_dialect resolves the 'postgresql' alias to the psycopg dialect"""
     credentials = SqlCredentials(host="h", port="5432", engine="PostgreSQL")
     assert get_dialect(credentials) == "postgresql+psycopg"
+
+
+def test_get_engine_missing_password_is_none():
+    """Port and dialect resolve, but empty password falls back to None"""
+    credentials = SqlCredentials(host="127.0.0.1", port="3306", user="user")
+    assert make_helper(credentials).get_engine() is None
+
+
+def test_get_databases_mysql_lists_schemas(monkeypatch):
+    """mysql database list comes from schema names inspection (E11)"""
+    helper = make_helper(SqlCredentials(host="h", port="3306", user="u", password="p", base="db"))
+    helper.engine = SimpleNamespace(  # type: ignore[assignment]
+        connect=lambda: FakePgConnection([])
+    )
+    monkeypatch.setattr(
+        "helpers.sql_helper.sqlalchemy.inspect",
+        lambda _engine: SimpleNamespace(get_schema_names=lambda: ["db", "other"]),
+    )
+    assert helper.get_databases() == ["db", "other"]
+
+
+def test_get_databases_mysql_base_not_found(monkeypatch, caplog):
+    """Missing credentials.base in schema list is logged, list still returned"""
+    helper = make_helper(
+        SqlCredentials(host="h", port="3306", user="u", password="p", base="missing")
+    )
+    helper.engine = SimpleNamespace(  # type: ignore[assignment]
+        connect=lambda: FakePgConnection([])
+    )
+    monkeypatch.setattr(
+        "helpers.sql_helper.sqlalchemy.inspect",
+        lambda _engine: SimpleNamespace(get_schema_names=lambda: ["db", "other"]),
+    )
+    with caplog.at_level(logging.ERROR):
+        assert helper.get_databases() == ["db", "other"]
+    assert "is not found" in caplog.text
+
+
+def test_get_databases_engine_none():
+    """get_databases returns empty list when engine was not created"""
+    helper = make_helper(SqlCredentials(host="h", port="3306"))
+    helper.engine = None
+    assert helper.get_databases() == []
+
+
+def test_get_tables_happy(tmp_path):
+    """get_tables reflects metadata and returns table -> column names map"""
+    helper = make_helper(SqlCredentials(host="h", port="3306", user="u", password="p", base="db"))
+    helper.engine = create_engine(f'sqlite:///{tmp_path / "db.sqlite3"}')
+    table = Table("t1", MetaData(), Column("a", Integer), Column("b", Integer))
+    helper.meta = SimpleNamespace(  # type: ignore[assignment]
+        reflect=lambda bind: None, tables={"t1": table}
+    )
+    try:
+        assert helper.get_tables() == {"t1": ["a", "b"]}
+    finally:
+        helper.engine.dispose()
+
+
+def test_get_tables_engine_not_engine():
+    """get_tables returns empty dict when engine is not an Engine"""
+    helper = make_helper(SqlCredentials(host="h", port="3306", user="u", password="p", base="db"))
+    helper.engine = "not an engine"  # type: ignore[assignment]
+    assert not helper.get_tables()
+
+
+def test_get_tables_without_database():
+    """Engine without database in URL yields no tables"""
+    helper = make_helper(SqlCredentials(host="h", port="3306", user="u", password="p", base="db"))
+    helper.engine = create_engine("sqlite://")
+    helper.meta = MagicMock()
+    try:
+        assert not helper.get_tables()
+    finally:
+        helper.engine.dispose()
