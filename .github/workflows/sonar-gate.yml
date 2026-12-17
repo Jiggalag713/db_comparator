@@ -15,12 +15,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Check SonarCloud quality gate
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
           # SonarCloud analyzes this repository automatically (GitHub App),
           # so we poll the public quality-gate API instead of running a scanner.
           component="Jiggalag713_db_comparator"
-          pr="${{ github.event.pull_request.number }}"
+          pr="${PR_NUMBER}"
           pr_query=""
           if [ -n "${pr}" ]; then
             pr_query="&pullRequest=${pr}"
