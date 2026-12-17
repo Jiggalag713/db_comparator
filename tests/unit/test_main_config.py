@@ -113,6 +113,15 @@ def test_set_sql_related_value_plain_string():
     assert credentials.port == "3306"
 
 
+def test_set_sql_related_value_password_not_split():
+    """Password keeps commas: stored as stripped plain string, never a list (U15)"""
+    config = make_configuration()
+    credentials = SimpleNamespace()
+    instance = SimpleNamespace(password=FakeWidget("  p@ss,w:rd  "))
+    config.set_sql_related_value(instance, credentials, "password")
+    assert credentials.password == "p@ss,w:rd"
+
+
 class FakeCheckBox:  # pylint: disable=too-few-public-methods,invalid-name
     """Mimics QCheckBox.isChecked() interface"""
 
