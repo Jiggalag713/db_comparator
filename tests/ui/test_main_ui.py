@@ -22,5 +22,5 @@ def test_main_window_smoke(qtbot, monkeypatch, tmp_path):
     assert main_window.windowTitle() == "db_comparator"
     assert main_window.logic is not None
     assert main_window.line_edits_logic is not None
-    assert main_window.menubar is not None
+    assert main_window.menu_bar is not None
     assert main_window.main_window.configuration.ui_elements.buttons.btn_set_configuration

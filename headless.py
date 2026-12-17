@@ -3,6 +3,7 @@
 import argparse
 import json
 import sys
+from pathlib import Path
 
 from configuration.variables import Variables
 from logic.start_comparing import start, write_summary
@@ -21,8 +22,12 @@ def get_args() -> argparse.Namespace:
 
 def open_file(file_name, sql_variables, logger):
     """Method loads application configuration from file"""
+    config_path = Path(file_name)
+    if not config_path.is_file():
+        logger.warning("Configuration file %s does not exist or is not a regular file", file_name)
+        return
     try:
-        with open(file_name, "r", encoding="utf-8") as file:
+        with config_path.open("r", encoding="utf-8") as file:
             data = file.read()
             config_serialization.deserialize_config(sql_variables, json.loads(data))
             logger.debug("Configuration from file %s successfully loaded...", file_name)

@@ -67,7 +67,7 @@ class MainWindow(QMainWindow):
             self.status_bar.showMessage("Prod disconnected, test disconnected")
         self.main_window = MainUI(self.status_bar)
         self.setCentralWidget(self.main_window)
-        self.menubar = self.menuBar()
+        self.menu_bar = self.menuBar()
         table_calculation = TableCalculation(self.main_window.configuration.variables)
         self.logic = ButtonsLogic(self.main_window, table_calculation)
         self.line_edits_logic = LineEditsLogic(self.main_window.configuration.variables)
@@ -127,8 +127,8 @@ class MainWindow(QMainWindow):
         exit_action.setStatusTip("Exit application")
         exit_action.triggered.connect(qApp.quit)
 
-        if self.menubar:
-            file_menu = self.menubar.addMenu("&File")
+        if self.menu_bar:
+            file_menu = self.menu_bar.addMenu("&File")
             if file_menu:
                 file_menu.addAction(open_action)
                 file_menu.addAction(save_action)

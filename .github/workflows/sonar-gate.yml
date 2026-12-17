@@ -1,0 +1,44 @@
+name: sonar gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  sonar-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check SonarCloud quality gate
+        run: |
+          set -euo pipefail
+          # SonarCloud analyzes this repository automatically (GitHub App),
+          # so we poll the public quality-gate API instead of running a scanner.
+          component="Jiggalag713_db_comparator"
+          pr="${{ github.event.pull_request.number }}"
+          query="projectKey=${component}"
+          if [ -n "${pr}" ]; then
+            query="${query}&pullRequest=${pr}"
+          fi
+          for attempt in $(seq 1 20); do
+            response=$(curl -sf "https://sonarcloud.io/api/qualitygates/project_status?${query}" || echo '{}')
+            status=$(printf '%s' "${response}" | python3 -c \
+              "import json,sys; print(json.load(sys.stdin).get('projectStatus',{}).get('status','NONE'))" \
+              2>/dev/null || echo NONE)
+            echo "attempt ${attempt}: gate status ${status}"
+            if [ "${status}" = "OK" ]; then
+              exit 0
+            fi
+            if [ "${status}" = "ERROR" ]; then
+              printf '%s' "${response}" | python3 -m json.tool || true
+              exit 1
+            fi
+            sleep 30
+          done
+          echo "SonarCloud quality gate status was not produced in time"
+          exit 1

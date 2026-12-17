@@ -1,13 +1,22 @@
+# VCS and local artifacts
 .git
-.idea
-.opencode
+.gitignore
+.coverage
+coverage.log
+coverage_ui.log
+coverage.xml
+
+# Python
 **/__pycache__
-.venv
-.pytest_cache
-.mypy_cache
-it-results
-test_results
-review.md
-review2.md
-review3.md
-docs
+*.pyc
+
+# Test suite is not needed in the runtime image
+tests/
+
+# Local user files
+evals.md
+review*.md
+
+# Build results
+results/
+htmlcov/

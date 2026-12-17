@@ -1,5 +1,9 @@
 # dbComparator
 
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=Jiggalag713_db_comparator&metric=alert_status)](https://sonarcloud.io/summary/overall?id=Jiggalag713_db_comparator)
+[![Bugs](https://sonarcloud.io/api/project_badges/measure?project=Jiggalag713_db_comparator&metric=bugs)](https://sonarcloud.io/summary/overall?id=Jiggalag713_db_comparator)
+[![Code Smells](https://sonarcloud.io/api/project_badges/measure?project=Jiggalag713_db_comparator&metric=code_smells)](https://sonarcloud.io/summary/overall?id=Jiggalag713_db_comparator)
+
 Application for comparing MySQL and PostgreSQL databases and viewing differences.
 
 - Schema comparison via `information_schema` (configurable column set).

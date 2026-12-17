@@ -160,7 +160,7 @@ def test_open_file_missing_file_logs_warning(tmp_path, caplog):
     """Missing config file is a warning, not a crash"""
     with caplog.at_level(logging.WARNING):
         headless.open_file(str(tmp_path / "missing.json"), SimpleNamespace(), LOGGER)
-    assert "File not found" in caplog.text
+    assert "does not exist or is not a regular file" in caplog.text
 
 
 def test_open_file_invalid_json_logs_error(tmp_path, caplog):
@@ -172,8 +172,31 @@ def test_open_file_invalid_json_logs_error(tmp_path, caplog):
     assert "invalid format" in caplog.text
 
 
-def test_open_file_unreadable_logs_error(tmp_path, caplog):
-    """OSError (e.g. directory instead of file) is an error, not a crash"""
-    with caplog.at_level(logging.ERROR):
+def test_open_file_directory_logs_warning(tmp_path, caplog):
+    """Directory path is not a regular file: warning, not a crash"""
+    with caplog.at_level(logging.WARNING):
         headless.open_file(str(tmp_path), SimpleNamespace(), LOGGER)
+    assert "does not exist or is not a regular file" in caplog.text
+
+
+def test_open_file_read_error_logs_error(monkeypatch, caplog):
+    """OSError while reading an existing file is an error, not a crash"""
+
+    class FakePath:
+        """Path stub: regular file that fails on open"""
+
+        def __init__(self, file_name):
+            self.file_name = file_name
+
+        def is_file(self):
+            """Pretends the file exists"""
+            return True
+
+        def open(self, mode, encoding):
+            """Imitates unreadable file"""
+            raise OSError("permission denied")
+
+    monkeypatch.setattr(headless, "Path", FakePath)
+    with caplog.at_level(logging.ERROR):
+        headless.open_file("protected.json", SimpleNamespace(), LOGGER)
     assert "could not be read" in caplog.text
