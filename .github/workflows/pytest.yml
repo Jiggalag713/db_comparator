@@ -32,9 +32,9 @@ jobs:
     - name: Run tests with pytest
       run: |
         set -o pipefail
+        # 55 = unit-job measured baseline (56%) minus ~1pp; unit scope is platform-stable
         poetry run python -m pytest tests/unit -vv \
-          # 55 = unit-job measured baseline (56%) minus ~1pp; unit scope is platform-stable
-        --cov=. --cov-report=term --cov-report=xml --cov-fail-under=55 \
+          --cov=. --cov-report=term --cov-report=xml --cov-fail-under=55 \
           | tee coverage.log
 
     - name: Publish coverage summary

@@ -36,9 +36,9 @@ jobs:
         QT_QPA_PLATFORM: offscreen
       run: |
         set -o pipefail
+        # 60 = ui-job CI baseline (62.74% on Linux offscreen; 67% local) minus margin
         poetry run python -m pytest tests/ui -vv \
-          # 60 = ui-job CI baseline (62.74% on Linux offscreen; 67% local) minus margin
-        --cov=. --cov-report=term --cov-report=xml --cov-fail-under=60 \
+          --cov=. --cov-report=term --cov-report=xml --cov-fail-under=60 \
           | tee coverage_ui.log
 
     - name: Publish UI coverage summary
