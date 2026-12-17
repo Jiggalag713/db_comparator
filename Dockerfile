@@ -1,31 +1,26 @@
 FROM python:3.12-slim
 
 ENV TZ=Europe/Moscow \
-    DEBIAN_FRONTEND=noninteractive \
-    POETRY_VIRTUALENVS_CREATE=false \
-    POETRY_INSTALLER_MODERN_INSTALLATION=true
+    DEBIAN_FRONTEND=noninteractive
 
-# --only-binary forbids building source distributions, which could run setup scripts
 RUN apt-get update && \
     apt-get install -y --no-install-recommends make git default-mysql-client && \
-    rm -rf /var/lib/apt/lists/* && \
-    pip install --no-cache-dir --only-binary=:all: "poetry==2.5.3" && \
-    poetry --version
+    rm -rf /var/lib/apt/lists/*
 
 WORKDIR /db_comparator
 
-COPY pyproject.toml poetry.lock ./
+COPY requirements.txt ./
 
-# Modern poetry installer builds source packages via PEP 517 isolation,
-# without executing setup.py of the project itself (S8541 reviewed)
-RUN poetry install --no-root
+# requirements.txt is generated from poetry.lock and contains exact pins;
+# --only-binary forbids building source distributions, which could run setup scripts
+RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt
 
 COPY . /db_comparator/
 
-RUN poetry install --no-root && \
-    useradd --create-home appuser && \
-    chown -R appuser:appuser /db_comparator
+RUN useradd --create-home appuser && \
+    mkdir -p /comparator/test_results && \
+    chown -R appuser:appuser /db_comparator /comparator
 
 USER appuser
 
-CMD ["poetry", "run", "python3", "headless.py", "--config", "./resources/properties/integration_tests"]
+CMD ["python3", "headless.py", "--config", "./resources/properties/integration_tests"]

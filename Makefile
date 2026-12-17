@@ -70,7 +70,7 @@ cleanup-test-data-postgres:
 prepare-test-data-postgres: cleanup-test-data-postgres create-test-data-postgres
 
 run-comparator-postgres:
-	docker compose run --rm comparator poetry run python3 headless.py --config ./resources/properties/integration_tests_postgres
+	docker compose run --rm comparator python3 headless.py --config ./resources/properties/integration_tests_postgres
 
 verify-results-postgres:
 	poetry run python tests/integration/verify_results.py --expected tests/resources/expected/integration_tests_postgres_summary.json --results-dir it-results

@@ -35,7 +35,7 @@ def open_file(file_name, sql_variables, logger):
         )
         return
     try:
-        with config_path.open("r", encoding="utf-8") as file:
+        with resolved.open("r", encoding="utf-8") as file:
             data = file.read()
             config_serialization.deserialize_config(sql_variables, json.loads(data))
             logger.debug("Configuration from file %s successfully loaded...", file_name)
