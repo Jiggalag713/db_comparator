@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import pathlib
 import sys
 from types import SimpleNamespace
 
@@ -31,6 +32,7 @@ def run_main(tmp_path, monkeypatch, variables, summary=None):
     """Runs headless.main() with patched environment, returns exit code"""
     config_path = tmp_path / "config.json"
     config_path.write_text("{}", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(headless, "Variables", lambda: variables)
     monkeypatch.setattr(
         headless, "start", lambda variables_: summary or {"tables": {}, "errors": {}}
@@ -160,20 +162,49 @@ def test_open_file_missing_file_logs_warning(tmp_path, caplog):
     """Missing config file is a warning, not a crash"""
     with caplog.at_level(logging.WARNING):
         headless.open_file(str(tmp_path / "missing.json"), SimpleNamespace(), LOGGER)
-    assert "File not found" in caplog.text
+    assert "does not exist or is not a regular file" in caplog.text
 
 
-def test_open_file_invalid_json_logs_error(tmp_path, caplog):
+def test_open_file_invalid_json_logs_error(tmp_path, caplog, monkeypatch):
     """Broken JSON is an error, config silently not loaded"""
     bad_config = tmp_path / "bad.json"
     bad_config.write_text("{oops", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
     with caplog.at_level(logging.ERROR):
         headless.open_file(str(bad_config), SimpleNamespace(), LOGGER)
     assert "invalid format" in caplog.text
 
 
-def test_open_file_unreadable_logs_error(tmp_path, caplog):
-    """OSError (e.g. directory instead of file) is an error, not a crash"""
-    with caplog.at_level(logging.ERROR):
+def test_open_file_directory_logs_warning(tmp_path, caplog):
+    """Directory path is not a regular file: warning, not a crash"""
+    with caplog.at_level(logging.WARNING):
         headless.open_file(str(tmp_path), SimpleNamespace(), LOGGER)
+    assert "does not exist or is not a regular file" in caplog.text
+
+
+def test_open_file_outside_workdir_is_rejected(tmp_path, monkeypatch, caplog):
+    """Config path outside the working directory is rejected (S8707)"""
+    workdir = tmp_path / "work"
+    workdir.mkdir()
+    outside = tmp_path / "outside.json"
+    outside.write_text("{}", encoding="utf-8")
+    monkeypatch.chdir(workdir)
+    with caplog.at_level(logging.WARNING):
+        headless.open_file(str(outside), SimpleNamespace(), LOGGER)
+    assert "outside the working directory" in caplog.text
+
+
+def test_open_file_read_error_logs_error(tmp_path, monkeypatch, caplog):
+    """OSError while reading an existing file is an error, not a crash"""
+    existing = tmp_path / "config.json"
+    existing.write_text("{}", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+
+    def unreadable(self, *args, **kwargs):
+        """Imitates unreadable file"""
+        raise OSError("permission denied")
+
+    monkeypatch.setattr(pathlib.Path, "open", unreadable)
+    with caplog.at_level(logging.ERROR):
+        headless.open_file(str(existing), SimpleNamespace(), LOGGER)
     assert "could not be read" in caplog.text

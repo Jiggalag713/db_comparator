@@ -69,6 +69,6 @@ class Labels:
                 "Maximum amount of uniques for single table.\n"
                 "When amount of uniques exceeds this threshold, "
                 "checking of this table\n will be interrupted, "
-                "and uniques will be stored in file in \n"
-                "/tmp/comparator directory"
+                "and uniques will be stored in a file in \n"
+                "the application results directory"
             )

@@ -5,18 +5,23 @@ ENV TZ=Europe/Moscow \
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends make git default-mysql-client && \
-    rm -rf /var/lib/apt/lists/* && \
-    pip install --no-cache-dir "poetry>=2.0,<3" && \
-    poetry --version
+    rm -rf /var/lib/apt/lists/*
 
 WORKDIR /db_comparator
 
-COPY pyproject.toml poetry.lock ./
+COPY requirements.txt ./
 
-RUN poetry install --no-root
+# requirements.txt is generated from poetry.lock and contains exact pins
+# with hashes; --only-binary forbids building source distributions,
+# which could run setup scripts; --require-hashes enforces integrity
+RUN pip install --no-cache-dir --only-binary=:all: --require-hashes -r requirements.txt
 
 COPY . /db_comparator/
 
-RUN poetry install --no-root
+RUN useradd --create-home appuser && \
+    mkdir -p /comparator/test_results && \
+    chown -R appuser:appuser /db_comparator /comparator
 
-CMD ["poetry", "run", "python3", "headless.py", "--config", "./resources/properties/integration_tests"]
+USER appuser
+
+CMD ["python3", "headless.py", "--config", "./resources/properties/integration_tests"]

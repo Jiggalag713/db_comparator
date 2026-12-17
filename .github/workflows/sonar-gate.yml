@@ -1,0 +1,58 @@
+name: sonar gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  sonar-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check SonarCloud quality gate
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          # SonarCloud analyzes this repository automatically (GitHub App),
+          # so we poll the public quality-gate API instead of running a scanner.
+          component="Jiggalag713_db_comparator"
+          pr="${PR_NUMBER}"
+          pr_query=""
+          if [ -n "${pr}" ]; then
+            pr_query="&pullRequest=${pr}"
+          fi
+          started_at="$(date -u +%Y-%m-%dT%H:%M:%S+0000)"
+          # Phase 1: wait for an automatic analysis of this run to land
+          # (a pre-existing gate status must not fail the job)
+          for attempt in $(seq 1 20); do
+            curl -sf "https://sonarcloud.io/api/project_analyses/search?project=${component}&ps=1${pr_query}" -o analyses.json || true
+            latest=$(python3 -c "import json,sys; analyses=json.load(open(sys.argv[1])).get('analyses',[]); print(analyses[0]['date'] if analyses else '')" analyses.json 2>/dev/null || echo '')
+            echo "attempt ${attempt}: latest analysis ${latest:-none}, started at ${started_at}"
+            if [ -n "${latest}" ] && [[ "${latest}" > "${started_at}" ]]; then
+              break
+            fi
+            sleep 30
+          done
+          query="projectKey=${component}${pr_query}"
+          # Phase 2: read the quality-gate status of the fresh analysis
+          for attempt in $(seq 1 20); do
+            curl -sf "https://sonarcloud.io/api/qualitygates/project_status?${query}" -o gate.json || true
+            status=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('projectStatus',{}).get('status','NONE'))" gate.json 2>/dev/null || echo NONE)
+            echo "attempt ${attempt}: gate status ${status}"
+            if [ "${status}" = "OK" ]; then
+              exit 0
+            fi
+            if [ "${status}" = "ERROR" ]; then
+              python3 -m json.tool gate.json || true
+              exit 1
+            fi
+            sleep 30
+          done
+          echo "SonarCloud quality gate status was not produced in time"
+          exit 1

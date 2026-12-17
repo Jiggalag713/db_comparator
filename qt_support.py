@@ -42,7 +42,7 @@ def _bundled_wheel_plugin_dir() -> str | None:
     spec = importlib.util.find_spec("PyQt5")
     if spec is None or not spec.submodule_search_locations:
         return None
-    candidate = os.path.join(list(spec.submodule_search_locations)[0], "Qt5", "plugins")
+    candidate = os.path.join(next(iter(spec.submodule_search_locations)), "Qt5", "plugins")
     return candidate if os.path.isdir(candidate) else None
 
 
