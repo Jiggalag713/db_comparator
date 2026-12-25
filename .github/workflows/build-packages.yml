@@ -44,17 +44,18 @@ jobs:
       - name: Verify bundle contents
         # PyInstaller only WARNS on missing imports, so a broken environment
         # yields runnable-looking skeleton bundles (issue #99). Fail fast if
-        # any third-party dependency did not make it into the bundles.
+        # the heavyweight dependencies did not make it into the bundles.
+        # Pure-python packages (pymysql, psycopg, duckdb's python layer) live
+        # inside the PYZ archive without on-disk dirs - the functional CLI
+        # smokes below cover those.
         shell: pwsh
         run: |
-          $gui = "dist/dbcomparator/_internal"
-          $cli = "dist/dbcomparator-cli/_internal"
           $missing = @()
-          foreach ($pkg in @("duckdb", "sqlalchemy", "pymysql", "psycopg")) {
-            if (-not (Test-Path (Join-Path $gui $pkg))) { $missing += "GUI:$pkg" }
-            if (-not (Test-Path (Join-Path $cli $pkg))) { $missing += "CLI:$pkg" }
-          }
-          if (-not (Test-Path (Join-Path $gui "PyQt5"))) { $missing += "GUI:PyQt5" }
+          if (-not (Get-ChildItem "dist/dbcomparator/_internal" -Filter "_duckdb*" -File -ErrorAction SilentlyContinue)) { $missing += "GUI:duckdb" }
+          if (-not (Get-ChildItem "dist/dbcomparator-cli/_internal" -Filter "_duckdb*" -File -ErrorAction SilentlyContinue)) { $missing += "CLI:duckdb" }
+          if (-not (Test-Path "dist/dbcomparator/_internal/sqlalchemy")) { $missing += "GUI:sqlalchemy" }
+          if (-not (Test-Path "dist/dbcomparator-cli/_internal/sqlalchemy")) { $missing += "CLI:sqlalchemy" }
+          if (-not (Test-Path "dist/dbcomparator/_internal/PyQt5")) { $missing += "GUI:PyQt5" }
           if ($missing) { throw "Bundles are missing dependencies: $($missing -join ', ')" }
       - name: Smoke CLI bundle
         if: matrix.target == 'deb'
