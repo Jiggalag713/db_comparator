@@ -5,7 +5,11 @@
 ;   iscc /DAppSource="..\..\dist_gui\dbcomparator" packaging\windows\installer.iss
 
 #define MyAppName "db_comparator"
+; CI passes the real version from pyproject.toml (/DMyAppVersion=...);
+; the define below is only the fallback for local builds.
+#ifndef MyAppVersion
 #define MyAppVersion "0.9.2"
+#endif
 #define MyAppExeName "dbcomparator.exe"
 #define MyAppCliName "dbcomparator-cli.exe"
 
@@ -49,6 +53,10 @@ Name: "desktopicon"; \
     GroupDescription: "{cm:AdditionalIcons}"; \
     Flags: unchecked
 
+; GUI and CLI bundles are installed into ONE directory ({app}): their
+; _internal trees are merged. This is safe only while both bundles come
+; from the same Python/PyInstaller environment - the packaging workflow
+; verifies the interpreter DLL hashes match before building the installer.
 [Files]
 Source: "{#AppSource}\*"; \
     DestDir: "{app}"; \

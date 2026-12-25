@@ -164,8 +164,10 @@ Local rebuild hints:
   `iscc /DAppSource=dist_gui /DCliSource=dist_cli installer.iss`.
 
 Versions: the deb package reads its version from `pyproject.toml`; the
-Windows installer keeps `#define MyAppVersion` in `installer.iss` — keep
-both in sync with the git tag when releasing.
+Windows installer receives it the same way (CI passes
+`/DMyAppVersion=<pyproject version>` to iscc — the `#define MyAppVersion`
+in `installer.iss` is only the fallback for local builds). Keep
+`pyproject.toml` in sync with the git tag when releasing.
 
 ### requirements.txt
 

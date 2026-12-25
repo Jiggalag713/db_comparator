@@ -43,14 +43,19 @@ jobs:
           for attempt in $(seq 1 20); do
             curl -sf "https://sonarcloud.io/api/project_analyses/search?project=${component}&ps=1${pr_query}" -o analyses.json || true
             latest=$(python3 -c "import json,sys; analyses=json.load(open(sys.argv[1])).get('analyses',[]); print(analyses[0]['date'] if analyses else '')" analyses.json 2>/dev/null || echo '')
-            echo "attempt ${attempt}: latest analysis ${latest:-none}, initial ${initial:-none}, started at ${started_at}"
+            rev=$(python3 -c "import json,sys; analyses=json.load(open(sys.argv[1])).get('analyses',[]); print(analyses[0].get('revision','') if analyses else '')" analyses.json 2>/dev/null || echo '')
+            echo "attempt ${attempt}: latest analysis ${latest:-none} (${rev:-no revision}), initial ${initial:-none}, started at ${started_at}"
             if [ -n "${latest}" ] && [[ "${latest}" > "${started_at}" ]]; then
               break
             fi
             # The analysis finished before this job started (runner queue
-            # delay) and nothing newer appeared - use the latest verdict.
-            if [ "${attempt}" = "5" ] && [ -n "${latest}" ] && [ "${latest}" = "${initial}" ]; then
-              echo "Analysis ${latest} predates this run and no newer one appeared; using the latest available verdict"
+            # delay) and nothing newer appeared - use the latest verdict,
+            # but only when it analyzed THIS commit. On pull_request events
+            # GITHUB_SHA is the merge commit, so the check stays disabled
+            # there and the regular wait below applies.
+            if [ "${attempt}" = "5" ] && [ -n "${latest}" ] && [ "${latest}" = "${initial}" ] \
+               && [ -n "${GITHUB_SHA:-}" ] && [ "${rev}" = "${GITHUB_SHA}" ]; then
+              echo "Analysis ${latest} of ${rev} predates this run and no newer one appeared; using its verdict"
               break
             fi
             if [ "${attempt}" = "20" ]; then

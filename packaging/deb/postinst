@@ -1,0 +1,9 @@
+#!/bin/sh
+# Best-effort cache refresh so the desktop entry and the icon appear
+# without a relogin; the tools may be absent on minimal systems.
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database -q || true
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -qf /usr/share/icons/hicolor || true
+fi

@@ -1,5 +1,6 @@
 Package: dbcomparator
 Version: @VERSION@
+Installed-Size: @INSTALLED_SIZE@
 Section: database
 Priority: optional
 Architecture: amd64

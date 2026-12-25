@@ -24,6 +24,7 @@ docker run --rm \
         apt-get update -qq
         apt-get install -y /pkgs/dbcomparator.deb
         dpkg -s dbcomparator | grep -q "^Status: install ok installed$"
+        dpkg -s dbcomparator | grep -q "^Installed-Size:"
         set -x
         test -x /opt/dbcomparator/dbcomparator
         test -x /opt/dbcomparator-cli/dbcomparator-cli
@@ -31,6 +32,7 @@ docker run --rm \
         test -x /usr/bin/dbcomparator-cli
         test -f /usr/share/applications/dbcomparator.desktop
         test -f /usr/share/pixmaps/dbcomparator.png
+        test -f /usr/share/icons/hicolor/256x256/apps/dbcomparator.png
         mkdir -p /tmp/results
         CONFIG="$(mktemp)"
         echo "{}" > "${CONFIG}"
@@ -52,6 +54,7 @@ docker run --rm \
         test ! -e /usr/bin/dbcomparator-cli
         test ! -e /usr/share/applications/dbcomparator.desktop
         test ! -e /usr/share/pixmaps/dbcomparator.png
+        test ! -e /usr/share/icons/hicolor/256x256/apps/dbcomparator.png
         set +e
         dpkg -s dbcomparator > /dev/null 2>&1
         STATUS=$?

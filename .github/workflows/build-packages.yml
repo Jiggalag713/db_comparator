@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -70,6 +70,19 @@ jobs:
           if (-not (Test-Path "dist/dbcomparator-cli/_internal/sqlalchemy")) { $missing += "CLI:sqlalchemy" }
           if (-not (Test-Path "dist/dbcomparator/_internal/PyQt5")) { $missing += "GUI:PyQt5" }
           if ($missing) { throw "Bundles are missing dependencies: $($missing -join ', ')" }
+          # The Windows installer merges both _internal trees into ONE
+          # directory, so both bundles must ship the very same interpreter:
+          # fail loudly on a mismatch instead of shipping a lump merged from
+          # different environments.
+          if ($env:RUNNER_OS -eq 'Windows') {
+            $guiDll = "dist/dbcomparator/_internal/python312.dll"
+            $cliDll = "dist/dbcomparator-cli/_internal/python312.dll"
+            if ((Test-Path $guiDll) -and (Test-Path $cliDll)) {
+              if ((Get-FileHash $guiDll).Hash -ne (Get-FileHash $cliDll).Hash) {
+                throw "GUI and CLI bundles ship different python312.dll builds; the installer merges both _internal trees - rebuild both bundles from the same environment"
+              }
+            }
+          }
       - name: Smoke CLI bundle
         if: matrix.target == 'deb'
         run: |
@@ -140,7 +153,11 @@ jobs:
         run: |
           # Inno Setup is preinstalled on windows runners (6.7.x)
           Get-Command iscc | Out-Null
-          iscc packaging/windows/installer.iss
+          # Single source of truth: the version comes from pyproject.toml
+          # (installer.iss keeps its define only as a local-build fallback).
+          $version = (Select-String -Path pyproject.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+          Write-Host "Packaging version $version"
+          iscc /DMyAppVersion=$version packaging/windows/installer.iss
           $setup = Get-ChildItem "packaging/windows/output/dbcomparator-setup-*.exe" |
             Select-Object -First 1
           # Per-machine install (/ALLUSERS): %ProgramFiles% target, HKLM
@@ -200,10 +217,14 @@ jobs:
             -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") `
             -Wait -PassThru
           if ($unproc.ExitCode -ne 0) { throw "uninstaller failed: $($unproc.ExitCode)" }
-          Start-Sleep -Seconds 3
-          if (Test-Path (Join-Path $appDir "dbcomparator.exe")) {
-            throw "uninstall left the GUI binary behind"
+          # The spawned uninstaller copy removes files asynchronously; poll
+          # instead of a fixed sleep so slow runners do not false-fail.
+          $gone = $false
+          for ($i = 0; $i -lt 15; $i++) {
+            if (-not (Test-Path (Join-Path $appDir "dbcomparator.exe"))) { $gone = $true; break }
+            Start-Sleep -Seconds 2
           }
+          if (-not $gone) { throw "uninstall left the GUI binary behind" }
 
       - name: Upload package artifact
         uses: actions/upload-artifact@v7
@@ -214,10 +235,22 @@ jobs:
             packaging/windows/output/*.exe
           if-no-files-found: error
 
+  release:
+    # Least privilege: only this job gets a write token (it attaches the
+    # packages to the GitHub Release); the build job runs read-only.
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: dbcomparator-*
+          merge-multiple: true
+          path: artifacts
       - name: Attach packages to release
-        if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          files: |
-            packaging/deb/output/*.deb
-            packaging/windows/output/*.exe
+          files: artifacts/*
