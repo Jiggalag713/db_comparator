@@ -116,6 +116,40 @@ poetry run python -m pytest tests -m "not ui" -vv
 In CI the UI tests always run in the dedicated `ui tests` workflow job
 (Ubuntu with Qt system libraries, `QT_QPA_PLATFORM=offscreen`).
 
+## Packaging
+
+Releases are built by the `build packages` workflow. It runs on pushing a
+tag `v*` (or manually via `workflow_dispatch`) and produces, per matrix:
+
+- **Linux** — a `.deb` package: PyInstaller onedir bundles (GUI + CLI) are
+  staged to `/opt/dbcomparator`, launchers go to `/usr/bin`, a desktop entry
+  and icons are installed; then the package is installed and smoke-tested
+  inside a disposable `ubuntu:24.04` container.
+- **Windows** — an Inno Setup installer (`setup.exe`) bundling the GUI and
+  CLI exes with shortcuts and a verified silent install/uninstall run.
+
+Artifacts are attached to the GitHub Release for the tag.
+
+Local rebuild hints:
+
+- `pip install pyinstaller==6.22.3` (version is pinned for reproducibility),
+  then `pyinstaller packaging/dbcomparator.spec --noconfirm` (and
+  `packaging/dbcomparator_cli.spec` for the CLI).
+- Regenerate the icon from `resources/slowpoke.png` with
+  `python scripts/make_icon.py` (needs Pillow).
+- On Windows, if your user name contains non-ASCII characters, build inside
+  an ASCII-path venv with copied binaries:
+  `py -3 -m venv --copies C:\build_tmp\venv2` — the Qt plugin lookup breaks
+  on mojibake'd paths otherwise.
+- The deb build and its install test require Linux with docker; the
+  installer is compiled with Inno Setup (`iscc packaging/windows/installer.iss`).
+- `packaging/windows/installer.iss` supports overriding bundle sources:
+  `iscc /DAppSource=dist_gui /DCliSource=dist_cli installer.iss`.
+
+Versions: the deb package reads its version from `pyproject.toml`; the
+Windows installer keeps `#define MyAppVersion` in `installer.iss` — keep
+both in sync with the git tag when releasing.
+
 ## Integration tests
 
 Runs the comparator in docker against a disposable MySQL container with
