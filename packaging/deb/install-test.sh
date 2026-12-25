@@ -26,7 +26,7 @@ docker run --rm \
         dpkg -s dbcomparator | grep -q "^Status: install ok installed$"
         set -x
         test -x /opt/dbcomparator/dbcomparator
-        test -x /opt/dbcomparator/dbcomparator-cli
+        test -x /opt/dbcomparator-cli/dbcomparator-cli
         test -x /usr/bin/dbcomparator
         test -x /usr/bin/dbcomparator-cli
         test -f /usr/share/applications/dbcomparator.desktop

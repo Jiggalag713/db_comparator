@@ -101,8 +101,13 @@ jobs:
               Stop-Process -Id $_.Id -Force
             }
           $uninstaller = Join-Path $appDir "unins000.exe"
-          & $uninstaller /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
-          if ($LASTEXITCODE -ne 0) { throw "uninstaller failed: $LASTEXITCODE" }
+          # unins000.exe copies itself to %TEMP% and returns while the copy
+          # performs the uninstall - wait for the spawned process to finish.
+          $unproc = Start-Process -FilePath $uninstaller `
+            -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") `
+            -Wait -PassThru
+          if ($unproc.ExitCode -ne 0) { throw "uninstaller failed: $($unproc.ExitCode)" }
+          Start-Sleep -Seconds 3
           if (Test-Path (Join-Path $appDir "dbcomparator.exe")) {
             throw "uninstall left the GUI binary behind"
           }
