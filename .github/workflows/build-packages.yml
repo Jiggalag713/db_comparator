@@ -26,15 +26,36 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - name: Install dependencies
-        # Pinned, hash-locked requirements; PyInstaller pinned for reproducibility
+      - name: Install project dependencies
+        # Pinned, hash-locked requirements. Deliberately a separate step: in a
+        # multi-command pwsh step only the LAST command's exit code is
+        # returned, so a resolution failure here would be masked by the
+        # pip install that follows (that is how issue #99 slipped through).
         run: |
           pip install --only-binary=:all: -r requirements.txt
+      - name: Install PyInstaller
+        # Pinned for reproducibility
+        run: |
           pip install --only-binary=:all: pyinstaller==6.22.3
       - name: Build GUI and CLI bundles
         run: |
           pyinstaller packaging/dbcomparator.spec --noconfirm
           pyinstaller packaging/dbcomparator_cli.spec --noconfirm
+      - name: Verify bundle contents
+        # PyInstaller only WARNS on missing imports, so a broken environment
+        # yields runnable-looking skeleton bundles (issue #99). Fail fast if
+        # any third-party dependency did not make it into the bundles.
+        shell: pwsh
+        run: |
+          $gui = "dist/dbcomparator/_internal"
+          $cli = "dist/dbcomparator-cli/_internal"
+          $missing = @()
+          foreach ($pkg in @("duckdb", "sqlalchemy", "pymysql", "psycopg")) {
+            if (-not (Test-Path (Join-Path $gui $pkg))) { $missing += "GUI:$pkg" }
+            if (-not (Test-Path (Join-Path $cli $pkg))) { $missing += "CLI:$pkg" }
+          }
+          if (-not (Test-Path (Join-Path $gui "PyQt5"))) { $missing += "GUI:PyQt5" }
+          if ($missing) { throw "Bundles are missing dependencies: $($missing -join ', ')" }
       - name: Smoke CLI bundle
         if: matrix.target == 'deb'
         run: |
@@ -45,6 +66,21 @@ jobs:
             dist/dbcomparator-cli/dbcomparator-cli --config smoke_config.json \
             || test $? -eq 1
           find smoke_results -name summary.json | grep -q summary.json
+      - name: Smoke CLI bundle
+        if: matrix.target == 'exe'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force smoke_results | Out-Null
+          Set-Content -Path smoke_config.json -Value "{}"
+          $env:COMPARATOR_RESULTS_DIR = (Get-Location).Path + "\smoke_results"
+          $proc = Start-Process -FilePath "dist/dbcomparator-cli/dbcomparator-cli.exe" `
+            -ArgumentList @("--config", "smoke_config.json") -Wait -PassThru -NoNewWindow
+          # A handled error path exits 1; an ImportError crash also exits 1 but
+          # never writes summary.json - the report is what we assert on.
+          if ($proc.ExitCode -ne 1) { throw "expected CLI exit code 1, got $($proc.ExitCode)" }
+          if (-not (Get-ChildItem smoke_results -Recurse -Filter summary.json | Select-Object -First 1)) {
+            throw "CLI bundle did not write summary.json"
+          }
       - name: Smoke GUI bundle
         if: matrix.target == 'exe'
         shell: pwsh
@@ -100,6 +136,21 @@ jobs:
               if ($_.HasExited) { throw "installed GUI exited immediately" }
               Stop-Process -Id $_.Id -Force
             }
+          # Functional check: the installed CLI must reach its handled error
+          # path ({} config -> exit 1 + summary.json), not die on ImportError.
+          $cliResults = Join-Path $env:RUNNER_TEMP "installed_cli_results"
+          New-Item -ItemType Directory -Force $cliResults | Out-Null
+          $cfg = Join-Path $env:RUNNER_TEMP "empty_config.json"
+          Set-Content -Path $cfg -Value "{}"
+          $env:COMPARATOR_RESULTS_DIR = $cliResults
+          $cproc = Start-Process -FilePath (Join-Path $appDir "dbcomparator-cli.exe") `
+            -ArgumentList @("--config", $cfg) -Wait -PassThru -NoNewWindow
+          if ($cproc.ExitCode -ne 1) {
+            throw "installed CLI expected exit code 1, got $($cproc.ExitCode)"
+          }
+          if (-not (Get-ChildItem $cliResults -Recurse -Filter summary.json | Select-Object -First 1)) {
+            throw "installed CLI did not write summary.json"
+          }
           $uninstaller = Join-Path $appDir "unins000.exe"
           # unins000.exe copies itself to %TEMP% and returns while the copy
           # performs the uninstall - wait for the spawned process to finish.
