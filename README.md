@@ -167,6 +167,20 @@ Versions: the deb package reads its version from `pyproject.toml`; the
 Windows installer keeps `#define MyAppVersion` in `installer.iss` — keep
 both in sync with the git tag when releasing.
 
+### requirements.txt
+
+`requirements.txt` is generated from `poetry.lock` with
+
+    poetry export -f requirements.txt --only main -o requirements.txt
+
+and is consumed by the Docker image and the packaging workflow
+(hash-locked, installed with `--only-binary`). It also carries one
+hand-maintained patch: `pyqt5-qt5` is pinned to `5.15.19` for
+non-Windows platforms and `5.15.2` for Windows (releases after 5.15.2
+ship Linux/macOS wheels only, so a single pin breaks the Windows
+build). Re-apply that split after every regeneration — the packaging
+workflow fails early with a dedicated check when it is missing.
+
 ## Integration tests
 
 Runs the comparator in docker against a disposable MySQL container with

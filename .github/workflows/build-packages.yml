@@ -26,6 +26,19 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: Check requirements.txt win32 pin
+        if: matrix.target == 'exe'
+        shell: pwsh
+        run: |
+          # requirements.txt is regenerated from poetry.lock (command in
+          # README), and regeneration overwrites the hand-maintained
+          # pyqt5-qt5 Windows split. Fail here with instructions instead
+          # of a confusing missing-PyQt5 bundle error later (issue #99).
+          $pin = Select-String -Path requirements.txt `
+            -Pattern 'pyqt5-qt5==5\.15\.2 ; python_version >= "3\.12" and sys_platform == "win32"'
+          if (-not $pin) {
+            throw "requirements.txt lost the pyqt5-qt5 win32 pin; re-apply the manual split documented in README.md (Packaging -> requirements.txt)"
+          }
       - name: Install project dependencies
         # Pinned, hash-locked requirements. Deliberately a separate step: in a
         # multi-command pwsh step only the LAST command's exit code is
@@ -89,7 +102,31 @@ jobs:
           $p = Start-Process -FilePath "dist/dbcomparator/dbcomparator.exe" -PassThru
           Start-Sleep -Seconds 8
           if ($p.HasExited) { throw "GUI bundle exited immediately" }
+          # Functional check: a healthy app shows the main window titled
+          # "db_comparator". A broken bundle ends in the PyInstaller fatal
+          # error dialog, which KEEPS the process alive (windowed mode) -
+          # that is how the v0.9.0 skeleton passed a plain alive-check (#99).
+          if ($p.MainWindowTitle -ne "db_comparator") {
+            throw "GUI window title is '$($p.MainWindowTitle)', expected 'db_comparator'"
+          }
           Stop-Process -Id $p.Id -Force
+
+      - name: Smoke GUI bundle
+        if: matrix.target == 'deb'
+        # Offscreen Qt: the runner has no display. A broken bundle (missing
+        # PyQt5, missing platform plugin) exits immediately and fails the
+        # step - on Linux there is no windowed error dialog to mask it.
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          dist/dbcomparator/dbcomparator &
+          pid=$!
+          sleep 8
+          if ! kill -0 "$pid" 2>/dev/null; then
+            echo "GUI bundle exited immediately" >&2
+            exit 1
+          fi
+          kill "$pid"
 
       - name: Build deb package and test installation
         if: matrix.target == 'deb'
@@ -132,12 +169,15 @@ jobs:
           if (-not (Test-Path (Join-Path $appDir "dbcomparator-cli.exe"))) {
             throw "CLI binary was not installed"
           }
-          Start-Process -FilePath (Join-Path $appDir "dbcomparator.exe") -PassThru |
-            ForEach-Object {
-              Start-Sleep -Seconds 8
-              if ($_.HasExited) { throw "installed GUI exited immediately" }
-              Stop-Process -Id $_.Id -Force
-            }
+          $gui = Start-Process -FilePath (Join-Path $appDir "dbcomparator.exe") -PassThru
+          Start-Sleep -Seconds 8
+          if ($gui.HasExited) { throw "installed GUI exited immediately" }
+          # Same functional check as the bundle smoke: the window title must
+          # be "db_comparator", not a fatal-error dialog.
+          if ($gui.MainWindowTitle -ne "db_comparator") {
+            throw "installed GUI window title is '$($gui.MainWindowTitle)', expected 'db_comparator'"
+          }
+          Stop-Process -Id $gui.Id -Force
           # Functional check: the installed CLI must reach its handled error
           # path ({} config -> exit 1 + summary.json), not die on ImportError.
           $cliResults = Join-Path $env:RUNNER_TEMP "installed_cli_results"
