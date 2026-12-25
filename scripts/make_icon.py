@@ -6,7 +6,9 @@ Run from the repository root:
 
 from pathlib import Path
 
-from PIL import Image
+# Pillow is an optional tooling dependency (not part of the lint CI env);
+# import is safe-guarded in main() below.
+from PIL import Image  # pylint: disable=import-error  # type: ignore[import-not-found]
 
 ICON_SIZES = [16, 24, 32, 48, 64, 128, 256]
 

@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
 DEB_PATH="${1:-}"
-if [ -z "${DEB_PATH}" ]; then
+if [[ -z "${DEB_PATH}" ]]; then
     DEB_PATH="$(ls "${SCRIPT_DIR}"/output/dbcomparator_*_amd64.deb | head -n 1)"
 fi
 DEB_PATH="$(cd "$(dirname "${DEB_PATH}")" && pwd)/$(basename "${DEB_PATH}")"
