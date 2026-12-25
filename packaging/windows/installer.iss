@@ -5,7 +5,7 @@
 ;   iscc /DAppSource="..\..\dist_gui\dbcomparator" packaging\windows\installer.iss
 
 #define MyAppName "db_comparator"
-#define MyAppVersion "0.9.0"
+#define MyAppVersion "0.9.1"
 #define MyAppExeName "dbcomparator.exe"
 #define MyAppCliName "dbcomparator-cli.exe"
 
