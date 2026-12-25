@@ -134,6 +134,19 @@ tag `v*` (or manually via `workflow_dispatch`) and produces, per matrix:
 
 Artifacts are attached to the GitHub Release for the tag.
 
+Uninstalling:
+
+- **Linux** — the deb is a regular dpkg package, so `sudo apt remove
+  dbcomparator` (or `apt purge` to also drop config files) / `dpkg -r
+  dbcomparator` removes `/opt/dbcomparator`, the `/usr/bin/dbcomparator*`
+  launchers, the desktop entry and the icons; the package shows up in
+  GNOME Software / Synaptic and its status is visible via `dpkg -s
+  dbcomparator`. The CI install test also verifies a clean removal
+  (`packaging/deb/install-test.sh`).
+- **Windows** — use «Установленные приложения» / Apps & features (the
+  entry lives in HKLM and is visible to every user) or run `unins000.exe`
+  in the install folder.
+
 Local rebuild hints:
 
 - `pip install pyinstaller==6.22.3` (version is pinned for reproducibility),

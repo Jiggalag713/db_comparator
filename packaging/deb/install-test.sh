@@ -42,4 +42,20 @@ docker run --rm \
         test "${CODE}" -eq 1
         find /tmp/results -name summary.json | grep -q summary.json
         echo "deb install smoke test passed (cli exit ${CODE})"
+        # Uninstall check (issue #100, option B): the package must be
+        # cleanly removable - files, launchers, desktop entry and icons
+        # are gone afterwards and dpkg no longer knows the package.
+        apt-get remove -y dbcomparator
+        test ! -e /opt/dbcomparator
+        test ! -e /opt/dbcomparator-cli
+        test ! -e /usr/bin/dbcomparator
+        test ! -e /usr/bin/dbcomparator-cli
+        test ! -e /usr/share/applications/dbcomparator.desktop
+        test ! -e /usr/share/pixmaps/dbcomparator.png
+        set +e
+        dpkg -s dbcomparator > /dev/null 2>&1
+        STATUS=$?
+        set -e
+        test "${STATUS}" -ne 0
+        echo "deb uninstall check passed (package removed cleanly)"
     '
