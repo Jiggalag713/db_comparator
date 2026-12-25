@@ -69,30 +69,30 @@ jobs:
           iscc packaging/windows/installer.iss
           $setup = Get-ChildItem "packaging/windows/output/dbcomparator-setup-*.exe" |
             Select-Object -First 1
+          # Per-user install (PrivilegesRequired=lowest): no UAC on headless runners
           & $setup.FullName /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=install.log
           if ($LASTEXITCODE -ne 0) {
-            Get-Content install.log
+            Get-Content install.log -ErrorAction SilentlyContinue
             throw "installer failed: $LASTEXITCODE"
           }
-          if (-not (Test-Path "C:\Program Files\db_comparator\dbcomparator.exe")) {
-            Get-Content install.log
-            Get-ChildItem "C:\Program Files*", "D:\" -Directory -ErrorAction SilentlyContinue |
-              Where-Object Name -like "*comparator*" | Select-Object FullName
+          $appDir = Join-Path $env:LOCALAPPDATA "Programs\db_comparator"
+          if (-not (Test-Path (Join-Path $appDir "dbcomparator.exe"))) {
+            Get-Content (Join-Path $PWD "install.log") -ErrorAction SilentlyContinue
             throw "GUI binary was not installed"
           }
-          if (-not (Test-Path "C:\Program Files\db_comparator\dbcomparator-cli.exe")) {
+          if (-not (Test-Path (Join-Path $appDir "dbcomparator-cli.exe"))) {
             throw "CLI binary was not installed"
           }
-          Start-Process -FilePath "C:\Program Files\db_comparator\dbcomparator.exe" -PassThru |
+          Start-Process -FilePath (Join-Path $appDir "dbcomparator.exe") -PassThru |
             ForEach-Object {
               Start-Sleep -Seconds 8
               if ($_.HasExited) { throw "installed GUI exited immediately" }
               Stop-Process -Id $_.Id -Force
             }
-          $uninstaller = "C:\Program Files\db_comparator\unins000.exe"
+          $uninstaller = Join-Path $appDir "unins000.exe"
           & $uninstaller /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
           if ($LASTEXITCODE -ne 0) { throw "uninstaller failed: $LASTEXITCODE" }
-          if (Test-Path "C:\Program Files\db_comparator\dbcomparator.exe") {
+          if (Test-Path (Join-Path $appDir "dbcomparator.exe")) {
             throw "uninstall left the GUI binary behind"
           }
 

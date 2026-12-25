@@ -32,7 +32,8 @@ Compression=lzma2
 SolidCompression=yes
 ArchitecturesInstallIn64BitMode=x64compatible
 ArchitecturesAllowed=x64compatible
-PrivilegesRequired=admin
+; Per-user install: {autopf} resolves to %LOCALAPPDATA%\Programs, no UAC
+PrivilegesRequired=lowest
 UninstallDisplayIcon={app}\{#MyAppExeName}
 WizardStyle=modern
 

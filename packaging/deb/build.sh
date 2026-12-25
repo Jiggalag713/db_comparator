@@ -9,6 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
 
 DIST_DIR="${1:-${REPO_ROOT}/dist/dbcomparator}"
+CLI_DIST_DIR="${CLI_DIST_DIR:-${REPO_ROOT}/dist/dbcomparator-cli}"
 OUTPUT_DIR="${2:-${SCRIPT_DIR}/output}"
 
 VERSION="$(grep -Po '(?<=^version = ")[^"]+' "${REPO_ROOT}/pyproject.toml")"
@@ -20,9 +21,10 @@ install -d "${PACKAGE_ROOT}/DEBIAN"
 sed "s/@VERSION@/${VERSION}/" "${SCRIPT_DIR}/control" \
     > "${PACKAGE_ROOT}/DEBIAN/control"
 
-# Application files (PyInstaller onedir)
-install -d "${PACKAGE_ROOT}/opt/dbcomparator"
+# Application files (PyInstaller onedir, GUI and CLI bundles side by side)
+install -d "${PACKAGE_ROOT}/opt/dbcomparator" "${PACKAGE_ROOT}/opt/dbcomparator-cli"
 cp -r "${DIST_DIR}/." "${PACKAGE_ROOT}/opt/dbcomparator/"
+cp -r "${CLI_DIST_DIR}/." "${PACKAGE_ROOT}/opt/dbcomparator-cli/"
 
 # CLI and GUI launchers on PATH
 install -d "${PACKAGE_ROOT}/usr/bin"
@@ -32,7 +34,7 @@ exec /opt/dbcomparator/dbcomparator "$@"
 LAUNCHER
 cat > "${PACKAGE_ROOT}/usr/bin/dbcomparator-cli" <<'LAUNCHER'
 #!/bin/sh
-exec /opt/dbcomparator/dbcomparator-cli "$@"
+exec /opt/dbcomparator-cli/dbcomparator-cli "$@"
 LAUNCHER
 chmod 0755 "${PACKAGE_ROOT}/usr/bin/dbcomparator" \
     "${PACKAGE_ROOT}/usr/bin/dbcomparator-cli"
