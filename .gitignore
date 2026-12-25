@@ -39,6 +39,7 @@ dist/
 dist_cli/
 dist_gui/
 packaging/windows/output/
+packaging/deb/output/
 
 # Reviews (never committed)
 review*.md

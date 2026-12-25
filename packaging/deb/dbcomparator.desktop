@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=db_comparator
+Comment=Compare relational databases
+Exec=/opt/dbcomparator/dbcomparator
+Icon=dbcomparator
+Terminal=false
+Categories=Development;Database;
