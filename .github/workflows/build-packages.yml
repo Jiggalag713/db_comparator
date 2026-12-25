@@ -253,4 +253,8 @@ jobs:
       - name: Attach packages to release
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          files: artifacts/*
+          # download-artifact keeps the uploaded relative paths, which may be
+          # nested; match at any depth. A silent empty attach would ship a
+          # release without packages, so unmatched globs must fail the job.
+          files: artifacts/**/*
+          fail_on_unmatched_files: true
