@@ -50,6 +50,7 @@ install -m 0644 "${REPO_ROOT}/resources/slowpoke.png" \
     "${PACKAGE_ROOT}/usr/share/icons/hicolor/256x256/apps/dbcomparator.png"
 
 # Best-effort desktop/icon cache refresh on install (see postinst)
+install -d "${PACKAGE_ROOT}/DEBIAN"
 install -m 0755 "${SCRIPT_DIR}/postinst" "${PACKAGE_ROOT}/DEBIAN/postinst"
 
 # Debian control metadata; Installed-Size is computed from the staged tree,
