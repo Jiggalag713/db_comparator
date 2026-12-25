@@ -18,9 +18,6 @@
 #endif
 
 [Setup]
-; 64-bit mode: {autopf} resolves to "C:\Program Files" on x64 runners
-ArchitecturesInstallIn64BitMode=x64compatible
-ArchitecturesAllowed=x64compatible
 AppId={{5A085522-99CE-4345-9146-238190C82397}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
@@ -34,6 +31,7 @@ OutputBaseFilename=dbcomparator-setup-{#MyAppVersion}
 Compression=lzma2
 SolidCompression=yes
 ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed=x64compatible
 PrivilegesRequired=admin
 UninstallDisplayIcon={app}\{#MyAppExeName}
 WizardStyle=modern

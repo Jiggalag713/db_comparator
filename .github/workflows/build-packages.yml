@@ -64,13 +64,20 @@ jobs:
         if: matrix.target == 'exe'
         shell: pwsh
         run: |
-          choco install innosetup --version 6.3.3 -y --no-progress
+          # Inno Setup is preinstalled on windows runners (6.7.x)
+          Get-Command iscc | Out-Null
           iscc packaging/windows/installer.iss
           $setup = Get-ChildItem "packaging/windows/output/dbcomparator-setup-*.exe" |
             Select-Object -First 1
-          & $setup.FullName /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
-          if ($LASTEXITCODE -ne 0) { throw "installer failed: $LASTEXITCODE" }
+          & $setup.FullName /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=install.log
+          if ($LASTEXITCODE -ne 0) {
+            Get-Content install.log
+            throw "installer failed: $LASTEXITCODE"
+          }
           if (-not (Test-Path "C:\Program Files\db_comparator\dbcomparator.exe")) {
+            Get-Content install.log
+            Get-ChildItem "C:\Program Files*", "D:\" -Directory -ErrorAction SilentlyContinue |
+              Where-Object Name -like "*comparator*" | Select-Object FullName
             throw "GUI binary was not installed"
           }
           if (-not (Test-Path "C:\Program Files\db_comparator\dbcomparator-cli.exe")) {

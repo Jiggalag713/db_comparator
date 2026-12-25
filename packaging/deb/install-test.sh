@@ -22,8 +22,9 @@ docker run --rm \
     bash -euo pipefail -c '
         export DEBIAN_FRONTEND=noninteractive
         apt-get update -qq
-        apt-get install -y -qq /pkgs/dbcomparator.deb > /dev/null
+        apt-get install -y -qq /pkgs/dbcomparator.deb
         dpkg -s dbcomparator | grep -q "^Status: install ok installed$"
+        set -x
         test -x /opt/dbcomparator/dbcomparator
         test -x /opt/dbcomparator/dbcomparator-cli
         test -x /usr/bin/dbcomparator
