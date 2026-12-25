@@ -70,14 +70,25 @@ jobs:
           $setup = Get-ChildItem "packaging/windows/output/dbcomparator-setup-*.exe" |
             Select-Object -First 1
           # Per-user install (PrivilegesRequired=lowest): no UAC on headless runners
-          & $setup.FullName /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=install.log
-          if ($LASTEXITCODE -ne 0) {
-            Get-Content install.log -ErrorAction SilentlyContinue
-            throw "installer failed: $LASTEXITCODE"
+          $log = Join-Path $PWD "install.log"
+          $proc = Start-Process -FilePath $setup.FullName `
+            -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$log") `
+            -Wait -PassThru
+          Write-Host "Installer exit code: $($proc.ExitCode)"
+          if (Test-Path $log) {
+            Write-Host "--- install.log (last 40 lines) ---"
+            Get-Content $log | Select-Object -Last 40
+          } else {
+            Write-Host "install.log was not created"
+          }
+          Write-Host "LOCALAPPDATA=$env:LOCALAPPDATA"
+          if ($proc.ExitCode -ne 0) {
+            throw "installer failed: $($proc.ExitCode)"
           }
           $appDir = Join-Path $env:LOCALAPPDATA "Programs\db_comparator"
           if (-not (Test-Path (Join-Path $appDir "dbcomparator.exe"))) {
-            Get-Content (Join-Path $PWD "install.log") -ErrorAction SilentlyContinue
+            Get-ChildItem $env:LOCALAPPDATA -Directory | Select-Object -First 20 |
+              ForEach-Object { Write-Host $_.FullName }
             throw "GUI binary was not installed"
           }
           if (-not (Test-Path (Join-Path $appDir "dbcomparator-cli.exe"))) {
