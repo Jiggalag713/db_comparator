@@ -116,6 +116,73 @@ poetry run python -m pytest tests -m "not ui" -vv
 In CI the UI tests always run in the dedicated `ui tests` workflow job
 (Ubuntu with Qt system libraries, `QT_QPA_PLATFORM=offscreen`).
 
+## Packaging
+
+Releases are built by the `build packages` workflow. It runs on pushing a
+tag `v*` (or manually via `workflow_dispatch`) and produces, per matrix:
+
+- **Linux** — a `.deb` package: PyInstaller onedir bundles (GUI + CLI) are
+  staged to `/opt/dbcomparator`, launchers go to `/usr/bin`, a desktop entry
+  and icons are installed; then the package is installed and smoke-tested
+  inside a disposable `ubuntu:24.04` container.
+- **Windows** — an Inno Setup installer (`setup.exe`) bundling the GUI and
+  CLI exes with shortcuts and a verified silent install/uninstall run.
+  The installer defaults to a per-machine install into `Program Files`
+  (`/ALLUSERS`; `/CURRENTUSER` is also available), so the uninstall entry
+  always shows up in «Установленные приложения» / Apps & features for
+  every user of the machine.
+
+Artifacts are attached to the GitHub Release for the tag.
+
+Uninstalling:
+
+- **Linux** — the deb is a regular dpkg package, so `sudo apt remove
+  dbcomparator` (or `apt purge` to also drop config files) / `dpkg -r
+  dbcomparator` removes `/opt/dbcomparator`, the `/usr/bin/dbcomparator*`
+  launchers, the desktop entry and the icons; the package shows up in
+  GNOME Software / Synaptic and its status is visible via `dpkg -s
+  dbcomparator`. The CI install test also verifies a clean removal
+  (`packaging/deb/install-test.sh`).
+- **Windows** — use «Установленные приложения» / Apps & features (the
+  entry lives in HKLM and is visible to every user) or run `unins000.exe`
+  in the install folder.
+
+Local rebuild hints:
+
+- `pip install pyinstaller==6.22.3` (version is pinned for reproducibility),
+  then `pyinstaller packaging/dbcomparator.spec --noconfirm` (and
+  `packaging/dbcomparator_cli.spec` for the CLI).
+- Regenerate the icon from `resources/slowpoke.png` with
+  `python scripts/make_icon.py` (needs Pillow).
+- On Windows, if your user name contains non-ASCII characters, build inside
+  an ASCII-path venv with copied binaries:
+  `py -3 -m venv --copies C:\build_tmp\venv2` — the Qt plugin lookup breaks
+  on mojibake'd paths otherwise.
+- The deb build and its install test require Linux with docker; the
+  installer is compiled with Inno Setup (`iscc packaging/windows/installer.iss`).
+- `packaging/windows/installer.iss` supports overriding bundle sources:
+  `iscc /DAppSource=dist_gui /DCliSource=dist_cli installer.iss`.
+
+Versions: the deb package reads its version from `pyproject.toml`; the
+Windows installer receives it the same way (CI passes
+`/DMyAppVersion=<pyproject version>` to iscc — the `#define MyAppVersion`
+in `installer.iss` is only the fallback for local builds). Keep
+`pyproject.toml` in sync with the git tag when releasing.
+
+### requirements.txt
+
+`requirements.txt` is generated from `poetry.lock` with
+
+    poetry export -f requirements.txt --only main -o requirements.txt
+
+and is consumed by the Docker image and the packaging workflow
+(hash-locked, installed with `--only-binary`). It also carries one
+hand-maintained patch: `pyqt5-qt5` is pinned to `5.15.19` for
+non-Windows platforms and `5.15.2` for Windows (releases after 5.15.2
+ship Linux/macOS wheels only, so a single pin breaks the Windows
+build). Re-apply that split after every regeneration — the packaging
+workflow fails early with a dedicated check when it is missing.
+
 ## Integration tests
 
 Runs the comparator in docker against a disposable MySQL container with

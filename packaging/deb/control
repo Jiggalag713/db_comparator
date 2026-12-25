@@ -1,0 +1,13 @@
+Package: dbcomparator
+Version: @VERSION@
+Installed-Size: @INSTALLED_SIZE@
+Section: database
+Priority: optional
+Architecture: amd64
+Depends: libegl1, libxkbcommon0, libdbus-1-3, libfontconfig1
+Maintainer: Pavel Kiselev <pal_andreich@mail.ru>
+Homepage: https://github.com/Jiggalag713/db_comparator
+Description: Application designed to compare relational databases
+ GUI (PyQt5) and CLI (headless) tools for comparing MySQL and
+ PostgreSQL databases: schema differences, data differences and
+ report tables, with JSON summaries and HTML reports.

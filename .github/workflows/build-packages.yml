@@ -1,0 +1,260 @@
+name: build packages
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: deb
+          - os: windows-latest
+            target: exe
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Check requirements.txt win32 pin
+        if: matrix.target == 'exe'
+        shell: pwsh
+        run: |
+          # requirements.txt is regenerated from poetry.lock (command in
+          # README), and regeneration overwrites the hand-maintained
+          # pyqt5-qt5 Windows split. Fail here with instructions instead
+          # of a confusing missing-PyQt5 bundle error later (issue #99).
+          $pin = Select-String -Path requirements.txt `
+            -Pattern 'pyqt5-qt5==5\.15\.2 ; python_version >= "3\.12" and sys_platform == "win32"'
+          if (-not $pin) {
+            throw "requirements.txt lost the pyqt5-qt5 win32 pin; re-apply the manual split documented in README.md (Packaging -> requirements.txt)"
+          }
+      - name: Install project dependencies
+        # Pinned, hash-locked requirements. Deliberately a separate step: in a
+        # multi-command pwsh step only the LAST command's exit code is
+        # returned, so a resolution failure here would be masked by the
+        # pip install that follows (that is how issue #99 slipped through).
+        run: |
+          pip install --only-binary=:all: -r requirements.txt
+      - name: Install PyInstaller
+        # Pinned for reproducibility
+        run: |
+          pip install --only-binary=:all: pyinstaller==6.22.3
+      - name: Build GUI and CLI bundles
+        run: |
+          pyinstaller packaging/dbcomparator.spec --noconfirm
+          pyinstaller packaging/dbcomparator_cli.spec --noconfirm
+      - name: Verify bundle contents
+        # PyInstaller only WARNS on missing imports, so a broken environment
+        # yields runnable-looking skeleton bundles (issue #99). Fail fast if
+        # the heavyweight dependencies did not make it into the bundles.
+        # Pure-python packages (pymysql, psycopg, duckdb's python layer) live
+        # inside the PYZ archive without on-disk dirs - the functional CLI
+        # smokes below cover those.
+        shell: pwsh
+        run: |
+          $missing = @()
+          if (-not (Get-ChildItem "dist/dbcomparator/_internal" -Filter "_duckdb*" -File -ErrorAction SilentlyContinue)) { $missing += "GUI:duckdb" }
+          if (-not (Get-ChildItem "dist/dbcomparator-cli/_internal" -Filter "_duckdb*" -File -ErrorAction SilentlyContinue)) { $missing += "CLI:duckdb" }
+          if (-not (Test-Path "dist/dbcomparator/_internal/sqlalchemy")) { $missing += "GUI:sqlalchemy" }
+          if (-not (Test-Path "dist/dbcomparator-cli/_internal/sqlalchemy")) { $missing += "CLI:sqlalchemy" }
+          if (-not (Test-Path "dist/dbcomparator/_internal/PyQt5")) { $missing += "GUI:PyQt5" }
+          if ($missing) { throw "Bundles are missing dependencies: $($missing -join ', ')" }
+          # The Windows installer merges both _internal trees into ONE
+          # directory, so both bundles must ship the very same interpreter:
+          # fail loudly on a mismatch instead of shipping a lump merged from
+          # different environments.
+          if ($env:RUNNER_OS -eq 'Windows') {
+            $guiDll = "dist/dbcomparator/_internal/python312.dll"
+            $cliDll = "dist/dbcomparator-cli/_internal/python312.dll"
+            if ((Test-Path $guiDll) -and (Test-Path $cliDll)) {
+              if ((Get-FileHash $guiDll).Hash -ne (Get-FileHash $cliDll).Hash) {
+                throw "GUI and CLI bundles ship different python312.dll builds; the installer merges both _internal trees - rebuild both bundles from the same environment"
+              }
+            }
+          }
+      - name: Smoke CLI bundle
+        if: matrix.target == 'deb'
+        run: |
+          set -o pipefail
+          mkdir -p smoke_results
+          echo "{}" > smoke_config.json
+          COMPARATOR_RESULTS_DIR="${PWD}/smoke_results" \
+            dist/dbcomparator-cli/dbcomparator-cli --config smoke_config.json \
+            || test $? -eq 1
+          find smoke_results -name summary.json | grep -q summary.json
+      - name: Smoke CLI bundle
+        if: matrix.target == 'exe'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force smoke_results | Out-Null
+          Set-Content -Path smoke_config.json -Value "{}"
+          $env:COMPARATOR_RESULTS_DIR = (Get-Location).Path + "\smoke_results"
+          $proc = Start-Process -FilePath "dist/dbcomparator-cli/dbcomparator-cli.exe" `
+            -ArgumentList @("--config", "smoke_config.json") -Wait -PassThru -NoNewWindow
+          # A handled error path exits 1; an ImportError crash also exits 1 but
+          # never writes summary.json - the report is what we assert on.
+          if ($proc.ExitCode -ne 1) { throw "expected CLI exit code 1, got $($proc.ExitCode)" }
+          if (-not (Get-ChildItem smoke_results -Recurse -Filter summary.json | Select-Object -First 1)) {
+            throw "CLI bundle did not write summary.json"
+          }
+      - name: Smoke GUI bundle
+        if: matrix.target == 'exe'
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "dist/dbcomparator/dbcomparator.exe" -PassThru
+          Start-Sleep -Seconds 8
+          if ($p.HasExited) { throw "GUI bundle exited immediately" }
+          # Functional check: a healthy app shows the main window titled
+          # "db_comparator". A broken bundle ends in the PyInstaller fatal
+          # error dialog, which KEEPS the process alive (windowed mode) -
+          # that is how the v0.9.0 skeleton passed a plain alive-check (#99).
+          if ($p.MainWindowTitle -ne "db_comparator") {
+            throw "GUI window title is '$($p.MainWindowTitle)', expected 'db_comparator'"
+          }
+          Stop-Process -Id $p.Id -Force
+
+      - name: Smoke GUI bundle
+        if: matrix.target == 'deb'
+        # Offscreen Qt: the runner has no display. A broken bundle (missing
+        # PyQt5, missing platform plugin) exits immediately and fails the
+        # step - on Linux there is no windowed error dialog to mask it.
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          dist/dbcomparator/dbcomparator &
+          pid=$!
+          sleep 8
+          if ! kill -0 "$pid" 2>/dev/null; then
+            echo "GUI bundle exited immediately" >&2
+            exit 1
+          fi
+          kill "$pid"
+
+      - name: Build deb package and test installation
+        if: matrix.target == 'deb'
+        run: |
+          bash packaging/deb/build.sh
+          bash packaging/deb/install-test.sh
+
+      - name: Build Windows installer and test installation
+        if: matrix.target == 'exe'
+        shell: pwsh
+        run: |
+          # Inno Setup is preinstalled on windows runners (6.7.x)
+          Get-Command iscc | Out-Null
+          # Single source of truth: the version comes from pyproject.toml
+          # (installer.iss keeps its define only as a local-build fallback).
+          $version = (Select-String -Path pyproject.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+          Write-Host "Packaging version $version"
+          iscc /DMyAppVersion=$version packaging/windows/installer.iss
+          $setup = Get-ChildItem "packaging/windows/output/dbcomparator-setup-*.exe" |
+            Select-Object -First 1
+          # Per-machine install (/ALLUSERS): %ProgramFiles% target, HKLM
+          # uninstall entry visible in "Apps & features" for all users.
+          $log = Join-Path $PWD "install.log"
+          $proc = Start-Process -FilePath $setup.FullName `
+            -ArgumentList @("/ALLUSERS", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$log") `
+            -Wait -PassThru
+          Write-Host "Installer exit code: $($proc.ExitCode)"
+          if (Test-Path $log) {
+            Write-Host "--- install.log (last 40 lines) ---"
+            Get-Content $log | Select-Object -Last 40
+          } else {
+            Write-Host "install.log was not created"
+          }
+          Write-Host "LOCALAPPDATA=$env:LOCALAPPDATA"
+          if ($proc.ExitCode -ne 0) {
+            throw "installer failed: $($proc.ExitCode)"
+          }
+          $appDir = Join-Path $env:ProgramFiles "db_comparator"
+          if (-not (Test-Path (Join-Path $appDir "dbcomparator.exe"))) {
+            Get-ChildItem $env:ProgramFiles -Directory | Select-Object -First 20 |
+              ForEach-Object { Write-Host $_.FullName }
+            throw "GUI binary was not installed"
+          }
+          if (-not (Test-Path (Join-Path $appDir "dbcomparator-cli.exe"))) {
+            throw "CLI binary was not installed"
+          }
+          $gui = Start-Process -FilePath (Join-Path $appDir "dbcomparator.exe") -PassThru
+          Start-Sleep -Seconds 8
+          if ($gui.HasExited) { throw "installed GUI exited immediately" }
+          # Same functional check as the bundle smoke: the window title must
+          # be "db_comparator", not a fatal-error dialog.
+          if ($gui.MainWindowTitle -ne "db_comparator") {
+            throw "installed GUI window title is '$($gui.MainWindowTitle)', expected 'db_comparator'"
+          }
+          Stop-Process -Id $gui.Id -Force
+          # Functional check: the installed CLI must reach its handled error
+          # path ({} config -> exit 1 + summary.json), not die on ImportError.
+          $cliResults = Join-Path $env:RUNNER_TEMP "installed_cli_results"
+          New-Item -ItemType Directory -Force $cliResults | Out-Null
+          $cfg = Join-Path $env:RUNNER_TEMP "empty_config.json"
+          Set-Content -Path $cfg -Value "{}"
+          $env:COMPARATOR_RESULTS_DIR = $cliResults
+          $cproc = Start-Process -FilePath (Join-Path $appDir "dbcomparator-cli.exe") `
+            -ArgumentList @("--config", $cfg) -Wait -PassThru -NoNewWindow
+          if ($cproc.ExitCode -ne 1) {
+            throw "installed CLI expected exit code 1, got $($cproc.ExitCode)"
+          }
+          if (-not (Get-ChildItem $cliResults -Recurse -Filter summary.json | Select-Object -First 1)) {
+            throw "installed CLI did not write summary.json"
+          }
+          $uninstaller = Join-Path $appDir "unins000.exe"
+          # unins000.exe copies itself to %TEMP% and returns while the copy
+          # performs the uninstall - wait for the spawned process to finish.
+          $unproc = Start-Process -FilePath $uninstaller `
+            -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART") `
+            -Wait -PassThru
+          if ($unproc.ExitCode -ne 0) { throw "uninstaller failed: $($unproc.ExitCode)" }
+          # The spawned uninstaller copy removes files asynchronously; poll
+          # instead of a fixed sleep so slow runners do not false-fail.
+          $gone = $false
+          for ($i = 0; $i -lt 15; $i++) {
+            if (-not (Test-Path (Join-Path $appDir "dbcomparator.exe"))) { $gone = $true; break }
+            Start-Sleep -Seconds 2
+          }
+          if (-not $gone) { throw "uninstall left the GUI binary behind" }
+
+      - name: Upload package artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: dbcomparator-${{ matrix.target }}
+          path: |
+            packaging/deb/output/*.deb
+            packaging/windows/output/*.exe
+          if-no-files-found: error
+
+  release:
+    # Least privilege: only this job gets a write token (it attaches the
+    # packages to the GitHub Release); the build job runs read-only.
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: dbcomparator-*
+          merge-multiple: true
+          path: artifacts
+      - name: Attach packages to release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          # download-artifact keeps the uploaded relative paths, which may be
+          # nested; match at any depth. A silent empty attach would ship a
+          # release without packages, so unmatched globs must fail the job.
+          files: artifacts/**/*
+          fail_on_unmatched_files: true
