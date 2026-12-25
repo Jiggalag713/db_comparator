@@ -44,6 +44,10 @@ package-mode = false
 [tool.mypy]
 python_version = "3.12"
 
+[[tool.mypy.overrides]]
+module = "PIL.*"
+ignore_missing_imports = true
+
 [build-system]
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
