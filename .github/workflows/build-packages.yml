@@ -106,10 +106,11 @@ jobs:
           iscc packaging/windows/installer.iss
           $setup = Get-ChildItem "packaging/windows/output/dbcomparator-setup-*.exe" |
             Select-Object -First 1
-          # Per-user install (PrivilegesRequired=lowest): no UAC on headless runners
+          # Per-machine install (/ALLUSERS): %ProgramFiles% target, HKLM
+          # uninstall entry visible in "Apps & features" for all users.
           $log = Join-Path $PWD "install.log"
           $proc = Start-Process -FilePath $setup.FullName `
-            -ArgumentList @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$log") `
+            -ArgumentList @("/ALLUSERS", "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=$log") `
             -Wait -PassThru
           Write-Host "Installer exit code: $($proc.ExitCode)"
           if (Test-Path $log) {
@@ -122,9 +123,9 @@ jobs:
           if ($proc.ExitCode -ne 0) {
             throw "installer failed: $($proc.ExitCode)"
           }
-          $appDir = Join-Path $env:LOCALAPPDATA "Programs\db_comparator"
+          $appDir = Join-Path $env:ProgramFiles "db_comparator"
           if (-not (Test-Path (Join-Path $appDir "dbcomparator.exe"))) {
-            Get-ChildItem $env:LOCALAPPDATA -Directory | Select-Object -First 20 |
+            Get-ChildItem $env:ProgramFiles -Directory | Select-Object -First 20 |
               ForEach-Object { Write-Host $_.FullName }
             throw "GUI binary was not installed"
           }

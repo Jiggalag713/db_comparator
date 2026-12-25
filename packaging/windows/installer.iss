@@ -5,7 +5,7 @@
 ;   iscc /DAppSource="..\..\dist_gui\dbcomparator" packaging\windows\installer.iss
 
 #define MyAppName "db_comparator"
-#define MyAppVersion "0.9.1"
+#define MyAppVersion "0.9.2"
 #define MyAppExeName "dbcomparator.exe"
 #define MyAppCliName "dbcomparator-cli.exe"
 
@@ -32,8 +32,11 @@ Compression=lzma2
 SolidCompression=yes
 ArchitecturesInstallIn64BitMode=x64compatible
 ArchitecturesAllowed=x64compatible
-; Per-user install: {autopf} resolves to %LOCALAPPDATA%\Programs, no UAC
-PrivilegesRequired=lowest
+; Per-machine install by default: {autopf} resolves to %ProgramFiles% and the
+; uninstall entry is registered under HKLM, so dbComparator shows up in
+; "Apps & features" (Установленные приложения) for every user of the machine.
+; Inno 6.3+ also offers a choice dialog / /ALLUSERS / /CURRENTUSER flags.
+PrivilegesRequiredOverridesAllowed=dialog commandline
 UninstallDisplayIcon={app}\{#MyAppExeName}
 WizardStyle=modern
 

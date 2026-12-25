@@ -127,6 +127,10 @@ tag `v*` (or manually via `workflow_dispatch`) and produces, per matrix:
   inside a disposable `ubuntu:24.04` container.
 - **Windows** — an Inno Setup installer (`setup.exe`) bundling the GUI and
   CLI exes with shortcuts and a verified silent install/uninstall run.
+  The installer defaults to a per-machine install into `Program Files`
+  (`/ALLUSERS`; `/CURRENTUSER` is also available), so the uninstall entry
+  always shows up in «Установленные приложения» / Apps & features for
+  every user of the machine.
 
 Artifacts are attached to the GitHub Release for the tag.
 
