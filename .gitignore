@@ -31,5 +31,14 @@ test_results/
 .DS_Store
 Thumbs.db
 
+# Packaging build artifacts
+build/
+build_cli/
+build_gui/
+dist/
+dist_cli/
+dist_gui/
+packaging/windows/output/
+
 # Reviews (never committed)
 review*.md
