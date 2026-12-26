@@ -16,6 +16,11 @@ Application for comparing MySQL and PostgreSQL databases and viewing differences
 - Summary page `index.html` in every result directory: full run picture with
   per-table statuses, diff counts, links to detail reports, errors and
   composition mismatches.
+- `Only first error` option stops comparing after the first failed table;
+  tables not reached are marked `Skipped (fail_fast)` on the summary page.
+  The `Reports` / `Entities and others` checkboxes and the report-type radio
+  buttons are hidden from the UI (the engine never used them); config keys
+  are still accepted and round-tripped for compatibility.
 - GUI (PyQt5) and headless mode with exit codes.
 
 ## Requirements

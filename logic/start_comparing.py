@@ -50,13 +50,15 @@ def table_status(schema_count, data_count, error) -> str:
     """Human-readable per-table status for the index page (issue #102).
 
     schema_count is None when schema checking is disabled: such tables get
-    data-only wording instead of claiming full identity."""
+    data-only wording instead of claiming full identity. data_count is None
+    (with no error) means the table was never reached because fail_fast
+    stopped the run after an earlier failure."""
     if error is not None:
         return "Failed"
-    if schema_count and data_count:
-        return "Schema and data differ"
+    if data_count is None:
+        return "Skipped (fail_fast)"
     if schema_count:
-        return "Schema differs"
+        return "Schema and data differ" if data_count else "Schema differs"
     if data_count:
         return "Data differs"
     if schema_count is None:
@@ -145,28 +147,37 @@ def write_result_reports(
 
 def start(variables, progress_window=None) -> dict:
     """Starts headless comparing. Returns summary of comparison:
-    {'tables': {table: {'schema_diff_rows': int | None, 'data_diff_rows': int}},
+    {'tables': {table: {'schema_diff_rows': int | None, 'data_diff_rows': int | None}},
      'errors': {table: 'error message'},
      'inventory': {'missing_in_prod': [...], 'missing_in_test': [...],
                    'skipped_with_reason': {table: 'reason'},
                    'structure_drift': {table: 'reason'}}} — errors non-empty
     means some tables could not be compared (never confuse a failed run with
-    no diff); inventory exposes composition mismatches (issue #101)."""
+    no diff); inventory exposes composition mismatches (issue #101).
+    With fail_fast enabled (issue #103) the run stops after the first
+    failing table: not-yet-processed tables get None counts and no error."""
     logger: logging.Logger = variables.sql_variables.logger
     tables = variables.sql_variables.tables.get_compare()
     check_schema = variables.default_values.checks_customization.get("check_schema")
+    fail_fast = variables.default_values.checks_customization.get("fail_fast")
     errors: dict = {}
     if check_schema:
         metadata_comparing_time, schema_counts, schema_errors = check_tables_metadata(
-            variables, tables, progress_window
+            variables, tables, progress_window, fail_fast
         )
         errors.update(schema_errors)
     else:
         logger.info("Schema checking disabled...")
         metadata_comparing_time, schema_counts, schema_errors = timedelta(0), {}, {}
-    data_comparing_time, data_counts, data_errors = check_tables_data(
-        variables, tables, progress_window
-    )
+    if fail_fast and errors:
+        logger.warning(
+            "fail_fast is enabled, comparing stopped after first error; data comparing skipped"
+        )
+        data_comparing_time, data_counts, data_errors = timedelta(0), {}, {}
+    else:
+        data_comparing_time, data_counts, data_errors = check_tables_data(
+            variables, tables, progress_window, fail_fast
+        )
     errors.update(data_errors)
     logger.info(f"Comparing task finished takes {metadata_comparing_time + data_comparing_time}")
     inventory = write_result_reports(
@@ -191,9 +202,10 @@ def start(variables, progress_window=None) -> dict:
     }
 
 
-def check_tables_metadata(variables, tables, progress_window):
+def check_tables_metadata(variables, tables, progress_window, fail_fast=False):
     """Method compares table's metadata.
-    Returns (elapsed timedelta, {table: diff rows count}, {table: error message})"""
+    Returns (elapsed timedelta, {table: diff rows count}, {table: error message}).
+    With fail_fast the loop stops after the first failed table."""
     logger: logging.Logger = variables.sql_variables.logger
     if not tables:
         logger.warning("Tables list is empty, there is nothing to compare...")
@@ -207,6 +219,9 @@ def check_tables_metadata(variables, tables, progress_window):
         schema_counts[table] = check_table_metadata(
             table, tables, variables, progress_window, errors
         )
+        if fail_fast and errors:
+            logger.warning("fail_fast is enabled, schema comparing stopped after %s", table)
+            break
     schema_comparing_time = datetime.now(timezone.utc) - schema_start_time
     logger.info(f"Comparing of schemas finished in {schema_comparing_time}")
     if progress_window is not None:
@@ -238,9 +253,10 @@ def check_table_metadata(table, tables, variables, progress_window, errors) -> i
     return count
 
 
-def check_tables_data(variables, tables, progress_window):
+def check_tables_data(variables, tables, progress_window, fail_fast=False):
     """Method compares table's data.
-    Returns (elapsed timedelta, {table: diff rows count}, {table: error message})"""
+    Returns (elapsed timedelta, {table: diff rows count}, {table: error message}).
+    With fail_fast the loop stops after the first failed table."""
     logger: logging.Logger = variables.sql_variables.logger
     if not tables:
         logger.warning("Tables list is empty, there is nothing to compare...")
@@ -252,6 +268,9 @@ def check_tables_data(variables, tables, progress_window):
     errors: dict = {}
     for table in tables:
         data_counts[table] = check_table_data(table, tables, variables, progress_window, errors)
+        if fail_fast and errors:
+            logger.warning("fail_fast is enabled, data comparing stopped after %s", table)
+            break
     data_comparing_time = datetime.now(timezone.utc) - data_start_time
     logger.info(f"Comparing of data finished in {data_comparing_time}")
     if progress_window is not None:

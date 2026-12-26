@@ -94,9 +94,9 @@ def test_sql_credentials_comma_joined_back_to_string(qtbot):
     assert not isinstance(credentials.host, list)
 
 
-def test_uielements_smoke_and_toggle():
-    """UIElements constructs with default state; unchecking check_entities
-    disables dependent check_reports"""
+def test_uielements_smoke_and_hidden_options():
+    """UIElements constructs with default state; dead options (issue #103)
+    are kept for config round-trip but stay out of the main grid"""
     elements = UIElements()
     check_schema = elements.checkboxes.get("check_schema")
     check_entities = elements.checkboxes.get("check_entities")
@@ -104,5 +104,6 @@ def test_uielements_smoke_and_toggle():
     assert check_schema is not None and check_entities is not None
     assert check_reports is not None
     assert check_schema.isChecked()
-    check_entities.setChecked(False)
-    assert not check_reports.isEnabled()
+    for widget in (check_entities, check_reports, *elements.radio_buttons.values()):
+        assert elements.positions.grid.indexOf(widget) == -1
+    assert elements.positions.grid.indexOf(check_schema) != -1
