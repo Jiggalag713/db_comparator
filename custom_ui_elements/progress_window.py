@@ -39,6 +39,8 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
     data_label_changed = pyqtSignal(str)
     result_label_changed = pyqtSignal(str)
     result_label_linkified = pyqtSignal(bool)
+    inventory_label_changed = pyqtSignal(str)
+    inventory_label_linkified = pyqtSignal(bool)
 
     def __init__(self, variables: Variables, check_schema: bool):
         super().__init__()
@@ -52,6 +54,7 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
         self.schema_label: QLabel = QLabel()
         self.data_label: QLabel = QLabel()
         self.result_label: QLabel = QLabel()
+        self.inventory_label: QLabel = QLabel()
         self.btn_ok: QPushButton = QPushButton("OK")
         self.btn_ok.setEnabled(False)
         if isinstance(self.btn_ok, QPushButton):
@@ -66,7 +69,8 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
         grid.addWidget(self.progress_data, 2, 1, 1, 1)
         grid.addWidget(self.data_label, 3, 0, 1, 2)
         grid.addWidget(self.result_label, 4, 0, 1, 2)
-        grid.addWidget(self.btn_ok, 5, 1, 1, 2)
+        grid.addWidget(self.inventory_label, 5, 0, 1, 2)
+        grid.addWidget(self.btn_ok, 6, 1, 1, 2)
         self.visible_schema_progress_bar(check_schema, schema_checking)
         self.connect_signals()
         self.comparing_thread = ComparingThread(variables, self)
@@ -83,6 +87,8 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
         self.data_label_changed.connect(self.data_label.setText)
         self.result_label_changed.connect(self.result_label.setText)
         self.result_label_linkified.connect(self.result_label.setOpenExternalLinks)
+        self.inventory_label_changed.connect(self.inventory_label.setText)
+        self.inventory_label_linkified.connect(self.inventory_label.setOpenExternalLinks)
 
     def visible_schema_progress_bar(self, check_schema, schema_checking) -> None:
         """Make visible schema label and progress bar"""
@@ -119,6 +125,11 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
         """Thread-safe result label update from comparing thread"""
         self.result_label_linkified.emit(link)
         self.result_label_changed.emit(message)
+
+    def set_inventory_label(self, message: str, link: bool) -> None:
+        """Thread-safe inventory label update from comparing thread"""
+        self.inventory_label_linkified.emit(link)
+        self.inventory_label_changed.emit(message)
 
     def ok_pressed(self):
         """Method closes progress window by pressing button"""

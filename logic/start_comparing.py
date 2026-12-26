@@ -6,7 +6,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
-from helpers.helper import write_to_file
+from helpers.helper import write_inventory_report, write_to_file
 
 
 def write_summary(variables, summary) -> str:
@@ -19,11 +19,37 @@ def write_summary(variables, summary) -> str:
     return summary_path
 
 
+def build_inventory(tables_store) -> dict:
+    """Builds the table composition section of the summary (issue #101):
+    missing_in_prod/missing_in_test — tables absent on one side,
+    skipped_with_reason — hard-excluded because of different structures,
+    structure_drift — explicitly included tables with different structures
+    (they stay in comparing by user request but are reported)."""
+    return {
+        "missing_in_prod": sorted(tables_store.missing_in_prod),
+        "missing_in_test": sorted(tables_store.missing_in_test),
+        "skipped_with_reason": dict(sorted(tables_store.hard_excluded.items())),
+        "structure_drift": dict(sorted(tables_store.structure_drift.items())),
+    }
+
+
+def publish_inventory_link(progress_window, inventory_report) -> None:
+    """Publishes the inventory report link to the dedicated GUI label so it
+    never displaces the per-table result links"""
+    report_uri = quote(str(inventory_report).replace("\\", "/"))
+    link = f'<a href="file:///{report_uri}">{inventory_report}</a>'
+    progress_window.set_inventory_label(f" Table inventory wrote to {link}", True)
+
+
 def start(variables, progress_window=None) -> dict:
     """Starts headless comparing. Returns summary of comparison:
     {'tables': {table: {'schema_diff_rows': int | None, 'data_diff_rows': int}},
-     'errors': {table: 'error message'}} — errors non-empty means some
-    tables could not be compared (never confuse a failed run with no diff)."""
+     'errors': {table: 'error message'},
+     'inventory': {'missing_in_prod': [...], 'missing_in_test': [...],
+                   'skipped_with_reason': {table: 'reason'},
+                   'structure_drift': {table: 'reason'}}} — errors non-empty
+    means some tables could not be compared (never confuse a failed run with
+    no diff); inventory exposes composition mismatches (issue #101)."""
     logger: logging.Logger = variables.sql_variables.logger
     tables = variables.sql_variables.tables.get_compare()
     check_schema = variables.default_values.checks_customization.get("check_schema")
@@ -41,6 +67,12 @@ def start(variables, progress_window=None) -> dict:
     )
     errors.update(data_errors)
     logger.info(f"Comparing task finished takes {metadata_comparing_time + data_comparing_time}")
+    inventory = build_inventory(variables.sql_variables.tables)
+    inventory_report = write_inventory_report(
+        inventory, variables.system_config.directories.result_dir, logger
+    )
+    if progress_window is not None and any(inventory.values()):
+        publish_inventory_link(progress_window, inventory_report)
     return {
         "tables": {
             table: {
@@ -50,6 +82,7 @@ def start(variables, progress_window=None) -> dict:
             for table in tables
         },
         "errors": errors,
+        "inventory": inventory,
     }
 
 

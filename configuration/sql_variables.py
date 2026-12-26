@@ -84,12 +84,18 @@ class SqlVariables:
 
 
 @dataclass
-class Tables:
-    """Class intended for included and excluded tables"""
+class Tables:  # pylint: disable=too-many-instance-attributes
+    """Class intended for included and excluded tables.
+
+    All fields describe the composition state of one comparison run and
+    belong together (issue #101 added inventory stores)."""
 
     included: Dict = field(default_factory=lambda: {})
     excluded: Dict = field(default_factory=lambda: {})
     hard_excluded: Dict = field(default_factory=lambda: {})
+    structure_drift: Dict = field(default_factory=lambda: {})
+    missing_in_prod: List = field(default_factory=lambda: [])
+    missing_in_test: List = field(default_factory=lambda: [])
     all: Dict = field(default_factory=lambda: {})
     to_compare: List = field(default_factory=lambda: [])
 
