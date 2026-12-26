@@ -13,6 +13,9 @@ Application for comparing MySQL and PostgreSQL databases and viewing differences
   structures and explicitly included tables with different structures are
   reported in `summary.json` (`inventory` section) and `inventory.html`
   instead of being silently dropped.
+- Summary page `index.html` in every result directory: full run picture with
+  per-table statuses, diff counts, links to detail reports, errors and
+  composition mismatches.
 - GUI (PyQt5) and headless mode with exit codes.
 
 ## Requirements
@@ -59,8 +62,8 @@ See example configs in `resources/properties/integration_tests`
 To compare PostgreSQL instead of MySQL, set `prod.engine` and `test.engine`
 to `postgres` (default is `mysql`).
 
-Results (HTML reports, `inventory.html` and `summary.json`) are written to the result
-directory (see `configuration/directories.py`).
+Results (the `index.html` summary page, HTML reports, `inventory.html` and
+`summary.json`) are written to the result directory (see `configuration/directories.py`).
 
 ## Development
 

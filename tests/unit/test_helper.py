@@ -3,7 +3,7 @@
 import logging
 import os
 
-from helpers.helper import safe_file_stem, write_inventory_report, write_to_file
+from helpers.helper import safe_file_stem, write_index_report, write_inventory_report, write_to_file
 
 LOGGER = logging.getLogger("test_helper")
 
@@ -97,3 +97,113 @@ def test_write_inventory_report_clean(tmp_path):
     assert "matching structures" in content
     assert "Missing in prod" not in content
     assert "Skipped from comparing" not in content
+
+
+def make_index(inventory, rows, errors=None, check_schema=True):
+    """Builds full index data for write_index_report tests"""
+    return {
+        "generated": "2026-01-01 00:00:00 UTC",
+        "check_schema": check_schema,
+        "comparing_time": "0:00:01",
+        "totals": {"tables": len(rows), "with_diffs": 0, "errors": len(errors or {})},
+        "rows": rows,
+        "errors": errors or {},
+        "inventory": inventory,
+    }
+
+
+def test_write_index_report_escapes_table_names(tmp_path):
+    """Index page must escape table names coming from the database (#102)"""
+    index: dict = make_index(
+        {
+            "missing_in_prod": [],
+            "missing_in_test": [],
+            "skipped_with_reason": {},
+            "structure_drift": {},
+        },
+        [
+            {
+                "table": "ghost<table>",
+                "status": "Identical",
+                "schema_diff_rows": 0,
+                "data_diff_rows": 0,
+                "schema_link": None,
+                "data_link": None,
+            }
+        ],
+    )
+    written = write_index_report(index, f"{tmp_path}{os.sep}", LOGGER)
+    assert written == f"{tmp_path}{os.sep}index.html"
+    content = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert "ghost&lt;table&gt;" in content
+    assert "<td>ghost<table>" not in content
+    assert "&mdash;" in content
+
+
+def test_write_index_report_composition_and_errors(tmp_path):
+    """Index renders composition mismatches, error block and links (#102)"""
+    index: dict = make_index(
+        {
+            "missing_in_prod": ["ghost"],
+            "missing_in_test": [],
+            "skipped_with_reason": {"drifted": "Uniq columns"},
+            "structure_drift": {},
+        },
+        [
+            {
+                "table": "first",
+                "status": "Failed",
+                "schema_diff_rows": 0,
+                "data_diff_rows": 0,
+                "schema_link": None,
+                "data_link": None,
+            }
+        ],
+        errors={"first": "RuntimeError: attach failed"},
+    )
+    write_index_report(index, f"{tmp_path}{os.sep}", LOGGER)
+    content = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert "Missing in prod" in content
+    assert "ghost" in content
+    assert "drifted (Uniq columns)" in content
+    assert "RuntimeError: attach failed" in content
+    assert '<a href="inventory.html">inventory.html</a>' in content
+    assert '<a href="metadata/first.html">schema</a>' not in content
+
+
+def test_write_index_report_schema_not_checked(tmp_path):
+    """Schema-disabled runs render n/a cells, data-only statuses and links (#102)"""
+    index: dict = make_index(
+        {
+            "missing_in_prod": [],
+            "missing_in_test": [],
+            "skipped_with_reason": {},
+            "structure_drift": {},
+        },
+        [
+            {
+                "table": "first",
+                "status": "Data identical (schema not checked)",
+                "schema_diff_rows": None,
+                "data_diff_rows": 0,
+                "schema_link": None,
+                "data_link": None,
+            },
+            {
+                "table": "second",
+                "status": "Data differs",
+                "schema_diff_rows": None,
+                "data_diff_rows": 2,
+                "schema_link": None,
+                "data_link": "data/second.html",
+            },
+        ],
+        check_schema=False,
+    )
+    write_index_report(index, f"{tmp_path}{os.sep}", LOGGER)
+    content = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert "<td>n/a</td>" in content
+    assert "Data identical (schema not checked)" in content
+    assert "Schema checking</th><td>disabled</td>" in content
+    assert '<a href="data/second.html">data</a>' in content
+    assert 'href="metadata/' not in content
