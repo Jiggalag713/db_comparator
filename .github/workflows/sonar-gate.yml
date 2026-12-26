@@ -6,6 +6,7 @@ on:
     branches: [main]
 
 permissions:
+  checks: read
   contents: read
 
 jobs:
@@ -17,6 +18,8 @@ jobs:
       - name: Check SonarCloud quality gate
         env:
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # SonarCloud analyzes this repository automatically (GitHub App),
@@ -28,42 +31,70 @@ jobs:
             pr_query="&pullRequest=${pr}"
           fi
           started_at="$(date -u +%Y-%m-%dT%H:%M:%S+0000)"
-          # Phase 1: wait for an automatic analysis of this run to land.
-          # The queue delay of this job may exceed the analysis time, so a
-          # fresh verdict may already exist: capture the top analysis date
-          # at start and accept both a newer analysis and an unchanged one
-          # after the wait (checked again via the gate verdict in phase 2).
-          initial=""
-          for attempt in $(seq 1 3); do
-            curl -sf "https://sonarcloud.io/api/project_analyses/search?project=${component}&ps=1${pr_query}" -o analyses.json || true
-            initial=$(python3 -c "import json,sys; analyses=json.load(open(sys.argv[1])).get('analyses',[]); print(analyses[0]['date'] if analyses else '')" analyses.json 2>/dev/null || echo '')
-            [ -n "${initial}" ] && break
-            sleep 5
-          done
-          for attempt in $(seq 1 20); do
-            curl -sf "https://sonarcloud.io/api/project_analyses/search?project=${component}&ps=1${pr_query}" -o analyses.json || true
-            latest=$(python3 -c "import json,sys; analyses=json.load(open(sys.argv[1])).get('analyses',[]); print(analyses[0]['date'] if analyses else '')" analyses.json 2>/dev/null || echo '')
-            rev=$(python3 -c "import json,sys; analyses=json.load(open(sys.argv[1])).get('analyses',[]); print(analyses[0].get('revision','') if analyses else '')" analyses.json 2>/dev/null || echo '')
-            echo "attempt ${attempt}: latest analysis ${latest:-none} (${rev:-no revision}), initial ${initial:-none}, started at ${started_at}"
-            if [ -n "${latest}" ] && [[ "${latest}" > "${started_at}" ]]; then
-              break
-            fi
-            # The analysis finished before this job started (runner queue
-            # delay) and nothing newer appeared - use the latest verdict,
-            # but only when it analyzed THIS commit. On pull_request events
-            # GITHUB_SHA is the merge commit, so the check stays disabled
-            # there and the regular wait below applies.
-            if [ "${attempt}" = "5" ] && [ -n "${latest}" ] && [ "${latest}" = "${initial}" ] \
-               && [ -n "${GITHUB_SHA:-}" ] && [ "${rev}" = "${GITHUB_SHA}" ]; then
-              echo "Analysis ${latest} of ${rev} predates this run and no newer one appeared; using its verdict"
-              break
-            fi
-            if [ "${attempt}" = "20" ]; then
-              echo "No analysis newer than this run appeared; using the latest available verdict"
-            fi
-            sleep 30
-          done
           query="projectKey=${component}${pr_query}"
+
+          if [ -n "${pr}" ]; then
+            # api/project_analyses/search ignores the pullRequest filter (it
+            # only ever lists branch analyses), so waiting there for a "new
+            # analysis" burned the full wait on every pull request. Wait on
+            # the SonarCloud check run of this exact head instead: it is
+            # created for every analyzed commit and flips to completed right
+            # when the analysis of this pull request lands.
+            for attempt in $(seq 1 20); do
+              sc_status=""
+              if [ -n "${HEAD_SHA:-}" ]; then
+                curl -sf -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+                  "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/check-runs?per_page=100" \
+                  -o checks.json || true
+                sc_status=$(python3 -c "import json,sys; runs=json.load(open(sys.argv[1])).get('check_runs',[]); sc=[r for r in runs if (r.get('app') or {}).get('slug') in ('sonarcloud','sonarqubecloud') or r.get('name','').startswith('SonarCloud')]; print(sc[0].get('status','') if sc else '')" checks.json 2>/dev/null || echo '')
+              fi
+              echo "attempt ${attempt}: sonarcloud check run ${sc_status:-unknown}, started at ${started_at}"
+              if [ "${sc_status}" = "completed" ]; then
+                break
+              fi
+              if [ "${attempt}" = "20" ]; then
+                echo "No completed SonarCloud analysis appeared; using the latest available verdict"
+              fi
+              sleep 30
+            done
+          else
+            # Phase 1 (push): wait for an automatic analysis of this run to
+            # land. The queue delay of this job may exceed the analysis time,
+            # so a fresh verdict may already exist: capture the top analysis
+            # date at start and accept both a newer analysis and an unchanged
+            # one after the wait (checked again via the gate verdict below).
+            initial=""
+            for attempt in $(seq 1 3); do
+              curl -sf "https://sonarcloud.io/api/project_analyses/search?project=${component}&ps=1${pr_query}" -o analyses.json || true
+              initial=$(python3 -c "import json,sys; analyses=json.load(open(sys.argv[1])).get('analyses',[]); print(analyses[0]['date'] if analyses else '')" analyses.json 2>/dev/null || echo '')
+              [ -n "${initial}" ] && break
+              sleep 5
+            done
+            for attempt in $(seq 1 20); do
+              curl -sf "https://sonarcloud.io/api/project_analyses/search?project=${component}&ps=1${pr_query}" -o analyses.json || true
+              latest=$(python3 -c "import json,sys; analyses=json.load(open(sys.argv[1])).get('analyses',[]); print(analyses[0]['date'] if analyses else '')" analyses.json 2>/dev/null || echo '')
+              rev=$(python3 -c "import json,sys; analyses=json.load(open(sys.argv[1])).get('analyses',[]); print(analyses[0].get('revision','') if analyses else '')" analyses.json 2>/dev/null || echo '')
+              echo "attempt ${attempt}: latest analysis ${latest:-none} (${rev:-no revision}), initial ${initial:-none}, started at ${started_at}"
+              if [ -n "${latest}" ] && [[ "${latest}" > "${started_at}" ]]; then
+                break
+              fi
+              # The analysis finished before this job started (runner queue
+              # delay) and nothing newer appeared - use the latest verdict,
+              # but only when it analyzed THIS commit. On pull_request events
+              # GITHUB_SHA is the merge commit, so the check stays disabled
+              # there and the regular wait below applies.
+              if [ "${attempt}" = "5" ] && [ -n "${latest}" ] && [ "${latest}" = "${initial}" ] \
+                 && [ -n "${GITHUB_SHA:-}" ] && [ "${rev}" = "${GITHUB_SHA}" ]; then
+                echo "Analysis ${latest} of ${rev} predates this run and no newer one appeared; using its verdict"
+                break
+              fi
+              if [ "${attempt}" = "20" ]; then
+                echo "No analysis newer than this run appeared; using the latest available verdict"
+              fi
+              sleep 30
+            done
+          fi
+
           # Phase 2: read the quality-gate status of the fresh analysis
           for attempt in $(seq 1 20); do
             curl -sf "https://sonarcloud.io/api/qualitygates/project_status?${query}" -o gate.json || true
