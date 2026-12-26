@@ -31,6 +31,11 @@ Application for comparing MySQL and PostgreSQL databases and viewing differences
 - GUI (PyQt5) and headless mode with exit codes (`--fail-on-diff` reports
   differences as exit 2 for cron/CI gates) and CSV export of differing rows
   (`--export-csv` / `Export CSV` checkbox, utf-8-sig).
+- The database engine (`mysql` / `postgres`) is selected per side (prod/test)
+  directly in the main window; the choice round-trips through saved configs.
+  Configs without an `engine` field default to `mysql`.
+- `File → Open Recent` remembers the last opened configuration files
+  (deduplicated, most recent first, capped at 6) between application runs.
 
 ## Requirements
 

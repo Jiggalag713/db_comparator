@@ -37,6 +37,7 @@ class SqlLabels:  # pylint: disable=too-few-public-methods
         self.user: QLabel = QLabel(f"{instance_type}.user")
         self.password: QLabel = QLabel(f"{instance_type}.password")
         self.base: QLabel = QLabel(f"{instance_type}.base")
+        self.engine: QLabel = QLabel(f"{instance_type}.engine")
         self.set_tooltips()
         self.prepare_labels()
 

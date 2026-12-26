@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from PyQt5.QtWidgets import QLineEdit
+from PyQt5.QtWidgets import QComboBox, QLineEdit
 
 from qt_support import SKIP_REASON, qapplication_supported
 
@@ -71,7 +71,12 @@ def test_included_typing_disables_excluded(qtbot):
 def test_sql_credentials_typing_updates_store(qtbot):
     """Typing into sql line edits updates credentials store"""
     widgets = SimpleNamespace(
-        host=QLineEdit(), port=QLineEdit(), user=QLineEdit(), password=QLineEdit(), base=QLineEdit()
+        host=QLineEdit(),
+        port=QLineEdit(),
+        user=QLineEdit(),
+        password=QLineEdit(),
+        base=QLineEdit(),
+        engine=QComboBox(),
     )
     credentials = SimpleNamespace()
     configuration = make_configuration(Variables())
@@ -85,7 +90,12 @@ def test_sql_credentials_typing_updates_store(qtbot):
 def test_sql_credentials_comma_joined_back_to_string(qtbot):
     """Comma-separated credential input is stored as a single string"""
     widgets = SimpleNamespace(
-        host=QLineEdit(), port=QLineEdit(), user=QLineEdit(), password=QLineEdit(), base=QLineEdit()
+        host=QLineEdit(),
+        port=QLineEdit(),
+        user=QLineEdit(),
+        password=QLineEdit(),
+        base=QLineEdit(),
+        engine=QComboBox(),
     )
     credentials = SimpleNamespace()
     configuration = make_configuration(Variables())
@@ -93,6 +103,24 @@ def test_sql_credentials_comma_joined_back_to_string(qtbot):
     qtbot.keyClicks(widgets.host, "a,b")
     assert credentials.host == "a,b"
     assert not isinstance(credentials.host, list)
+
+
+def test_engine_combobox_updates_credentials():
+    """Choosing an engine in the combobox updates credentials (issue #109)"""
+    widgets = SimpleNamespace(
+        host=QLineEdit(),
+        port=QLineEdit(),
+        user=QLineEdit(),
+        password=QLineEdit(),
+        base=QLineEdit(),
+        engine=QComboBox(),
+    )
+    widgets.engine.addItems(["mysql", "postgres"])
+    credentials = SimpleNamespace(engine="mysql")
+    configuration = make_configuration(Variables())
+    configuration.connect_sql_related_line_edits(widgets, credentials)
+    widgets.engine.setCurrentText("postgres")
+    assert credentials.engine == "postgres"
 
 
 def test_uielements_smoke_and_hidden_options():

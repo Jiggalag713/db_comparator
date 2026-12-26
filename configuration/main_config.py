@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass, field
 
-from PyQt5.QtWidgets import QCheckBox, QRadioButton, QLineEdit, QLabel
+from PyQt5.QtWidgets import QCheckBox, QComboBox, QRadioButton, QLineEdit, QLabel
 
 from configuration.ui_config import UIElements
 from configuration.variables import Variables
@@ -59,6 +59,9 @@ class Configuration:
         instance.base.textChanged.connect(
             lambda: self.set_sql_related_value(instance, credentials, "base")
         )
+        instance.engine.currentTextChanged.connect(
+            lambda: self.set_sql_related_value(instance, credentials, "engine")
+        )
 
     def connect_other_line_edits(self, included_tables, excluded_tables, excluded_columns) -> None:
         """Connects another line_edits with appropriate internal classes attributes"""
@@ -81,6 +84,8 @@ class Configuration:
         if item == "password" and hasattr(widget, "text"):
             # Commas are legal password characters — never list-transform them (U15)
             value = widget.text().strip()
+        elif item == "engine":
+            value = widget.currentText() if widget is not None else ""
         else:
             value = self.transform_text(widget)
             if isinstance(value, list):
@@ -185,18 +190,30 @@ class Configuration:
             for key in instance_line_edits.__dict__.keys():
                 line_edit = instance_line_edits.__dict__.get(key)
                 line_edit_value = creds.__dict__.get(key)
-                if isinstance(line_edit, QLineEdit):
-                    line_edit.setText(str(line_edit_value) if line_edit_value is not None else "")
-                    label = instance_labels.__dict__.get(key)
-                    if "base" in key and isinstance(label, QLabel):
-                        if line_edit_value:
-                            line_edit.show()
-                            label.show()
-                        else:
-                            line_edit.hide()
-                            label.hide()
+                if isinstance(line_edit, QComboBox):
+                    self.load_engine_combobox(line_edit, line_edit_value)
+                elif isinstance(line_edit, QLineEdit):
+                    self.load_credential_line_edit(key, line_edit, line_edit_value, instance_labels)
         else:
             self.logger.error("Instance type error. ER: SqlAlchemyHelper, AR: %s", type(instance))
+
+    @staticmethod
+    def load_engine_combobox(combobox: QComboBox, line_edit_value) -> None:
+        """Selects the configured engine in a combobox, mysql when unknown"""
+        index = combobox.findText(str(line_edit_value or "mysql"))
+        combobox.setCurrentIndex(index if index >= 0 else 0)
+
+    @staticmethod
+    def load_credential_line_edit(key, line_edit: QLineEdit, line_edit_value, label) -> None:
+        """Fills one credential line edit and toggles base visibility"""
+        line_edit.setText(str(line_edit_value) if line_edit_value is not None else "")
+        if "base" in key and isinstance(label, QLabel):
+            if line_edit_value:
+                line_edit.show()
+                label.show()
+            else:
+                line_edit.hide()
+                label.hide()
 
     def load_another_line_edits(self):
         """Loads values from internal objects to ui line edits"""
