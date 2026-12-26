@@ -9,8 +9,9 @@ Application for comparing MySQL and PostgreSQL databases and viewing differences
 - Schema comparison via `information_schema` (configurable column set).
 - Data comparison via [duckdb](https://duckdb.org) — symmetric row diff (`EXCEPT`-based, `NULL`-safe, spill-to-disk for large tables).
 - HTML report per table (Jinja2, autoescaped) + `summary.json` with per-table diff row counts.
-- Table inventory: tables missing in prod/test and tables skipped for different
-  structures are reported in `summary.json` (`inventory` section) and `inventory.html`
+- Table inventory: tables missing in prod/test, tables skipped for different
+  structures and explicitly included tables with different structures are
+  reported in `summary.json` (`inventory` section) and `inventory.html`
   instead of being silently dropped.
 - GUI (PyQt5) and headless mode with exit codes.
 

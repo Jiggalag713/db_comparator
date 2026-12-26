@@ -49,6 +49,10 @@ class FakeProgressWindow:
         """Records result label call"""
         self.calls.append(("result_label", link))
 
+    def set_inventory_label(self, _message, link):
+        """Records inventory label call"""
+        self.calls.append(("inventory_label", link))
+
 
 def make_variables(result_dir, result):
     """Builds variables mock with predefined comparison result"""
@@ -63,6 +67,7 @@ def make_variables(result_dir, result):
                 missing_in_prod=[],
                 missing_in_test=[],
                 hard_excluded={},
+                structure_drift={},
             ),
             columns=SimpleNamespace(excluded=[]),
             compare_table_metadata=lambda table, columns: result,
@@ -200,7 +205,12 @@ def test_start_returns_summary(tmp_path):
     assert summary == {
         "tables": {"first": {"schema_diff_rows": 1, "data_diff_rows": 1}},
         "errors": {},
-        "inventory": {"missing_in_prod": [], "missing_in_test": [], "skipped_with_reason": {}},
+        "inventory": {
+            "missing_in_prod": [],
+            "missing_in_test": [],
+            "skipped_with_reason": {},
+            "structure_drift": {},
+        },
     }
 
 
@@ -213,7 +223,12 @@ def test_start_summary_schema_disabled(tmp_path):
     assert summary == {
         "tables": {"first": {"schema_diff_rows": None, "data_diff_rows": 1}},
         "errors": {},
-        "inventory": {"missing_in_prod": [], "missing_in_test": [], "skipped_with_reason": {}},
+        "inventory": {
+            "missing_in_prod": [],
+            "missing_in_test": [],
+            "skipped_with_reason": {},
+            "structure_drift": {},
+        },
     }
 
 
@@ -224,7 +239,12 @@ def test_start_summary_empty_diff(tmp_path):
     assert summary == {
         "tables": {"first": {"schema_diff_rows": 0, "data_diff_rows": 0}},
         "errors": {},
-        "inventory": {"missing_in_prod": [], "missing_in_test": [], "skipped_with_reason": {}},
+        "inventory": {
+            "missing_in_prod": [],
+            "missing_in_test": [],
+            "skipped_with_reason": {},
+            "structure_drift": {},
+        },
     }
 
 
@@ -234,11 +254,13 @@ def test_start_returns_inventory(tmp_path):
     variables.sql_variables.tables.missing_in_prod = ["only_on_test_side"]
     variables.sql_variables.tables.missing_in_test = ["only_on_prod_side"]
     variables.sql_variables.tables.hard_excluded = {"drifted": "Uniq columns for table drifted"}
+    variables.sql_variables.tables.structure_drift = {"inc": "Uniq columns for table inc"}
     summary = start(variables, None)
     assert summary["inventory"] == {
         "missing_in_prod": ["only_on_test_side"],
         "missing_in_test": ["only_on_prod_side"],
         "skipped_with_reason": {"drifted": "Uniq columns for table drifted"},
+        "structure_drift": {"inc": "Uniq columns for table inc"},
     }
 
 
@@ -253,12 +275,12 @@ def test_start_writes_inventory_report(tmp_path):
 
 
 def test_start_reports_inventory_link(tmp_path):
-    """Progress window receives the inventory link when composition differs (#101)"""
+    """Dedicated inventory label receives the link when composition differs (#101)"""
     variables = make_variables(tmp_path, ([], []))
     variables.sql_variables.tables.hard_excluded = {"drifted": "reason"}
     progress = FakeProgressWindow()
     start(variables, progress)
-    assert ("result_label", True) in progress.calls
+    assert ("inventory_label", True) in progress.calls
 
 
 def test_start_no_inventory_link_when_clean(tmp_path):
@@ -266,6 +288,7 @@ def test_start_no_inventory_link_when_clean(tmp_path):
     variables = make_variables(tmp_path, ([], []))
     progress = FakeProgressWindow()
     start(variables, progress)
+    assert ("inventory_label", True) not in progress.calls
     assert ("result_label", True) not in progress.calls
 
 

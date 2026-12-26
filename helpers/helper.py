@@ -95,7 +95,16 @@ INVENTORY_TEMPLATE = Environment(autoescape=True).from_string(
     "{% endfor %}"
     "</table>\n"
     "{% endif %}"
-    "{% if not (missing_in_prod or missing_in_test or skipped_with_reason) %}"
+    "{% if structure_drift %}"
+    "<h2>Included with different structure (compared anyway)</h2>\n"
+    "<table>\n"
+    "<tr><th>Table</th><th>Reason</th></tr>\n"
+    "{% for table, reason in structure_drift.items() %}"
+    "<tr><td>{{ table }}</td><td>{{ reason }}</td></tr>\n"
+    "{% endfor %}"
+    "</table>\n"
+    "{% endif %}"
+    "{% if not (missing_in_prod or missing_in_test or skipped_with_reason or structure_drift) %}"
     "<p>All compared tables are present in both databases and have matching structures.</p>\n"
     "{% endif %}"
     "</body>\n"
@@ -106,9 +115,11 @@ INVENTORY_TEMPLATE = Environment(autoescape=True).from_string(
 def write_inventory_report(inventory, result_dir, logger) -> str:
     """Writes the table inventory (composition mismatches) to inventory.html.
 
-    Inventory keys: missing_in_prod, missing_in_test (sorted table name lists)
-    and skipped_with_reason ({table: reason}) for tables excluded because of
-    different structures. Returns the written report path."""
+    Inventory keys: missing_in_prod, missing_in_test (sorted table name lists),
+    skipped_with_reason ({table: reason}) for tables excluded because of
+    different structures and structure_drift ({table: reason}) for explicitly
+    included tables compared despite different structures. Returns the
+    written report path."""
     result_file = f"{result_dir}inventory.html"
     with open(result_file, "w", encoding="utf-8") as file:
         file.write(INVENTORY_TEMPLATE.render(**inventory))

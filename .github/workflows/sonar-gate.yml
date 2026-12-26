@@ -40,23 +40,39 @@ jobs:
             # the SonarCloud check run of this exact head instead: it is
             # created for every analyzed commit and flips to completed right
             # when the analysis of this pull request lands.
+            fresh="no"
             for attempt in $(seq 1 20); do
               sc_status=""
+              http_code="0"
               if [ -n "${HEAD_SHA:-}" ]; then
-                curl -sf -H "Authorization: Bearer ${GITHUB_TOKEN}" \
-                  "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/check-runs?per_page=100" \
-                  -o checks.json || true
+                http_code="$(curl -s -o checks.json -w '%{http_code}' \
+                  -H "Authorization: Bearer ${GITHUB_TOKEN}" \
+                  "https://api.github.com/repos/${GITHUB_REPOSITORY}/commits/${HEAD_SHA}/check-runs?per_page=100" || true)"
+                if [ -z "${http_code}" ]; then
+                  http_code="0"
+                fi
+                if [ "${http_code}" = "404" ]; then
+                  # Fork pull request: the head SHA lives in the fork
+                  # repository, so the base-repo check-runs API cannot see it
+                  # and freshness cannot be proven. Fall back to the latest
+                  # available PR-dimension verdict (phase 2 below).
+                  echo "Check runs for the head SHA are not visible here (fork pull request?); using the latest available verdict"
+                  fresh="fallback"
+                  break
+                fi
                 sc_status=$(python3 -c "import json,sys; runs=json.load(open(sys.argv[1])).get('check_runs',[]); sc=[r for r in runs if (r.get('app') or {}).get('slug') in ('sonarcloud','sonarqubecloud') or r.get('name','').startswith('SonarCloud')]; print(sc[0].get('status','') if sc else '')" checks.json 2>/dev/null || echo '')
               fi
-              echo "attempt ${attempt}: sonarcloud check run ${sc_status:-unknown}, started at ${started_at}"
+              echo "attempt ${attempt}: sonarcloud check run ${sc_status:-unknown} (http ${http_code}), started at ${started_at}"
               if [ "${sc_status}" = "completed" ]; then
+                fresh="yes"
                 break
-              fi
-              if [ "${attempt}" = "20" ]; then
-                echo "No completed SonarCloud analysis appeared; using the latest available verdict"
               fi
               sleep 30
             done
+            if [ "${fresh}" = "no" ]; then
+              echo "No completed SonarCloud analysis appeared; refusing to use a possibly stale verdict"
+              exit 1
+            fi
           else
             # Phase 1 (push): wait for an automatic analysis of this run to
             # land. The queue delay of this job may exceed the analysis time,

@@ -53,6 +53,7 @@ def test_write_inventory_report_sections(tmp_path):
         "missing_in_prod": ["ghost<table>"],
         "missing_in_test": [],
         "skipped_with_reason": {"drifted": "Uniq columns for table drifted on host:base - b"},
+        "structure_drift": {},
     }
     written = write_inventory_report(inventory, result_dir, LOGGER)
     assert written == f"{result_dir}inventory.html"
@@ -63,12 +64,34 @@ def test_write_inventory_report_sections(tmp_path):
     assert "Missing in test" not in content
     assert "<td>drifted</td>" in content
     assert "Uniq columns" in content
+    assert "Included with different structure" not in content
+
+
+def test_write_inventory_report_structure_drift(tmp_path):
+    """Structure drift of explicitly included tables is rendered (#101)"""
+    result_dir = f"{tmp_path}{os.sep}"
+    inventory: dict = {
+        "missing_in_prod": [],
+        "missing_in_test": [],
+        "skipped_with_reason": {},
+        "structure_drift": {"inc": "Uniq columns for table inc on host:base - b"},
+    }
+    write_inventory_report(inventory, result_dir, LOGGER)
+    content = (tmp_path / "inventory.html").read_text(encoding="utf-8")
+    assert "Included with different structure" in content
+    assert "<td>inc</td>" in content
+    assert "Uniq columns" in content
 
 
 def test_write_inventory_report_clean(tmp_path):
     """Clean inventory renders the all-present note instead of empty sections"""
     result_dir = f"{tmp_path}{os.sep}"
-    inventory: dict = {"missing_in_prod": [], "missing_in_test": [], "skipped_with_reason": {}}
+    inventory: dict = {
+        "missing_in_prod": [],
+        "missing_in_test": [],
+        "skipped_with_reason": {},
+        "structure_drift": {},
+    }
     write_inventory_report(inventory, result_dir, LOGGER)
     content = (tmp_path / "inventory.html").read_text(encoding="utf-8")
     assert "matching structures" in content

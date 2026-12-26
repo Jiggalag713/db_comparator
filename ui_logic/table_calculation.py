@@ -62,7 +62,9 @@ class TableCalculation:
         self.calculate_excluded_columns()
 
     def validate_included_tables(self) -> None:
-        """Drops included tables missing from reflection (config typos, E7)."""
+        """Drops included tables missing from reflection (config typos, E7).
+        Explicitly included tables stay in comparing by user request, but
+        their structure drift is recorded for the inventory (#101)."""
         tables = self.sql_variables.tables
         known = list(tables.included)
         for table in known:
@@ -75,6 +77,21 @@ class TableCalculation:
                 tables.included.pop(table)
                 continue
             tables.included[table] = tables.all.get(table)
+            self.record_structure_drift(table)
+
+    def record_structure_drift(self, table) -> None:
+        """Records structure drift of an explicitly included table (#101):
+        the table is compared anyway, but the inventory must show the drift."""
+        prod = self.sql_variables.prod
+        test = self.sql_variables.test
+        if prod.tables.get(table) == test.tables.get(table):
+            return
+        reason = self.get_hard_excluded_reason(table, prod, test)
+        self.sql_variables.tables.structure_drift.update({table: reason})
+        self.logger.warning(
+            f"Table {table} has different structures between databases; "
+            f"it is included explicitly and will be compared anyway"
+        )
 
     def fulfill_include_tables(self) -> None:
         """Fulfills included_tables variable.
