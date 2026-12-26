@@ -26,15 +26,26 @@ def test_get_common_tables(table_calculation):
     assert actual == expected, get_error_text(actual, expected)
 
 
+def test_get_common_tables_stores_missing(table_calculation):
+    """Unique tables land in missing_in_test / missing_in_prod stores (#101)"""
+    table_calculation.get_common_tables(
+        table_calculation.sql_variables.prod.tables, table_calculation.sql_variables.test.tables
+    )
+    tables = table_calculation.sql_variables.tables
+    assert tables.missing_in_test == ["first"], get_error_text(tables.missing_in_test, ["first"])
+    assert tables.missing_in_prod == ["fourth"], get_error_text(tables.missing_in_prod, ["fourth"])
+
+
 def test_find_unique_tables(table_calculation, caplog):
-    """find_unique_tables logs warning with unique tables"""
+    """find_unique_tables logs warning with unique tables and returns them sorted"""
     prod_tables = set(table_calculation.sql_variables.prod.tables)
     test_tables = set(table_calculation.sql_variables.test.tables)
     with caplog.at_level(logging.WARNING):
-        table_calculation.find_unique_tables(
+        returned = table_calculation.find_unique_tables(
             prod_tables, test_tables, table_calculation.sql_variables.prod
         )
     assert "first" in caplog.text, get_error_text(caplog.text, "first")
+    assert returned == ["first"], get_error_text(returned, ["first"])
 
 
 def test_calculate_includes_excludes(table_calculation):
@@ -109,13 +120,14 @@ def test_validate_included_tables_drops_unknown(caplog):
 
 
 def test_find_unique_tables_no_unique_no_warning(table_calculation, caplog):
-    """No warning is logged when there are no unique tables"""
+    """No warning is logged and empty list returned when there are no unique tables"""
     tables = set(table_calculation.sql_variables.prod.tables)
     with caplog.at_level(logging.WARNING):
-        table_calculation.find_unique_tables(
+        returned = table_calculation.find_unique_tables(
             tables, set(tables), table_calculation.sql_variables.prod
         )
     assert not [record for record in caplog.records if record.levelno >= logging.WARNING]
+    assert returned == []
 
 
 def test_get_tables_dict(table_calculation):

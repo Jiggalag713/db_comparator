@@ -90,6 +90,8 @@ class Tables:
     included: Dict = field(default_factory=lambda: {})
     excluded: Dict = field(default_factory=lambda: {})
     hard_excluded: Dict = field(default_factory=lambda: {})
+    missing_in_prod: List = field(default_factory=lambda: [])
+    missing_in_test: List = field(default_factory=lambda: [])
     all: Dict = field(default_factory=lambda: {})
     to_compare: List = field(default_factory=lambda: [])
 

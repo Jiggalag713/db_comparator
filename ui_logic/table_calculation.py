@@ -1,7 +1,7 @@
 """Module contains implementation of TableCalculation class, intended
 for calculating table lists"""
 
-from typing import Dict
+from typing import Dict, List
 
 from configuration.sql_variables import SqlVariables
 from configuration.variables import Variables
@@ -24,19 +24,26 @@ class TableCalculation:
         return tables
 
     def get_common_tables(self, prod, test) -> Dict:
-        """Returns dictionary of common tables with columns"""
+        """Returns dictionary of common tables with columns.
+
+        Composition is stored for the inventory report (#101): prod-only
+        tables go to tables.missing_in_test, test-only — to missing_in_prod."""
         prod_tables = set(prod.keys())
         test_tables = set(test.keys())
-        self.find_unique_tables(prod_tables, test_tables, self.sql_variables.prod)
-        self.find_unique_tables(test_tables, prod_tables, self.sql_variables.test)
+        self.sql_variables.tables.missing_in_test = self.find_unique_tables(
+            prod_tables, test_tables, self.sql_variables.prod
+        )
+        self.sql_variables.tables.missing_in_prod = self.find_unique_tables(
+            test_tables, prod_tables, self.sql_variables.test
+        )
         common_tables = {}
         for table in list(prod_tables & test_tables):
             common_tables.update({table: prod.get(table)})
         return common_tables
 
-    def find_unique_tables(self, first, second, instance) -> None:
-        """Calculates unique tables for first instance"""
-        unique = first - second
+    def find_unique_tables(self, first, second, instance) -> List:
+        """Calculates unique tables for first instance, logs and returns them sorted"""
+        unique = sorted(first - second)
         if unique:
             host = instance.credentials.host
             base = instance.credentials.base
@@ -44,6 +51,7 @@ class TableCalculation:
                 f"There is some unique tables for {host}:{base} - "
                 f'{", ".join(unique)} excluded from any comparing'
             )
+        return unique
 
     def calculate_includes_excludes(self) -> None:
         """Calculates included and excluded tables"""
