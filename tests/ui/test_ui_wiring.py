@@ -8,6 +8,7 @@ from PyQt5.QtWidgets import QLineEdit
 
 from qt_support import SKIP_REASON, qapplication_supported
 
+from configuration.advanced_ui_config import UIElements as AdvancedUIElements
 from configuration.main_config import Configuration
 from configuration.ui_config import UIElements
 from configuration.variables import Variables
@@ -107,3 +108,35 @@ def test_uielements_smoke_and_hidden_options():
     for widget in (check_entities, check_reports, *elements.radio_buttons.values()):
         assert elements.positions.grid.indexOf(widget) == -1
     assert elements.positions.grid.indexOf(check_schema) != -1
+
+
+def test_advanced_window_hides_dead_fields():
+    """Advanced window: dead constants (issue #103) are kept for config
+    round-trip but stay out of the advanced grid"""
+    advanced = AdvancedUIElements()
+    line_edits = advanced.line_edits
+    labels = advanced.labels
+    grid = advanced.positions.grid
+    hidden_edits = (
+        "comparing_step",
+        "depth_report_check",
+        "retry_attempts",
+        "table_timeout",
+        "strings_amount",
+        "path_to_logs",
+    )
+    hidden_labels = (
+        labels.number_labels.get("comparing_step_label"),
+        labels.number_labels.get("depth_report_check_label"),
+        labels.number_labels.get("retry_attempts_label"),
+        labels.number_labels.get("table_timeout_label"),
+        labels.number_labels.get("strings_amount_label"),
+        labels.text_labels.get("path_to_logs_label"),
+    )
+    for edit in hidden_edits:
+        assert grid.indexOf(getattr(line_edits, edit)) == -1
+    for label in hidden_labels:
+        assert label is not None
+        assert grid.indexOf(label) == -1
+    assert grid.indexOf(line_edits.schema_columns) != -1
+    assert grid.indexOf(labels.text_labels.get("logging_level_label")) != -1
