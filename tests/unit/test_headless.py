@@ -28,7 +28,7 @@ def make_variables(result_dir, prod_warming_up=None):
     )
 
 
-def run_main(tmp_path, monkeypatch, variables, summary=None):
+def run_main(tmp_path, monkeypatch, variables, summary=None, extra_args=None):
     """Runs headless.main() with patched environment, returns exit code"""
     config_path = tmp_path / "config.json"
     config_path.write_text("{}", encoding="utf-8")
@@ -37,7 +37,9 @@ def run_main(tmp_path, monkeypatch, variables, summary=None):
     monkeypatch.setattr(
         headless, "start", lambda variables_: summary or {"tables": {}, "errors": {}}
     )
-    monkeypatch.setattr(sys, "argv", ["headless.py", "--config", str(config_path)])
+    monkeypatch.setattr(
+        sys, "argv", ["headless.py", "--config", str(config_path), *(extra_args or [])]
+    )
     return headless.main()
 
 
@@ -90,6 +92,87 @@ def test_main_fails_when_connection_fails(tmp_path, monkeypatch):
     written = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
     assert written["errors"]
     assert written["tables"] == {}
+
+
+def test_main_fail_on_diff_exits_two(tmp_path, monkeypatch):
+    """--fail-on-diff turns differences into exit code 2, summary still written (#106)"""
+    result_dir = tmp_path / "results"
+    result_dir.mkdir()
+    variables = make_variables(result_dir)
+    summary = {"tables": {"first": {"schema_diff_rows": 0, "data_diff_rows": 1}}, "errors": {}}
+    assert run_main(tmp_path, monkeypatch, variables, summary, ["--fail-on-diff"]) == 2
+    written = json.loads((result_dir / "summary.json").read_text(encoding="utf-8"))
+    assert written == summary
+
+
+def test_main_fail_on_diff_clean_run_exits_zero(tmp_path, monkeypatch):
+    """--fail-on-diff keeps exit 0 for identical databases"""
+    result_dir = tmp_path / "results"
+    result_dir.mkdir()
+    variables = make_variables(result_dir)
+    summary = {"tables": {"first": {"schema_diff_rows": 0, "data_diff_rows": 0}}, "errors": {}}
+    assert run_main(tmp_path, monkeypatch, variables, summary, ["--fail-on-diff"]) == 0
+
+
+def test_main_fail_on_diff_missing_tables_exits_two(tmp_path, monkeypatch):
+    """--fail-on-diff counts tables missing on either side as differences (#106)"""
+    result_dir = tmp_path / "results"
+    result_dir.mkdir()
+    variables = make_variables(result_dir)
+    summary = {
+        "tables": {"first": {"schema_diff_rows": 0, "data_diff_rows": 0}},
+        "errors": {},
+        "inventory": {"missing_in_prod": ["extra"], "missing_in_test": []},
+    }
+    assert run_main(tmp_path, monkeypatch, variables, summary, ["--fail-on-diff"]) == 2
+
+
+def test_main_fail_on_diff_errors_take_precedence(tmp_path, monkeypatch):
+    """Run errors exit 1 even with --fail-on-diff and differences present"""
+    result_dir = tmp_path / "results"
+    result_dir.mkdir()
+    variables = make_variables(result_dir)
+    summary = {
+        "tables": {"first": {"schema_diff_rows": 0, "data_diff_rows": 1}},
+        "errors": {"second": "duckdb.Error: attach failed"},
+    }
+    assert run_main(tmp_path, monkeypatch, variables, summary, ["--fail-on-diff"]) == 1
+
+
+def test_has_diffs_matrix():
+    """has_diffs treats nonzero counts and missing tables as differences"""
+    assert not headless.has_diffs({"tables": {}, "errors": {}})
+    assert not headless.has_diffs(
+        {"tables": {"t": {"schema_diff_rows": 0, "data_diff_rows": 0}}, "errors": {}}
+    )
+    assert headless.has_diffs(
+        {"tables": {"t": {"schema_diff_rows": 0, "data_diff_rows": 3}}, "errors": {}}
+    )
+    assert headless.has_diffs(
+        {"tables": {"t": {"schema_diff_rows": 2, "data_diff_rows": 0}}, "errors": {}}
+    )
+    assert not headless.has_diffs(
+        {"tables": {"t": {"schema_diff_rows": None, "data_diff_rows": 0}}, "errors": {}}
+    )
+    assert headless.has_diffs(
+        {
+            "tables": {"t": {"schema_diff_rows": 0, "data_diff_rows": 0}},
+            "errors": {},
+            "inventory": {"missing_in_prod": [], "missing_in_test": ["ghost"]},
+        }
+    )
+    assert not headless.has_diffs(
+        {
+            "tables": {"t": {"schema_diff_rows": 0, "data_diff_rows": 0}},
+            "errors": {},
+            "inventory": {
+                "missing_in_prod": [],
+                "missing_in_test": [],
+                "skipped_with_reason": {"t": "reason"},
+                "structure_drift": {"t": "reason"},
+            },
+        }
+    )
 
 
 def test_main_fails_on_empty_table_list(tmp_path, monkeypatch):
