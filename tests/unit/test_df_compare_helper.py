@@ -227,6 +227,26 @@ def test_attach_string_unknown_engine():
         df_compare_helper.attach_string(credentials)
 
 
+def test_attach_string_mysql_expands_env_password(monkeypatch):
+    """${VAR} in the password is expanded when building the ATTACH string."""
+    monkeypatch.setenv("SECRET_DB_PASS", "s3cret")
+    credentials = SimpleNamespace(
+        engine="mysql", host="h", port=3306, user="u", password="${SECRET_DB_PASS}", base="db"
+    )
+    attach = df_compare_helper.attach_string(credentials)
+    assert "s3cret" in attach
+    assert "${" not in attach
+
+
+def test_attach_string_postgres_expands_env_password(monkeypatch):
+    """libpq conninfo also expands ${VAR} passwords."""
+    monkeypatch.setenv("SECRET_DB_PASS", "s3cret")
+    credentials = SimpleNamespace(
+        engine="postgres", host="h", port=5432, user="u", password="${SECRET_DB_PASS}", base="db"
+    )
+    assert "password='s3cret'" in df_compare_helper.attach_string(credentials)
+
+
 def test_get_tables_diff_unsupported_engine_raises():
     """Unsupported engine must raise instead of returning an empty diff."""
     prod = SimpleNamespace(engine="oracle", host="h", port=1, user="u", password="p", base="db")
@@ -244,6 +264,28 @@ def test_get_tables_diff_attaching_failure_propagates(monkeypatch):
     test = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
     with pytest.raises(duckdb.Error):
         df_compare_helper.get_tables_diff(prod, test, "t1", ["a"], LOGGER)
+    assert fake_connection.closed
+
+
+def test_get_tables_diff_masks_password_in_attach_errors(monkeypatch):
+    """ATTACH failures must not leak the plaintext password (issue #108)."""
+    leak = duckdb.Error("Invalid connection string: mysql://u:s3cret@h:3306/db")
+
+    def raise_leak(_query):
+        """Simulate duckdb echoing the conninfo with the password."""
+        raise leak
+
+    fake_connection = FakeDuckConnection()
+    fake_connection.execute = raise_leak  # type: ignore[method-assign]
+    monkeypatch.setattr(duckdb, "connect", lambda: fake_connection)
+    prod = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="s3cret", base="db")
+    test = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="t-pass", base="db")
+    with pytest.raises(duckdb.Error) as excinfo:
+        df_compare_helper.get_tables_diff(prod, test, "t1", ["a"], LOGGER)
+    message = str(excinfo.value)
+    assert "s3cret" not in message
+    assert "t-pass" not in message
+    assert "***" in message
     assert fake_connection.closed
 
 

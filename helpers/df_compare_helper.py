@@ -7,6 +7,7 @@ from urllib.parse import quote
 import duckdb
 from sqlalchemy import text
 
+from helpers.credentials import expand_password, sanitize_message
 from helpers.sql_helper import normalize_engine
 
 IDENTIFIER_PATTERN = r"^[^\x00\r\n`]+$"
@@ -51,13 +52,14 @@ def attach_string(credentials) -> str:
     engine = normalize_engine(getattr(credentials, "engine", "mysql"))
     if engine == "mysql":
         user = quote(str(credentials.user), safe="")
-        password = quote(str(credentials.password), safe="")
+        password = quote(str(expand_password(credentials.password)), safe="")
         base = quote(str(credentials.base), safe="")
         return f"mysql://{user}:{password}@{credentials.host}:{credentials.port}/{base}"
     if engine == "postgres":
         return (
             f"host={_quote_libpq(credentials.host)} port={_quote_libpq(credentials.port)} "
-            f"user={_quote_libpq(credentials.user)} password={_quote_libpq(credentials.password)} "
+            f"user={_quote_libpq(credentials.user)} "
+            f"password={_quote_libpq(expand_password(credentials.password))} "
             f"dbname={_quote_libpq(credentials.base)}"
         )
     raise ValueError(f"Unsupported engine: {engine!r}, supported: {sorted(ATTACH_TYPES)}")
@@ -169,8 +171,17 @@ def _attach_databases(prod_credentials, test_credentials):
             f"ATTACH {_sql_string(attach_string(test_credentials))} AS {TEST_REF} "
             f"(TYPE {ATTACH_TYPES[test_engine]})"
         )
-    except Exception:
+    except Exception as error:
         connection.close()
+        error.args = (
+            sanitize_message(
+                str(error),
+                (
+                    expand_password(getattr(prod_credentials, "password", "")),
+                    expand_password(getattr(test_credentials, "password", "")),
+                ),
+            ),
+        )
         raise
     return connection
 

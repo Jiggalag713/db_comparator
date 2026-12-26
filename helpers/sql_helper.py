@@ -7,6 +7,8 @@ import sqlalchemy
 from sqlalchemy import create_engine, exc, text
 from sqlalchemy.engine import Engine, URL
 
+from helpers.credentials import expand_password
+
 
 class SqlAlchemyHelper:
     """Class implements work with SQL"""
@@ -48,7 +50,7 @@ class SqlAlchemyHelper:
                 URL.create(
                     dialect,
                     username=self.credentials.user,
-                    password=self.credentials.password,
+                    password=expand_password(self.credentials.password),
                     host=self.credentials.host,
                     port=port,
                     database=self.credentials.base,
@@ -70,7 +72,7 @@ class SqlAlchemyHelper:
                 URL.create(
                     dialect,
                     username=self.credentials.user,
-                    password=self.credentials.password,
+                    password=expand_password(self.credentials.password),
                     host=self.credentials.host,
                     port=port,
                 )

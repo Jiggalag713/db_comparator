@@ -1,6 +1,7 @@
 """Stores logic for headless comparing"""
 
 import argparse
+import getpass
 import json
 import sys
 from pathlib import Path
@@ -27,6 +28,11 @@ def get_args() -> argparse.Namespace:
         "--export-csv",
         action="store_true",
         help="Write CSV files with differing rows next to the HTML reports",
+    )
+    parser.add_argument(
+        "--ask-password",
+        action="store_true",
+        help="Prompt for database passwords instead of using config values",
     )
     return parser.parse_args()
 
@@ -104,6 +110,13 @@ def main() -> int:
     open_file(args.config, common_variables, console_logger)
     if args.export_csv:
         common_variables.default_values.checks_customization.update({"export_csv": True})
+    if args.ask_password:
+        prod_password = getpass.getpass("Prod database password: ")
+        test_password = getpass.getpass("Test database password: ")
+        if prod_password:
+            common_variables.sql_variables.prod.credentials.password = prod_password
+        if test_password:
+            common_variables.sql_variables.test.credentials.password = test_password
     try:
         common_variables.sql_variables.prod.warming_up()
         common_variables.sql_variables.test.warming_up()
