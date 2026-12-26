@@ -125,3 +125,97 @@ def write_inventory_report(inventory, result_dir, logger) -> str:
         file.write(INVENTORY_TEMPLATE.render(**inventory))
     logger.info(f"Table inventory saved to {result_file}")
     return result_file
+
+
+INDEX_TEMPLATE = Environment(autoescape=True).from_string(
+    "<!DOCTYPE html>\n"
+    "<html>\n"
+    "<head>\n"
+    '<meta charset="utf-8">\n'
+    "<title>Comparison summary</title>\n"
+    "<style>\n"
+    "table { border-collapse: collapse; }\n"
+    "th, td { border: 1px solid #999; padding: 4px 8px; }\n"
+    "th { background: #eee; text-align: left; }\n"
+    ".missing { color: #b00; }\n"
+    "</style>\n"
+    "</head>\n"
+    "<body>\n"
+    "<h1>Comparison summary</h1>\n"
+    "<table>\n"
+    "<tr><th>Generated</th><td>{{ generated }}</td></tr>\n"
+    "<tr><th>Schema checking</th>"
+    "<td>{{ 'enabled' if check_schema else 'disabled' }}</td></tr>\n"
+    "<tr><th>Comparing time</th><td>{{ comparing_time }}</td></tr>\n"
+    "<tr><th>Tables compared</th><td>{{ totals.tables }}</td></tr>\n"
+    "<tr><th>Tables with differences</th><td>{{ totals.with_diffs }}</td></tr>\n"
+    "<tr><th>Errors</th><td>{{ totals.errors }}</td></tr>\n"
+    "</table>\n"
+    "<h2>Tables</h2>\n"
+    "<table>\n"
+    "<tr><th>Table</th><th>Status</th><th>Schema diff rows</th>"
+    "<th>Data diff rows</th><th>Reports</th></tr>\n"
+    "{% for row in rows %}"
+    "<tr><td>{{ row.table }}</td><td>{{ row.status }}</td>"
+    "<td>{{ 'n/a' if row.schema_diff_rows is none else row.schema_diff_rows }}</td>"
+    "<td>{{ row.data_diff_rows }}</td>"
+    "<td>"
+    '{% if row.schema_link %}<a href="{{ row.schema_link }}">schema</a>{% endif %}'
+    "{% if row.schema_link and row.data_link %}, {% endif %}"
+    '{% if row.data_link %}<a href="{{ row.data_link }}">data</a>{% endif %}'
+    "{% if not (row.schema_link or row.data_link) %}&mdash;{% endif %}"
+    "</td></tr>\n"
+    "{% endfor %}"
+    "</table>\n"
+    "{% if errors %}"
+    "<h2>Errors</h2>\n"
+    "<table>\n"
+    "<tr><th>Table</th><th>Error</th></tr>\n"
+    "{% for table, message in errors.items() %}"
+    "<tr><td>{{ table }}</td><td>{{ message }}</td></tr>\n"
+    "{% endfor %}"
+    "</table>\n"
+    "{% endif %}"
+    "<h2>Table composition</h2>\n"
+    '<p>See details in <a href="inventory.html">inventory.html</a>.</p>\n'
+    "{% if inventory.missing_in_prod %}"
+    '<p class="missing">Missing in prod (present only in test): '
+    "{{ inventory.missing_in_prod | join(', ') }}</p>\n"
+    "{% endif %}"
+    "{% if inventory.missing_in_test %}"
+    '<p class="missing">Missing in test (present only in prod): '
+    "{{ inventory.missing_in_test | join(', ') }}</p>\n"
+    "{% endif %}"
+    "{% if inventory.skipped_with_reason %}"
+    "<p>Skipped from comparing (different structure): "
+    "{% for table, reason in inventory.skipped_with_reason.items() %}"
+    "{{ table }} ({{ reason }}){% if not loop.last %}, {% endif %}"
+    "{% endfor %}</p>\n"
+    "{% endif %}"
+    "{% if inventory.structure_drift %}"
+    "<p>Included with different structure (compared anyway): "
+    "{% for table, reason in inventory.structure_drift.items() %}"
+    "{{ table }} ({{ reason }}){% if not loop.last %}, {% endif %}"
+    "{% endfor %}</p>\n"
+    "{% endif %}"
+    "{% if not (inventory.missing_in_prod or inventory.missing_in_test "
+    "or inventory.skipped_with_reason or inventory.structure_drift) %}"
+    "<p>All compared tables are present in both databases and have matching structures.</p>\n"
+    "{% endif %}"
+    "</body>\n"
+    "</html>\n"
+)
+
+
+def write_index_report(index, result_dir, logger) -> str:
+    """Writes the summary page (index.html) with the full run picture — issue #102.
+
+    Index keys: generated, check_schema, comparing_time, totals
+    ({tables, with_diffs, errors}), rows (per-table entries: table, status,
+    schema_diff_rows, data_diff_rows, schema_link, data_link), errors and
+    inventory (same keys as inventory.html). Returns the written path."""
+    result_file = f"{result_dir}index.html"
+    with open(result_file, "w", encoding="utf-8") as file:
+        file.write(INDEX_TEMPLATE.render(**index))
+    logger.info(f"Comparison summary saved to {result_file}")
+    return result_file

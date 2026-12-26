@@ -7,12 +7,14 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 from logic.start_comparing import (
+    build_index_rows,
     check_table_data,
     check_table_metadata,
     check_tables_data,
     check_tables_metadata,
     completed_percent,
     start,
+    table_status,
     write_summary,
 )
 
@@ -52,6 +54,10 @@ class FakeProgressWindow:
     def set_inventory_label(self, _message, link):
         """Records inventory label call"""
         self.calls.append(("inventory_label", link))
+
+    def set_index_label(self, _message, link):
+        """Records summary page label call"""
+        self.calls.append(("index_label", link))
 
 
 def make_variables(result_dir, result):
@@ -281,6 +287,66 @@ def test_start_reports_inventory_link(tmp_path):
     progress = FakeProgressWindow()
     start(variables, progress)
     assert ("inventory_label", True) in progress.calls
+
+
+def test_start_writes_index_report(tmp_path):
+    """start() writes index.html with statuses, totals and report links (#102)"""
+    diff = (["a"], [(1,)])
+    variables = make_variables(tmp_path, diff)
+    start(variables, None)
+    content = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert "Comparison summary" in content
+    assert "Schema and data differ" in content
+    assert "metadata/first.html" in content
+    assert "data/first.html" in content
+    assert "inventory.html" in content
+
+
+def test_start_index_clean_state(tmp_path):
+    """Index shows Identical status and no report links when nothing differs (#102)"""
+    variables = make_variables(tmp_path, ([], []))
+    start(variables, None)
+    content = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert "Identical" in content
+    assert "Schema and data differ" not in content
+    assert "Schema differs" not in content
+
+
+def test_start_index_lists_errors(tmp_path):
+    """Failed tables are listed in the index errors block (#102)"""
+    variables = make_failing_variables(tmp_path, RuntimeError("attach failed"))
+    start(variables, None)
+    content = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert "Failed" in content
+    assert "attach failed" in content
+
+
+def test_start_publishes_index_link(tmp_path):
+    """Dedicated summary page label receives the index link (#102)"""
+    variables = make_variables(tmp_path, ([], []))
+    progress = FakeProgressWindow()
+    start(variables, progress)
+    assert ("index_label", True) in progress.calls
+
+
+def test_table_status_combinations():
+    """Status string reflects error, schema-only, data-only, both and clean"""
+    assert table_status(0, 0, "RuntimeError: x") == "Failed"
+    assert table_status(1, 2, None) == "Schema and data differ"
+    assert table_status(1, 0, None) == "Schema differs"
+    assert table_status(0, 3, None) == "Data differs"
+    assert table_status(0, 0, None) == "Identical"
+    assert table_status(None, 0, None) == "Identical"
+
+
+def test_build_index_rows_links():
+    """Report links follow diff counts and tables are sorted (#102)"""
+    rows = build_index_rows(["b", "a"], {"a": 1}, {"b": 2}, {})
+    assert [row["table"] for row in rows] == ["a", "b"]
+    assert rows[0]["schema_link"] == "metadata/a.html"
+    assert rows[0]["data_link"] is None
+    assert rows[1]["schema_link"] is None
+    assert rows[1]["data_link"] == "data/b.html"
 
 
 def test_start_no_inventory_link_when_clean(tmp_path):
