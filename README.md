@@ -146,7 +146,11 @@ poetry run python -m pytest tests -m "not ui" -vv
 ```
 
 In CI the UI tests always run in the dedicated `ui tests` workflow job
-(Ubuntu with Qt system libraries, `QT_QPA_PLATFORM=offscreen`).
+(Ubuntu with Qt system libraries, `QT_QPA_PLATFORM=offscreen`). Coverage
+gates are scoped per job: the unit job measures non-UI code (UI modules
+are omitted via `.github/unit.coveragerc`), the UI job measures exactly
+the UI modules its tests exercise — so both percentages stay meaningful
+as the codebase grows.
 
 ## Packaging
 

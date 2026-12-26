@@ -1,0 +1,20 @@
+# Coverage config for the unit-test job (pytest.yml) only, passed via
+# --cov-config. It REPLACES the auto-discovered pyproject config, so the
+# tests/* omit from pyproject.toml is repeated here. The unit job keeps
+# --cov=. so new non-UI packages are measured automatically, but UI/Qt-bound
+# modules are omitted: unit tests only import them, so counting them dilutes
+# the metric and erodes the threshold as UI code grows (the ui-tests job
+# measures those modules instead, scoped to the same closed list).
+[run]
+omit =
+    tests/*
+    conftest.py
+    pytest_helper.py
+    custom_ui_elements/*
+    ui_elements/*
+    ui_logic/buttons.py
+    main_file.py
+    configuration/ui_config.py
+    configuration/advanced_ui_config.py
+    qt_support.py
+    ui_test_helpers.py
