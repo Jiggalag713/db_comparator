@@ -80,7 +80,9 @@ def test_progress_window_updates_bars_and_enables_ok(qtbot, monkeypatch, tmp_pat
     qtbot.addWidget(window)
     qtbot.waitUntil(lambda: window.progress_schema.value() == 100)
     qtbot.waitUntil(lambda: window.progress_data.value() == 100)
-    assert window.btn_ok.isEnabled()
+    # OK is enabled by finish_comparing only after the thread fully returns;
+    # bars reach 100% earlier (summary/index writes still pending), so wait.
+    qtbot.waitUntil(window.btn_ok.isEnabled)
     assert "wrote to" in window.result_label.text()
     assert (tmp_path / "first.html").exists()
 
