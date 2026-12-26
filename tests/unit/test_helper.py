@@ -67,6 +67,25 @@ def test_write_table_csv(tmp_path):
     assert parsed == [["a", "b"], ["1", "NULL"], ["x, y", "2"]]
 
 
+def test_write_table_csv_escapes_formulas(tmp_path):
+    """Cells starting with '=' get an apostrophe prefix (CWE-1236);
+    negative numbers and '+' strings stay untouched (#104)"""
+    result_dir = f"{tmp_path}{os.sep}"
+    result = (
+        ["a", "b", "c"],
+        [("=SUM(A1:B1)", '=HYPERLINK("http://x")', -123.45), ("+79123456789", "=cmd|'x'!A1", None)],
+    )
+    written = write_table_csv(result, "tricky", result_dir, LOGGER)
+    assert written == f"{result_dir}tricky.csv"
+    with open(tmp_path / "tricky.csv", "r", encoding="utf-8-sig", newline="") as file:
+        parsed = list(csv.reader(file))
+    assert parsed == [
+        ["a", "b", "c"],
+        ["'=SUM(A1:B1)", '\'=HYPERLINK("http://x")', "-123.45"],
+        ["+79123456789", "'=cmd|'x'!A1", "NULL"],
+    ]
+
+
 def test_write_table_csv_no_rows(tmp_path):
     """No differing rows means no CSV file and None returned"""
     result_dir = f"{tmp_path}{os.sep}"

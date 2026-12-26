@@ -60,10 +60,22 @@ def write_to_file(result, table, result_dir, logger) -> str | None:
     return None
 
 
+def escape_csv_formula(value):
+    """Prefixes string values starting with '=' with an apostrophe, so
+    Excel treats them as text instead of formulas (CWE-1236, issue #104).
+    Other values, including negative numbers and '+' phone-like strings,
+    are left untouched."""
+    if isinstance(value, str) and value.startswith("="):
+        return f"'{value}"
+    return value
+
+
 def write_table_csv(result, table, result_dir, logger) -> str | None:
     """Writes differing rows of one table to a utf-8-sig CSV next to the
     HTML report (issue #104): the file opens in Excel without manual
-    encoding settings, None values become the literal NULL.
+    encoding settings, None values become the literal NULL, and cell
+    values starting with '=' are prefixed with an apostrophe so Excel
+    does not execute them as formulas.
     Returns the written path, or None when there are no differing rows."""
     columns, rows = result
     if not rows:
@@ -73,7 +85,9 @@ def write_table_csv(result, table, result_dir, logger) -> str | None:
         writer = csv.writer(file)
         writer.writerow(columns)
         for row in rows:
-            writer.writerow(["NULL" if value is None else value for value in row])
+            writer.writerow(
+                ["NULL" if value is None else escape_csv_formula(value) for value in row]
+            )
         logger.info(f"CSV export for {table} saved to {csv_file}")
     return csv_file
 

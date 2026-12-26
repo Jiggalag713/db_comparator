@@ -73,6 +73,12 @@ rows, next to its HTML report. Files are utf-8-sig (Excel opens them without
 manual encoding settings) and `NULL` values are written as the literal
 `NULL`; the summary page links each CSV next to its `data` report.
 
+To stay safe in Excel, cell values starting with `=` are prefixed with an
+apostrophe (`'=SUM(...)` is shown as text, not executed as a formula).
+Negative numbers and `+`-prefixed strings are written unchanged; note that
+the apostrophe is an Excel UI convention — tools like pandas see it as part
+of the value.
+
 The configuration file is a JSON with `prod.*` and `test.*` sections
 (`host`, `port`, `user`, `password`, `base`) plus comparison settings.
 See example configs in `resources/properties/integration_tests`
