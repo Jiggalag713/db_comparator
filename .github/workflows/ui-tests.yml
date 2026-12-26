@@ -36,12 +36,16 @@ jobs:
         QT_QPA_PLATFORM: offscreen
       run: |
         set -o pipefail
-        # Whole-repo metric diluted by non-UI code (headless/logic/helpers are
-        # 0-26% here and grow with every feature), so the number erodes over
-        # time: 62.74% at baseline -> ~60% now. 58 keeps margin; re-scoping
-        # coverage to UI modules is the proper follow-up.
+        # UI scope is generated from .github/ui-modules.txt (single source of
+        # truth, shared with the unit job's omit list).
+        # 70 = scoped ui-job CI measurement 75.59% (PR #119) minus 5pp margin.
+        cov_flags=$(grep -Ev '^[[:space:]]*(#|$)' .github/ui-modules.txt \
+          | tr -d '\r' \
+          | sed -e 's|/\*$||' -e 's|\.py$||' -e 's|/|.|g' -e 's|^[[:space:]]*||' -e 's|^|--cov=|' \
+          | tr '\n' ' ')
         poetry run python -m pytest tests/ui -vv \
-          --cov=. --cov-report=term --cov-report=xml --cov-fail-under=58 \
+          $cov_flags \
+          --cov-report=term --cov-report=xml --cov-fail-under=70 \
           | tee coverage_ui.log
 
     - name: Publish UI coverage summary
