@@ -386,13 +386,16 @@ def test_start_fail_fast_stops_schema_phase(tmp_path):
         return ([], [])
 
     variables.sql_variables.compare_data = counting_data
-    summary = start(variables, None)
+    progress = FakeProgressWindow()
+    summary = start(variables, progress)
     assert list(summary["errors"]) == ["first"]
     assert list(summary["tables"]) == ["first", "second", "third"]
     assert summary["tables"]["first"] == {"schema_diff_rows": 0, "data_diff_rows": None}
     assert summary["tables"]["second"] == {"schema_diff_rows": None, "data_diff_rows": None}
     assert summary["tables"]["third"] == {"schema_diff_rows": None, "data_diff_rows": None}
     assert not data_calls
+    schema_labels = [text for name, text in progress.calls if name == "schema_label"]
+    assert any("with errors" in text for text in schema_labels)
 
 
 def test_start_fail_fast_stops_data_phase(tmp_path):
@@ -405,10 +408,15 @@ def test_start_fail_fast_stops_data_phase(tmp_path):
         raise RuntimeError("attach failed")
 
     variables.sql_variables.compare_data = fail_data
-    summary = start(variables, None)
+    progress = FakeProgressWindow()
+    summary = start(variables, progress)
     assert list(summary["errors"]) == ["a"]
     assert summary["tables"]["a"] == {"schema_diff_rows": 0, "data_diff_rows": 0}
     assert summary["tables"]["b"] == {"schema_diff_rows": 0, "data_diff_rows": None}
+    data_labels = [text for name, text in progress.calls if name == "data_label"]
+    assert any("with errors" in text for text in data_labels)
+    schema_labels = [text for name, text in progress.calls if name == "schema_label"]
+    assert schema_labels and all("with errors" not in text for text in schema_labels)
 
 
 def test_start_no_fail_fast_compares_everything(tmp_path):

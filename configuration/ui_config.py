@@ -53,16 +53,3 @@ class UIElements:
             fail_fast.setToolTip(
                 "If you set this option, comparing " "will be finished after first error"
             )
-
-
-def toggle(checkboxes):
-    """Method consistently changes checkboxes states"""
-    if all(
-        [checkboxes.get("check_entities").isChecked(), checkboxes.get("check_reports").isChecked()]
-    ):
-        checkboxes.get("check_entities").setEnabled(True)
-        checkboxes.get("check_reports").setEnabled(True)
-    elif checkboxes.get("check_entities").isChecked():
-        checkboxes.get("check_entities").setEnabled(False)
-    elif checkboxes.get("check_reports").isChecked():
-        checkboxes.get("check_reports").setEnabled(False)

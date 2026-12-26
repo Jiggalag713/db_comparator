@@ -225,9 +225,12 @@ def check_tables_metadata(variables, tables, progress_window, fail_fast=False):
     schema_comparing_time = datetime.now(timezone.utc) - schema_start_time
     logger.info(f"Comparing of schemas finished in {schema_comparing_time}")
     if progress_window is not None:
-        progress_window.set_schema_label(
-            f"Schemas successfully compared " f"in {schema_comparing_time}..."
-        )
+        if errors:
+            progress_window.set_schema_label(
+                f"Schema comparing finished with errors in {schema_comparing_time}..."
+            )
+        else:
+            progress_window.set_schema_label(f"Schemas compared in {schema_comparing_time}...")
     return schema_comparing_time, schema_counts, errors
 
 
@@ -274,9 +277,12 @@ def check_tables_data(variables, tables, progress_window, fail_fast=False):
     data_comparing_time = datetime.now(timezone.utc) - data_start_time
     logger.info(f"Comparing of data finished in {data_comparing_time}")
     if progress_window is not None:
-        progress_window.set_data_label(
-            f"Data successfully compared " f"in {data_comparing_time}..."
-        )
+        if errors:
+            progress_window.set_data_label(
+                f"Data comparing finished with errors in {data_comparing_time}..."
+            )
+        else:
+            progress_window.set_data_label(f"Data compared in {data_comparing_time}...")
     return data_comparing_time, data_counts, errors
 
 
