@@ -32,13 +32,12 @@ jobs:
     - name: Run tests with pytest
       run: |
         set -o pipefail
-        # 55 = placeholder pending scoped CI measurement (PR #118): UI modules
-        # are omitted via .github/unit.coveragerc so the metric reflects the
-        # non-UI code unit tests actually cover; threshold is rebased after
-        # the first scoped run.
+        # 80 = scoped unit-job CI measurement 85.95% (PR #119) minus 5pp
+        # margin. The metric covers non-UI code only (UI modules omitted via
+        # .github/unit.coveragerc), so it stays stable as UI code grows.
         poetry run python -m pytest tests/unit -vv \
           --cov=. --cov-config=.github/unit.coveragerc \
-          --cov-report=term --cov-report=xml --cov-fail-under=55 \
+          --cov-report=term --cov-report=xml --cov-fail-under=80 \
           | tee coverage.log
 
     - name: Publish coverage summary
