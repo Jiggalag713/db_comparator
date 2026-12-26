@@ -25,12 +25,14 @@ def test_clear_all_resets_inputs_and_status(qtbot, tmp_path, monkeypatch):
     ui_elements.line_edits.prod.host.setText("h1")
     ui_elements.line_edits.test.base.setText("db1")
     ui_elements.line_edits.excluded_tables.setText("t1,t2")
+    ui_elements.line_edits.prod.engine.setCurrentText("postgres")
 
     window.logic.clear_all()
 
     assert ui_elements.line_edits.prod.host.text() == ""
     assert ui_elements.line_edits.test.base.text() == ""
     assert ui_elements.line_edits.excluded_tables.text() == ""
+    assert ui_elements.line_edits.prod.engine.currentText() == "mysql"
     assert not ui_elements.buttons.btn_set_configuration.isEnabled()
     assert status_bar(window).currentMessage() == "Prod disconnected, test disconnected"
     assert not ui_elements.line_edits.prod.base.isVisible()

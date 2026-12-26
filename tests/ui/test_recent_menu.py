@@ -132,3 +132,35 @@ def test_recent_list_caps_at_max_entries(qtbot, tmp_path, monkeypatch):
         window.recent_configs.remember(f"C:/cfg{index}.json")
     assert len(window.recent_configs.paths()) == MAX_RECENT_CONFIGS
     assert window.recent_configs.paths()[0] == "C:/cfg7.json"
+
+
+def test_open_recent_missing_file_warns(qtbot, tmp_path, monkeypatch):
+    """A missing recent file warns with a box and keeps the list and form"""
+    window = make_window(qtbot, tmp_path, monkeypatch)
+    warnings_box = patch_warning_recorder(monkeypatch, "main_file.QMessageBox.warning")
+    window.recent_configs.remember("C:/kept.json")
+
+    window.open_recent("C:/definitely-missing.json")
+
+    assert len(warnings_box) == 1
+    assert "not found" in warnings_box[0][2]
+    assert window.recent_configs.paths() == ["C:/kept.json"]
+    line_edits = window.main_window.configuration.ui_elements.line_edits
+    assert line_edits.prod.host.text() == ""
+
+
+def test_open_recent_unknown_engine_falls_back_to_mysql(qtbot, tmp_path, monkeypatch):
+    """An unknown configured engine becomes mysql in widget and credentials"""
+    window = make_window(qtbot, tmp_path, monkeypatch)
+    monkeypatch.setattr(window.logic, "check_host", lambda is_prod, instance: None)
+    config = config_serialization.save_configuration(window.main_window.configuration.variables)
+    config["prod.engine"] = "oracle"
+    config_path = tmp_path / "oracle.json"
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+
+    window.open_recent(str(config_path))
+
+    line_edits = window.main_window.configuration.ui_elements.line_edits
+    assert line_edits.prod.engine.currentText() == "mysql"
+    credentials = window.main_window.configuration.variables.sql_variables.prod.credentials
+    assert credentials.engine == "mysql"

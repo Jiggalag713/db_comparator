@@ -234,10 +234,18 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
                 "Configuration from file %s " "successfully loaded...", file_name
             )
         except FileNotFoundError as err:
-            self.main_window.variables.logger.warning(
-                "File not found, or, probably, " "you just pressed cancel. Warn: " "%s",
-                err.args[1] if err.args else err,
-            )
+            if file_name:
+                self.main_window.variables.logger.error(
+                    "Configuration file %s not found: %s",
+                    file_name,
+                    err.args[1] if err.args else err,
+                )
+                QMessageBox.warning(self, "db_comparator", "Configuration file not found")
+            else:
+                self.main_window.variables.logger.warning(
+                    "File not found, or, probably, " "you just pressed cancel. Warn: " "%s",
+                    err.args[1] if err.args else err,
+                )
             return False
         except (json.JSONDecodeError, UnicodeDecodeError) as err:
             self.main_window.variables.logger.error(

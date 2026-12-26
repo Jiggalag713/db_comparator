@@ -191,17 +191,22 @@ class Configuration:
                 line_edit = instance_line_edits.__dict__.get(key)
                 line_edit_value = creds.__dict__.get(key)
                 if isinstance(line_edit, QComboBox):
-                    self.load_engine_combobox(line_edit, line_edit_value)
+                    self.load_engine_combobox(line_edit, line_edit_value, creds)
                 elif isinstance(line_edit, QLineEdit):
                     self.load_credential_line_edit(key, line_edit, line_edit_value, instance_labels)
         else:
             self.logger.error("Instance type error. ER: SqlAlchemyHelper, AR: %s", type(instance))
 
     @staticmethod
-    def load_engine_combobox(combobox: QComboBox, line_edit_value) -> None:
-        """Selects the configured engine in a combobox, mysql when unknown"""
+    def load_engine_combobox(combobox: QComboBox, line_edit_value, credentials) -> None:
+        """Selects the configured engine in a combobox, mysql when unknown.
+
+        Credentials follow the combobox value even when the index did not
+        change (no currentTextChanged fires), so an unknown configured
+        engine is overwritten with the mysql fallback in both places."""
         index = combobox.findText(str(line_edit_value or "mysql"))
         combobox.setCurrentIndex(index if index >= 0 else 0)
+        credentials.engine = combobox.currentText()
 
     @staticmethod
     def load_credential_line_edit(key, line_edit: QLineEdit, line_edit_value, label) -> None:
