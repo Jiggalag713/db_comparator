@@ -21,7 +21,8 @@ Application for comparing MySQL and PostgreSQL databases and viewing differences
   The `Reports` / `Entities and others` checkboxes and the report-type radio
   buttons are hidden from the UI (the engine never used them); config keys
   are still accepted and round-tripped for compatibility.
-- GUI (PyQt5) and headless mode with exit codes.
+- GUI (PyQt5) and headless mode with exit codes (`--fail-on-diff` reports
+  differences as exit 2 for cron/CI gates).
 
 ## Requirements
 
@@ -58,6 +59,12 @@ Headless mode:
 ```
 poetry run python3 headless.py --config ./resources/properties/integration_tests
 ```
+
+Exit codes: `0` — the run succeeded (identical databases, or differences
+without `--fail-on-diff`), `1` — run failure (connection, configuration or
+per-table errors), `2` — differences found when `--fail-on-diff` is set
+(any table with schema/data diff rows or tables missing on either side).
+The flag is opt-in, so existing consumers of `exit 0` are not affected.
 
 The configuration file is a JSON with `prod.*` and `test.*` sections
 (`host`, `port`, `user`, `password`, `base`) plus comparison settings.

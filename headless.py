@@ -17,7 +17,24 @@ def get_args() -> argparse.Namespace:
     parser.add_argument(
         "--config", type=str, help="Path to config (/home/user/Desktop/1.txt)", required=True
     )
+    parser.add_argument(
+        "--fail-on-diff",
+        action="store_true",
+        help="Exit with code 2 when differences are found "
+        "(exit codes: 0 identical, 2 differences, 1 run failure)",
+    )
     return parser.parse_args()
+
+
+def has_diffs(summary: dict) -> bool:
+    """Reports whether the comparison found differences: any table with
+    schema or data diff rows, or tables missing on either side.
+    Hard-excluded and structure-drift tables are not treated as differences."""
+    tables = summary.get("tables") or {}
+    if any(row.get("schema_diff_rows") or row.get("data_diff_rows") for row in tables.values()):
+        return True
+    inventory = summary.get("inventory") or {}
+    return bool(inventory.get("missing_in_prod") or inventory.get("missing_in_test"))
 
 
 def open_file(file_name, sql_variables, logger):
@@ -55,9 +72,21 @@ def update_variables(variables) -> None:
         table_calculation.calculate_includes_excludes()
 
 
+def resolve_exit_code(args, summary) -> int:
+    """Maps a finished run summary to the process exit code (issue #106):
+    1 on any error, 2 on differences with --fail-on-diff, otherwise 0."""
+    if summary.get("errors"):
+        return 1
+    if args.fail_on_diff and has_diffs(summary):
+        return 2
+    return 0
+
+
 def main() -> int:
     """Runs headless comparing: loads config, checks connections and starts.
-    Returns process exit code: 0 on success, 1 on failure.
+    Returns process exit code: 0 when the run succeeded (identical databases,
+    or differences without --fail-on-diff), 2 when --fail-on-diff is set and
+    differences were found, 1 on failure.
     Every failure after configuration load writes summary.json with non-empty
     errors, so a failed run is always machine-readable."""
     args = get_args()
@@ -102,8 +131,10 @@ def main() -> int:
         console_logger.error(
             "Comparing finished with errors for tables: %s", ", ".join(sorted(summary["errors"]))
         )
-        return 1
-    return 0
+    exit_code = resolve_exit_code(args, summary)
+    if exit_code == 2:
+        console_logger.warning("Differences found, exiting with code 2 (--fail-on-diff)")
+    return exit_code
 
 
 if __name__ == "__main__":
