@@ -19,6 +19,10 @@ class ComparingThread(QThread):
 
     def run(self) -> None:
         """Method performs comparing in separate thread"""
+        # A leftover cancel flag from a previous run must not skip the new one.
+        cancel_event = getattr(self.variables, "cancel_event", None)
+        if cancel_event is not None:
+            cancel_event.clear()
         try:
             summary = start(self.variables, self.progress_window)
         except Exception:  # pylint: disable=broad-exception-caught

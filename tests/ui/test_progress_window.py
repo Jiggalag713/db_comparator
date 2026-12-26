@@ -74,6 +74,21 @@ def test_comparing_thread_catches_exceptions(monkeypatch, tmp_path):
     assert labels == ["Comparing failed, see logs..."]
 
 
+def test_comparing_thread_clears_stale_cancel_flag(monkeypatch, tmp_path):
+    """run() resets a cancel flag left over from a previous run (#107 review)"""
+    calls = []
+    monkeypatch.setattr(
+        "custom_ui_elements.progress_window.start",
+        lambda variables, progress_window=None: calls.append(variables),
+    )
+    variables = make_variables(monkeypatch, tmp_path, [])
+    variables.cancel_event.set()
+    thread = ComparingThread(variables, "window-marker")
+    thread.run()
+    assert calls == [variables]
+    assert not variables.cancel_event.is_set()
+
+
 def test_progress_window_updates_bars_and_enables_ok(qtbot, monkeypatch, tmp_path):
     """After thread finishes both bars show 100%, OK is enabled,
     result label carries the report link, report file is written (V2)"""

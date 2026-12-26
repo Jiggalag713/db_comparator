@@ -550,6 +550,36 @@ def test_get_pk_tables_diff_streams_batches(monkeypatch):
     assert connection.closed
 
 
+def test_get_pk_tables_diff_validates_identifiers(monkeypatch):
+    """Unsafe identifiers are rejected before any connection is opened (#107 review)"""
+
+    def fail_connect():
+        """Must not be reached: validation happens before duckdb.connect."""
+        raise AssertionError("connection must not be opened for unsafe identifiers")
+
+    monkeypatch.setattr(duckdb, "connect", fail_connect)
+    with pytest.raises(ValueError, match="Unsafe SQL identifier"):
+        df_compare_helper.get_pk_tables_diff(
+            make_pk_creds(), make_pk_creds(), "bad`name", ["id"], ["id"], LOGGER
+        )
+    with pytest.raises(ValueError, match="Unsafe SQL identifier"):
+        df_compare_helper.get_pk_tables_diff(
+            make_pk_creds(), make_pk_creds(), "t1", ["id"], ["bad`key"], LOGGER
+        )
+
+
+def test_get_pk_tables_diff_nonpositive_timeout_disabled(monkeypatch):
+    """Non-positive timeout_seconds disables the deadline (#107 review)"""
+    cursor = FakePkCursor([[(1, "a")], []])
+    connection = PkFakeConnection([("id", "INTEGER"), ("name", "VARCHAR")], cursor)
+    monkeypatch.setattr(duckdb, "connect", lambda: connection)
+    rows = df_compare_helper.get_pk_tables_diff(
+        make_pk_creds(), make_pk_creds(), "t1", ["id", "name"], ["id"], LOGGER, timeout_seconds=-5
+    )
+    assert rows == [(1, "a")]
+    assert connection.closed
+
+
 def test_get_pk_tables_diff_timeout(monkeypatch):
     """Expired deadline raises TimeoutError and closes the connection (#107)"""
     cursor = FakePkCursor([[(1, "a")], [(2, "b")]])

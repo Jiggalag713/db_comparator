@@ -229,16 +229,24 @@ def get_pk_tables_diff(
 
     Same attach/skip semantics as get_tables_diff. With batch_size the
     result is streamed via fetchmany and timeout_seconds (checked between
-    batches) or cancellation (is_cancelled callable) abort the comparison
-    with TimeoutError / ComparisonCancelled; without batch_size everything
+    batches, non-positive values disable the deadline) or cancellation
+    (is_cancelled callable) abort the comparison with TimeoutError /
+    ComparisonCancelled; without batch_size everything
     is fetched at once and the checks degenerate to a pre-fetch test."""
     # pylint: disable=too-many-arguments,too-many-positional-arguments
+    validate_identifier(table)
+    for column in columns:
+        validate_identifier(column)
+    for key in key_columns:
+        validate_identifier(key)
     logger.debug("DuckDB key-based data diff for table %s", table)
     connection = _attach_databases(prod_credentials, test_credentials)
     try:
         if _skip_on_missing_columns(connection, table, columns, logger):
             return []
-        deadline = time.monotonic() + timeout_seconds if timeout_seconds else None
+        deadline = (
+            time.monotonic() + timeout_seconds if timeout_seconds and timeout_seconds > 0 else None
+        )
         cursor = connection.execute(build_pk_diff_query(table, columns, key_columns))
         return _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_cancelled)
     finally:
