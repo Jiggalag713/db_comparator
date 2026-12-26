@@ -18,8 +18,16 @@ def make_variables(result_dir, prod_warming_up=None):
         logger=LOGGER,
         default_values=SimpleNamespace(checks_customization={}),
         sql_variables=SimpleNamespace(
-            prod=SimpleNamespace(warming_up=prod_warming_up or (lambda: None), tables={}),
-            test=SimpleNamespace(warming_up=lambda: None, tables={}),
+            prod=SimpleNamespace(
+                warming_up=prod_warming_up or (lambda: None),
+                tables={},
+                credentials=SimpleNamespace(password="cfg-prod"),
+            ),
+            test=SimpleNamespace(
+                warming_up=lambda: None,
+                tables={},
+                credentials=SimpleNamespace(password="cfg-test"),
+            ),
             tables=SimpleNamespace(get_compare=lambda: ["first"], all={"first": ["one"]}),
         ),
         system_config=SimpleNamespace(
@@ -52,6 +60,17 @@ def test_main_writes_summary(tmp_path, monkeypatch):
     assert run_main(tmp_path, monkeypatch, variables, summary) == 0
     written = json.loads((result_dir / "summary.json").read_text(encoding="utf-8"))
     assert written == summary
+
+
+def test_main_ask_password_prompts(tmp_path, monkeypatch):
+    """--ask-password overwrites config passwords with prompted values;
+    an empty prompt keeps the configured value (issue #108)"""
+    variables = make_variables(tmp_path)
+    prompts = iter(["p1", ""])
+    monkeypatch.setattr("getpass.getpass", lambda _prompt: next(prompts))
+    assert run_main(tmp_path, monkeypatch, variables, extra_args=["--ask-password"]) == 0
+    assert variables.sql_variables.prod.credentials.password == "p1"
+    assert variables.sql_variables.test.credentials.password == "cfg-test"
 
 
 def test_main_fails_when_variables_creation_fails(tmp_path, monkeypatch):

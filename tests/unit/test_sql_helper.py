@@ -35,6 +35,17 @@ def test_get_engine_full():
     assert engine.url.password == "p@ss/w:rd"
 
 
+def test_get_engine_expands_env_password(monkeypatch):
+    """${VAR} in the configured password is expanded at engine build time (issue #108)"""
+    monkeypatch.setenv("SECRET_DB_PASS", "s3cret")
+    credentials = SqlCredentials(
+        host="127.0.0.1", port="3306", user="user", password="${SECRET_DB_PASS}", base="test_db"
+    )
+    engine = make_helper(credentials).get_engine()
+    assert isinstance(engine, Engine)
+    assert engine.url.password == "s3cret"
+
+
 def test_get_engine_without_base():
     """get_engine builds engine without database"""
     credentials = SqlCredentials(host="127.0.0.1", port="3306", user="user", password="pass")

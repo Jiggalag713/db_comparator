@@ -89,6 +89,24 @@ of the value.
 The configuration file is a JSON with `prod.*` and `test.*` sections
 (`host`, `port`, `user`, `password`, `base`) plus comparison settings.
 See example configs in `resources/properties/integration_tests`
+
+### Keeping passwords out of config files
+
+Passwords never need to be stored as plaintext in a JSON config:
+
+- **Environment variables**: write `${VAR}` as the `password` value, e.g.
+  `"password": "${DB_PASSWORD}"`. At connection time the placeholder is
+  expanded from the environment; a missing variable fails the run with
+  `Environment variable DB_PASSWORD referenced in the password is not set`.
+  The config file itself keeps the literal `${VAR}` when saved from the GUI.
+- **Prompting**: run headless with `--ask-password` and the tool asks for
+  the prod and test passwords with `getpass` (hidden input). An empty
+  answer keeps the value from the config file.
+
+Connection errors are sanitized: DuckDB `ATTACH` failures re-raise with the
+connection string masked (`***` instead of the password), so plaintext
+passwords never reach logs, `summary.json` or report files. Do not commit
+config files containing plaintext passwords.
 (headless) and `resources/properties/integration_tests_ui` (GUI).
 
 To compare PostgreSQL instead of MySQL, set `prod.engine` and `test.engine`
