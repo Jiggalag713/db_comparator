@@ -29,12 +29,28 @@ jobs:
     - name: Install dependencies
       run: |
         poetry install --no-root
+    - name: Sync-check unit coverage config
+      run: |
+        {
+          echo "[run]"
+          echo "omit ="
+          echo "    tests/*"
+          echo "    conftest.py"
+          echo "    pytest_helper.py"
+          grep -Ev '^[[:space:]]*(#|$)' .github/ui-modules.txt \
+            | tr -d '\r' | sed 's|^[[:space:]]*|    |'
+        } > /tmp/unit.coveragerc.expected
+        grep -Ev '^[[:space:]]*(#|$)' .github/unit.coveragerc > /tmp/unit.coveragerc.stripped
+        diff -u /tmp/unit.coveragerc.stripped /tmp/unit.coveragerc.expected \
+          || { echo "::error::.github/unit.coveragerc is out of sync with .github/ui-modules.txt — regenerate it"; exit 1; }
+
     - name: Run tests with pytest
       run: |
         set -o pipefail
         # 80 = scoped unit-job CI measurement 85.95% (PR #119) minus 5pp
         # margin. The metric covers non-UI code only (UI modules omitted via
-        # .github/unit.coveragerc), so it stays stable as UI code grows.
+        # .github/unit.coveragerc, which mirrors .github/ui-modules.txt), so
+        # it stays stable as UI code grows.
         poetry run python -m pytest tests/unit -vv \
           --cov=. --cov-config=.github/unit.coveragerc \
           --cov-report=term --cov-report=xml --cov-fail-under=80 \

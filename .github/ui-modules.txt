@@ -1,0 +1,15 @@
+# Single source of truth for the UI coverage scope (issue #118).
+# The ui-tests job measures exactly these modules (--cov flags are
+# generated from this file at run time); the unit job omits them
+# (.github/unit.coveragerc is verified against this file by the
+# sync-check step in pytest.yml — regenerate it after edits here).
+# Patterns use coverage omit syntax: dir/* for packages, path/file.py
+# for single modules.
+custom_ui_elements/*
+ui_logic/*
+ui_elements/*
+main_file.py
+qt_support.py
+ui_test_helpers.py
+configuration/ui_config.py
+configuration/advanced_ui_config.py

@@ -36,13 +36,15 @@ jobs:
         QT_QPA_PLATFORM: offscreen
       run: |
         set -o pipefail
+        # UI scope is generated from .github/ui-modules.txt (single source of
+        # truth, shared with the unit job's omit list).
         # 70 = scoped ui-job CI measurement 75.59% (PR #119) minus 5pp margin.
-        # The metric covers only the UI modules listed below, so it no longer
-        # dilutes with headless/logic/helpers growth.
+        cov_flags=$(grep -Ev '^[[:space:]]*(#|$)' .github/ui-modules.txt \
+          | tr -d '\r' \
+          | sed -e 's|/\*$||' -e 's|\.py$||' -e 's|/|.|g' -e 's|^[[:space:]]*||' -e 's|^|--cov=|' \
+          | tr '\n' ' ')
         poetry run python -m pytest tests/ui -vv \
-          --cov=custom_ui_elements --cov=ui_logic --cov=ui_elements \
-          --cov=main_file --cov=qt_support --cov=ui_test_helpers \
-          --cov=configuration.ui_config --cov=configuration.advanced_ui_config \
+          $cov_flags \
           --cov-report=term --cov-report=xml --cov-fail-under=70 \
           | tee coverage_ui.log
 
