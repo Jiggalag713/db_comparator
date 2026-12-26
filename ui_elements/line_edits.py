@@ -1,6 +1,6 @@
 """Module intended to store LineEdits class for main window"""
 
-from PyQt5.QtWidgets import QLineEdit
+from PyQt5.QtWidgets import QComboBox, QLineEdit
 
 from custom_ui_elements.clickable_lineedit import ClickableLineEdit
 
@@ -37,6 +37,8 @@ class SqlLineEdits:
         self.user: QLineEdit = QLineEdit()
         self.password: QLineEdit = QLineEdit()
         self.base: ClickableLineEdit = ClickableLineEdit()
+        self.engine: QComboBox = QComboBox()
+        self.engine.addItems(["mysql", "postgres"])
         self.prepare_line_edits()
         self.set_tooltip()
 

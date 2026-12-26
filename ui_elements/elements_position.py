@@ -32,6 +32,10 @@ class ElementPositions:
         self.grid.addWidget(line_edits.test.password, 3, 3)
         self.grid.addWidget(labels.test.base, 4, 2)
         self.grid.addWidget(line_edits.test.base, 4, 3)
+        self.grid.addWidget(labels.prod.engine, 5, 0)
+        self.grid.addWidget(line_edits.prod.engine, 5, 1)
+        self.grid.addWidget(labels.test.engine, 5, 2)
+        self.grid.addWidget(line_edits.test.engine, 5, 3)
         self.grid.addWidget(labels.included_tables, 7, 0)
         self.grid.addWidget(line_edits.included_tables, 7, 1)
         self.grid.addWidget(labels.excluded_tables, 8, 0)
@@ -41,8 +45,9 @@ class ElementPositions:
 
     def locate_other(self, checkboxes, buttons) -> None:
         """Method locates checkboxes and buttons of main window on a grid"""
-        self.grid.addWidget(buttons.btn_check_prod, 5, 1)
-        self.grid.addWidget(buttons.btn_check_test, 5, 3)
+        # Engine selectors took row 5 (issue #109), check buttons moved to row 6.
+        self.grid.addWidget(buttons.btn_check_prod, 6, 1)
+        self.grid.addWidget(buttons.btn_check_test, 6, 3)
         # check_reports/check_entities checkboxes and the report-type radio
         # buttons are intentionally NOT placed on the grid (issue #103):
         # the engine never reads them; widgets stay alive so saved configs
@@ -50,6 +55,6 @@ class ElementPositions:
         self.grid.addWidget(checkboxes.get("check_schema"), 10, 0)
         self.grid.addWidget(checkboxes.get("export_csv"), 10, 1)
         self.grid.addWidget(checkboxes.get("fail_fast"), 11, 0)
-        self.grid.addWidget(buttons.btn_clear_all, 6, 1)
+        self.grid.addWidget(buttons.btn_clear_all, 10, 2)
         self.grid.addWidget(buttons.btn_advanced, 10, 3)
         self.grid.addWidget(buttons.btn_set_configuration, 11, 3)

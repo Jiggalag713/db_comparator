@@ -3,7 +3,7 @@
 import logging
 
 from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QApplication, QDialog, QMessageBox, QStatusBar, QLineEdit
+from PyQt5.QtWidgets import QApplication, QDialog, QMessageBox, QStatusBar, QLineEdit, QComboBox
 from sqlalchemy.engine import Engine
 
 from configuration.ui_config import UIElements
@@ -50,6 +50,10 @@ class ButtonsLogic:
                 prod_le.clear()
             if isinstance(test_le, QLineEdit):
                 test_le.clear()
+            if isinstance(prod_le, QComboBox):
+                prod_le.setCurrentIndex(0)
+            if isinstance(test_le, QComboBox):
+                test_le.setCurrentIndex(0)
         self.main_ui.line_edits.included_tables.clear()
         self.main_ui.line_edits.excluded_tables.clear()
         self.main_ui.line_edits.excluded_columns.clear()

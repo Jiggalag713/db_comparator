@@ -18,6 +18,7 @@ from custom_ui_elements.advanced_settings import AdvancedSettingsItem
 from ui_logic.buttons import ButtonsLogic
 from ui_logic import config_serialization
 from ui_logic.line_edits import LineEditsLogic
+from ui_logic.recent_configs import RecentConfigs
 from ui_logic.table_calculation import TableCalculation
 
 ICON_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "resources", "slowpoke.png")
@@ -56,7 +57,7 @@ class MainUI(QWidget):  # pylint: disable=too-few-public-methods
         self.setWindowIcon(QIcon(ICON_PATH))
 
 
-class MainWindow(QMainWindow):
+class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
     """MainWindow class contains all UI elements"""
 
     def __init__(self):
@@ -71,6 +72,8 @@ class MainWindow(QMainWindow):
         table_calculation = TableCalculation(self.main_window.configuration.variables)
         self.logic = ButtonsLogic(self.main_window, table_calculation)
         self.line_edits_logic = LineEditsLogic(self.main_window.configuration.variables)
+        self.recent_configs = RecentConfigs()
+        self.recent_menu: QMenu | Any | None = None
         self.menu: QMenu | Any | None = self.get_menu()
         self.add_connects(table_calculation)
 
@@ -131,6 +134,8 @@ class MainWindow(QMainWindow):
             file_menu = self.menu_bar.addMenu("&File")
             if file_menu:
                 file_menu.addAction(open_action)
+                self.recent_menu = file_menu.addMenu("&Open Recent")
+                self.rebuild_recent_menu()
                 file_menu.addAction(save_action)
                 file_menu.addAction(compare_action)
                 file_menu.addAction(exit_action)
@@ -169,17 +174,58 @@ class MainWindow(QMainWindow):
 
     def load_properties(self):
         """Runs process for loading properties"""
-        self.open_file()
-        common = self.logic
+        file_name = self.open_file()
+        if file_name:
+            self.apply_config_file()
+            self.remember_config(file_name)
+
+    def open_recent(self, file_name: str) -> None:
+        """Loads a configuration chosen in the Open Recent menu (issue #109)"""
+        if self.open_file_path(file_name):
+            self.apply_config_file()
+            self.remember_config(file_name)
+
+    def apply_config_file(self) -> None:
+        """Refreshes widgets from internal values and checks both connections"""
         self.main_window.configuration.load_from_internal()
+        common = self.logic
         common.check_host(True, self.main_window.variables.sql_variables.prod)
         common.check_host(False, self.main_window.variables.sql_variables.test)
 
-    def open_file(self):
-        """Method loads application configuration from file"""
+    def remember_config(self, file_name: str) -> None:
+        """Puts the file on top of the recent list and refreshes the menu"""
+        self.recent_configs.remember(file_name)
+        self.rebuild_recent_menu()
+
+    def rebuild_recent_menu(self) -> None:
+        """Rebuilds the Open Recent submenu from the stored list (issue #109)"""
+        if self.recent_menu is None:
+            return
+        self.recent_menu.clear()
+        paths = self.recent_configs.paths()
+        if not paths:
+            empty = QAction("&No recent configs", self.main_window)
+            empty.setEnabled(False)
+            self.recent_menu.addAction(empty)
+            return
+        for path in paths:
+            action = QAction(path, self.main_window)
+            action.triggered.connect(lambda _checked=False, name=path: self.open_recent(name))
+            self.recent_menu.addAction(action)
+
+    def open_file(self) -> str:
+        """Loads the configuration selected in the dialog; returns its path
+        on success, empty string when nothing was loaded"""
         file_name = QFileDialog.getOpenFileName(
             self, "Open file", f"{os.getcwd()}/resources/properties/"
         )[0]
+        if self.open_file_path(file_name):
+            return file_name
+        return ""
+
+    def open_file_path(self, file_name: str) -> bool:
+        """Deserializes the configuration file, showing warnings on failure.
+        Returns True when the file was read and applied to internal values."""
         try:
             with open(file_name, "r", encoding="utf-8") as file:
                 data = file.read()
@@ -188,20 +234,32 @@ class MainWindow(QMainWindow):
                 "Configuration from file %s " "successfully loaded...", file_name
             )
         except FileNotFoundError as err:
-            self.main_window.variables.logger.warning(
-                "File not found, or, probably, " "you just pressed cancel. Warn: " "%s",
-                err.args[1] if err.args else err,
-            )
+            if file_name:
+                self.main_window.variables.logger.error(
+                    "Configuration file %s not found: %s",
+                    file_name,
+                    err.args[1] if err.args else err,
+                )
+                QMessageBox.warning(self, "db_comparator", "Configuration file not found")
+            else:
+                self.main_window.variables.logger.warning(
+                    "File not found, or, probably, " "you just pressed cancel. Warn: " "%s",
+                    err.args[1] if err.args else err,
+                )
+            return False
         except (json.JSONDecodeError, UnicodeDecodeError) as err:
             self.main_window.variables.logger.error(
                 "Configuration file %s has invalid format: %s", file_name, err
             )
             QMessageBox.warning(self, "db_comparator", "Configuration file has invalid format")
+            return False
         except OSError as err:
             self.main_window.variables.logger.error(
                 "Configuration file %s could not be read: %s", file_name, err
             )
             QMessageBox.warning(self, "db_comparator", "Configuration file could not be read")
+            return False
+        return True
 
     def set_excluded_tables(self, table_calculation) -> None:
         """Method sets excluded tables"""
