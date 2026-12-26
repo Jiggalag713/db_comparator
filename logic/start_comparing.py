@@ -52,12 +52,13 @@ def table_status(schema_count, data_count, error) -> str:
 
     schema_count is None when schema checking is disabled: such tables get
     data-only wording instead of claiming full identity. data_count is None
-    (with no error) means the table was never reached because fail_fast
-    stopped the run after an earlier failure."""
+    (with no error) means the table was never compared: either fail_fast
+    stopped the run after an earlier failure or the user cancelled the run
+    from the progress window."""
     if error is not None:
         return "Failed"
     if data_count is None:
-        return "Skipped (fail_fast)"
+        return "Skipped (not compared)"
     if schema_count:
         return "Schema and data differ" if data_count else "Schema differs"
     if data_count:
@@ -274,7 +275,8 @@ def check_table_metadata(table, tables, variables, progress_window, errors) -> i
 def check_tables_data(variables, tables, progress_window, fail_fast=False):
     """Method compares table's data.
     Returns (elapsed timedelta, {table: diff rows count}, {table: error message}).
-    With fail_fast the loop stops after the first failed table."""
+    With fail_fast the loop stops after the first failed table; a set
+    cancel_event stops the loop before the next table (issue #107)."""
     logger: logging.Logger = variables.sql_variables.logger
     if not tables:
         logger.warning("Tables list is empty, there is nothing to compare...")
@@ -282,9 +284,13 @@ def check_tables_data(variables, tables, progress_window, fail_fast=False):
     data_start_time = datetime.now(timezone.utc)
     if progress_window is not None:
         progress_window.set_comparing_title("Comparing data...")
+    cancel_event = getattr(variables, "cancel_event", None)
     data_counts: dict = {}
     errors: dict = {}
     for table in tables:
+        if cancel_event is not None and cancel_event.is_set():
+            logger.warning("Comparison cancelled by user, remaining tables are skipped")
+            break
         data_counts[table] = check_table_data(table, tables, variables, progress_window, errors)
         if fail_fast and errors:
             logger.warning("fail_fast is enabled, data comparing stopped after %s", table)
@@ -320,9 +326,17 @@ def make_csv_exporter(variables):
 def check_table_data(table, tables, variables, progress_window, errors) -> int:
     """Method compares data in one proper table, returns diff rows count"""
     excluded_columns = variables.sql_variables.columns.excluded
+    default_values = variables.default_values
 
     def compare(current_table):
-        return variables.sql_variables.compare_data(current_table, excluded_columns)
+        return variables.sql_variables.compare_data(
+            current_table,
+            excluded_columns,
+            keys=default_values.keys,
+            batch_size=default_values.constants.get("comparing_step"),
+            timeout_seconds=(default_values.constants.get("table_timeout") or 0) * 60,
+            cancel_event=getattr(variables, "cancel_event", None),
+        )
 
     count, error = process_table(
         table,

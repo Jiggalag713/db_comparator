@@ -1,6 +1,8 @@
 """Tests of ProgressWindow and ComparingThread interaction (V2 regression guards)"""
 
+import logging
 import os
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -72,6 +74,21 @@ def test_comparing_thread_catches_exceptions(monkeypatch, tmp_path):
     assert labels == ["Comparing failed, see logs..."]
 
 
+def test_comparing_thread_clears_stale_cancel_flag(monkeypatch, tmp_path):
+    """run() resets a cancel flag left over from a previous run (#107 review)"""
+    calls = []
+    monkeypatch.setattr(
+        "custom_ui_elements.progress_window.start",
+        lambda variables, progress_window=None: calls.append(variables),
+    )
+    variables = make_variables(monkeypatch, tmp_path, [])
+    variables.cancel_event.set()
+    thread = ComparingThread(variables, "window-marker")
+    thread.run()
+    assert calls == [variables]
+    assert not variables.cancel_event.is_set()
+
+
 def test_progress_window_updates_bars_and_enables_ok(qtbot, monkeypatch, tmp_path):
     """After thread finishes both bars show 100%, OK is enabled,
     result label carries the report link, report file is written (V2)"""
@@ -100,16 +117,20 @@ def test_progress_window_schema_bar_hidden_without_check_schema(qtbot, monkeypat
     assert window.progress_schema.value() <= 0
 
 
-def test_close_ignored_while_thread_runs():
-    """Closing the window while comparing runs is ignored (V2 UX)"""
-    variables = type("VariablesStub", (), {})()
-    variables.comparing_thread = type("FakeThread", (), {"isRunning": lambda self: True})()
+def test_close_cancels_running_comparison():
+    """Closing the window while comparing runs requests cancellation (#107)"""
     window = ProgressWindow.__new__(ProgressWindow)  # pylint: disable=no-value-for-parameter
-    window.comparing_thread = variables.comparing_thread
-    event = QCloseEvent()
-    window.closeEvent(event)
-    assert not event.isAccepted()
-    window.comparing_thread = type("FakeThread", (), {"isRunning": lambda self: False})()
+    window.comparing_thread = type("FakeThread", (), {"isRunning": lambda self: True})()
+    # type stub instead of real Variables; closeEvent only reads cancel_event
+    window.variables = SimpleNamespace(cancel_event=threading.Event())  # type: ignore[assignment]
+    window.logger = logging.getLogger("test_progress_window")
     event = QCloseEvent()
     window.closeEvent(event)
     assert event.isAccepted()
+    assert window.variables.cancel_event.is_set()
+    window.comparing_thread = type("FakeThread", (), {"isRunning": lambda self: False})()
+    window.variables.cancel_event.clear()
+    event = QCloseEvent()
+    window.closeEvent(event)
+    assert event.isAccepted()
+    assert not window.variables.cancel_event.is_set()

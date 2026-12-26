@@ -37,9 +37,22 @@ class SqlVariables:
         self.logger.debug(f"Schema of table {table} compared in {schema_comparing_time}")
         return names, diff_rows
 
-    def compare_data(self, table: str, excluded_columns=None) -> tuple[list, list]:
+    def compare_data(
+        self,
+        table: str,
+        excluded_columns=None,
+        keys=None,
+        batch_size=None,
+        timeout_seconds=None,
+        cancel_event=None,
+    ) -> tuple[list, list]:
+        # Key-based diff options (batch size, timeout, cancellation) are
+        # threaded from the engine caller; extra parameters are deliberate.
+        # pylint: disable=too-many-arguments,too-many-positional-arguments
         """Method intended to compare data of two tables.
         Columns from excluded_columns are not taken into account.
+        When key columns are configured for the table (keys, issue #107),
+        rows are classified by change type instead of the plain EXCEPT ALL.
         Returns (columns, difference rows)."""
         start_time = datetime.now(timezone.utc)
         self.logger.info(f"Table {table} processing started now...")
@@ -58,12 +71,60 @@ class SqlVariables:
                 "No comparable columns for table %s, data is not compared...", table
             )
             return [], []
-        rows = df_compare_helper.get_tables_diff(
-            self.prod.credentials, self.test.credentials, table, columns, self.logger
-        )
+        key_columns = self.resolve_key_columns(table, columns, keys)
+        if key_columns:
+            rows = df_compare_helper.get_pk_tables_diff(
+                self.prod.credentials,
+                self.test.credentials,
+                table,
+                columns,
+                key_columns,
+                self.logger,
+                batch_size=batch_size,
+                timeout_seconds=timeout_seconds,
+                is_cancelled=cancel_event.is_set if cancel_event is not None else None,
+            )
+            columns = ["Change"] + columns
+        else:
+            rows = df_compare_helper.get_tables_diff(
+                self.prod.credentials, self.test.credentials, table, columns, self.logger
+            )
         data_comparing_time = datetime.now(timezone.utc) - start_time
         self.logger.info(f"Table {table} checked, comparing finished in {data_comparing_time}")
         return columns, rows
+
+    def resolve_key_columns(self, table: str, columns: list, keys) -> list | None:
+        """Resolves key columns for the key-based comparison (issue #107).
+
+        keys maps a table name to its key columns; the 'default' entry
+        applies to every table unless the table has its own entry. Columns
+        missing from the comparable list are dropped with a warning. Returns
+        None (plain EXCEPT ALL fallback) when keys are not configured or
+        nothing applicable remains."""
+        if not isinstance(keys, dict):
+            return None
+        configured = keys.get(table)
+        if configured is None:
+            configured = keys.get("default")
+        if not isinstance(configured, list) or not configured:
+            return None
+        key_columns = [column for column in configured if column in columns]
+        missing = [column for column in configured if column not in columns]
+        if missing:
+            self.logger.warning(
+                "Key columns %s are not comparable for table %s, "
+                "they are dropped from the key list...",
+                ", ".join(str(column) for column in missing),
+                table,
+            )
+        if not key_columns:
+            self.logger.warning(
+                "No applicable key columns for table %s, "
+                "falling back to the plain difference...",
+                table,
+            )
+            return None
+        return key_columns
 
     @staticmethod
     def get_table_excluded_columns(table, excluded_columns) -> List[str]:

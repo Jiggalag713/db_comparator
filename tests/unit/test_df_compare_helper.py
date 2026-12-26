@@ -444,3 +444,194 @@ def test_attach_string_normalizes_engine():
         engine="PostgreSQL", host="h", port="5432", user="u", password="p", base="db"
     )
     assert df_compare_helper.attach_string(credentials).startswith("host=")
+
+
+def test_build_pk_diff_query_shape():
+    """PK query: two NOT EXISTS branches plus the updated JOIN branch (#107)"""
+    query = df_compare_helper.build_pk_diff_query("t1", ["id", "name"], ["id"])
+    assert query.count("UNION ALL") == 2
+    assert "IS NOT DISTINCT FROM" in query
+    assert query.count("missing in test") == 1
+    assert query.count("missing in prod") == 1
+    assert query.count("updated") == 1
+
+
+def test_build_pk_diff_query_all_keys_skips_updated():
+    """When every column is a key column the updated branch cannot exist (#107)"""
+    query = df_compare_helper.build_pk_diff_query("t1", ["id"], ["id"])
+    assert query.count("UNION ALL") == 1
+    assert "updated" not in query
+
+
+def test_compute_pk_diff_classification():
+    """Full outer join on keys classifies missing/updated rows; NULL keys match (#107).
+
+    Updated rows report the prod-side column values."""
+    connection = duckdb.connect()
+    try:
+        connection.execute("CREATE SCHEMA prod_ref")
+        connection.execute("CREATE SCHEMA test_ref")
+        connection.execute("CREATE TABLE prod_ref.t1 (id INT, name VARCHAR)")
+        connection.execute("CREATE TABLE test_ref.t1 (id INT, name VARCHAR)")
+        connection.execute(
+            "INSERT INTO prod_ref.t1 VALUES (1, 'a'), (2, 'b'), (3, NULL), (NULL, 'n')"
+        )
+        connection.execute(
+            "INSERT INTO test_ref.t1 VALUES (2, 'b2'), (3, 'x'), (4, 'd'), (NULL, 'n')"
+        )
+        rows = df_compare_helper.compute_pk_diff(connection, "t1", ["id", "name"], ["id"])
+        assert sorted(rows) == [
+            ("missing in prod", 4, "d"),
+            ("missing in test", 1, "a"),
+            ("updated", 2, "b"),
+            ("updated", 3, None),
+        ]
+    finally:
+        connection.close()
+
+
+class FakePkCursor:
+    """Cursor stub returning canned batches from fetchmany."""
+
+    def __init__(self, batches):
+        self._batches = list(batches)
+
+    def fetchmany(self, _size):
+        """Pop the next canned batch."""
+        if not self._batches:
+            return []
+        return self._batches.pop(0)
+
+    def fetchall(self):
+        """Return everything at once."""
+        rows = [row for batch in self._batches for row in batch]
+        self._batches = []
+        return rows
+
+
+class PkFakeConnection:
+    """Connection stub routing ATTACH/DESCRIBE/SELECT to canned answers."""
+
+    def __init__(self, described, cursor):
+        self._described = described
+        self._cursor = cursor
+        self.closed = False
+        self.captured_query = None
+
+    def execute(self, query):
+        """ATTACH no-ops, DESCRIBE answers columns, SELECT returns the cursor."""
+        upper = query.lstrip().upper()
+        if upper.startswith("ATTACH"):
+            return None
+        if upper.startswith("DESCRIBE"):
+            return FakeResult(["column_name", "column_type"], self._described)
+        self.captured_query = query
+        return self._cursor
+
+    def close(self):
+        """Marks the connection closed."""
+        self.closed = True
+
+
+def make_pk_creds():
+    """Credentials stub for both sides of the PK diff."""
+    return SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
+
+
+def test_get_pk_tables_diff_streams_batches(monkeypatch):
+    """batch_size streams rows via fetchmany until an empty batch (#107)"""
+    cursor = FakePkCursor([[(1, "a")], [(2, "b")], []])
+    connection = PkFakeConnection([("id", "INTEGER"), ("name", "VARCHAR")], cursor)
+    monkeypatch.setattr(duckdb, "connect", lambda: connection)
+    rows = df_compare_helper.get_pk_tables_diff(
+        make_pk_creds(), make_pk_creds(), "t1", ["id", "name"], ["id"], LOGGER, batch_size=10
+    )
+    assert rows == [(1, "a"), (2, "b")]
+    assert connection.closed
+
+
+def test_get_pk_tables_diff_validates_identifiers(monkeypatch):
+    """Unsafe identifiers are rejected before any connection is opened (#107 review)"""
+
+    def fail_connect():
+        """Must not be reached: validation happens before duckdb.connect."""
+        raise AssertionError("connection must not be opened for unsafe identifiers")
+
+    monkeypatch.setattr(duckdb, "connect", fail_connect)
+    with pytest.raises(ValueError, match="Unsafe SQL identifier"):
+        df_compare_helper.get_pk_tables_diff(
+            make_pk_creds(), make_pk_creds(), "bad`name", ["id"], ["id"], LOGGER
+        )
+    with pytest.raises(ValueError, match="Unsafe SQL identifier"):
+        df_compare_helper.get_pk_tables_diff(
+            make_pk_creds(), make_pk_creds(), "t1", ["id"], ["bad`key"], LOGGER
+        )
+
+
+def test_get_pk_tables_diff_nonpositive_timeout_disabled(monkeypatch):
+    """Non-positive timeout_seconds disables the deadline (#107 review)"""
+    cursor = FakePkCursor([[(1, "a")], []])
+    connection = PkFakeConnection([("id", "INTEGER"), ("name", "VARCHAR")], cursor)
+    monkeypatch.setattr(duckdb, "connect", lambda: connection)
+    rows = df_compare_helper.get_pk_tables_diff(
+        make_pk_creds(), make_pk_creds(), "t1", ["id", "name"], ["id"], LOGGER, timeout_seconds=-5
+    )
+    assert rows == [(1, "a")]
+    assert connection.closed
+
+
+def test_get_pk_tables_diff_timeout(monkeypatch):
+    """Expired deadline raises TimeoutError and closes the connection (#107)"""
+    cursor = FakePkCursor([[(1, "a")], [(2, "b")]])
+    connection = PkFakeConnection([("id", "INTEGER"), ("name", "VARCHAR")], cursor)
+    monkeypatch.setattr(duckdb, "connect", lambda: connection)
+    monotonic_calls = {"count": 0}
+
+    def fake_monotonic():
+        """First call sets the deadline, later calls are past it."""
+        monotonic_calls["count"] += 1
+        return 0 if monotonic_calls["count"] == 1 else 100
+
+    monkeypatch.setattr(df_compare_helper.time, "monotonic", fake_monotonic)
+    with pytest.raises(TimeoutError):
+        df_compare_helper.get_pk_tables_diff(
+            make_pk_creds(),
+            make_pk_creds(),
+            "t1",
+            ["id", "name"],
+            ["id"],
+            LOGGER,
+            batch_size=10,
+            timeout_seconds=5,
+        )
+    assert connection.closed
+
+
+def test_get_pk_tables_diff_cancelled(monkeypatch):
+    """Cancelled runs raise ComparisonCancelled and close the connection (#107)"""
+    connection = PkFakeConnection([("id", "INTEGER"), ("name", "VARCHAR")], FakePkCursor([[]]))
+    monkeypatch.setattr(duckdb, "connect", lambda: connection)
+    with pytest.raises(df_compare_helper.ComparisonCancelled):
+        df_compare_helper.get_pk_tables_diff(
+            make_pk_creds(),
+            make_pk_creds(),
+            "t1",
+            ["id", "name"],
+            ["id"],
+            LOGGER,
+            is_cancelled=lambda: True,
+        )
+    assert connection.closed
+
+
+def test_get_pk_tables_diff_skips_missing_columns(monkeypatch, caplog):
+    """Requested key/compare columns missing in test skip the diff with a warning"""
+    connection = PkFakeConnection([("id", "INTEGER")], FakePkCursor([[]]))
+    monkeypatch.setattr(duckdb, "connect", lambda: connection)
+    with caplog.at_level(logging.WARNING):
+        rows = df_compare_helper.get_pk_tables_diff(
+            make_pk_creds(), make_pk_creds(), "t1", ["id", "name"], ["id"], LOGGER
+        )
+    assert not rows
+    assert connection.closed
+    assert any("do not exist in the test table" in record.getMessage() for record in caplog.records)

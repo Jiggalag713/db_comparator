@@ -83,6 +83,7 @@ def variables_to_json(variables: Variables) -> Dict:
                 "strings_amount": default_values.constants.get("strings_amount"),
                 "table_timeout": default_values.constants.get("table_timeout"),
                 "schema_columns": default_values.selected_schema_columns,
+                "keys": default_values.keys,
             }
         )
         return property_dict
@@ -134,6 +135,8 @@ def apply_default_value(variables, key, value) -> None:
         apply_logging_level(variables, value)
     elif "schema_columns" in key:
         default_values.selected_schema_columns = value
+    elif key == "keys" and isinstance(value, dict):
+        default_values.keys = value
     elif key == "report_check_type":
         default_values.mode = value
 

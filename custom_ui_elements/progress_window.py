@@ -19,6 +19,10 @@ class ComparingThread(QThread):
 
     def run(self) -> None:
         """Method performs comparing in separate thread"""
+        # A leftover cancel flag from a previous run must not skip the new one.
+        cancel_event = getattr(self.variables, "cancel_event", None)
+        if cancel_event is not None:
+            cancel_event.clear()
         try:
             summary = start(self.variables, self.progress_window)
         except Exception:  # pylint: disable=broad-exception-caught
@@ -51,6 +55,7 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
         grid.setSpacing(5)
         self.setLayout(grid)
         self.sql_variables: SqlVariables = variables.sql_variables
+        self.variables: Variables = variables
         self.progress_schema: QProgressBar = QProgressBar(self)
         self.progress_data: QProgressBar = QProgressBar(self)
         self.schema_label: QLabel = QLabel()
@@ -147,6 +152,12 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
         self.close()
 
     def closeEvent(self, event) -> None:  # pylint: disable=invalid-name
-        """Forbids closing window while comparing is in progress"""
+        """Cancels the comparison when the window is closed while running.
+
+        The cancel flag is checked between tables and between result
+        batches, so the run stops at the next safe point; the window
+        hides and the partial summary is still written (issue #107)."""
         if self.comparing_thread.isRunning():
-            event.ignore()
+            self.variables.cancel_event.set()
+            self.logger.warning("Progress window closed while comparing, cancellation requested")
+        event.accept()

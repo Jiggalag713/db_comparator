@@ -1,5 +1,6 @@
 """Module intended to store Variables class"""
 
+import threading
 from dataclasses import dataclass, field
 
 from configuration.default_variables import DefaultValues
@@ -19,3 +20,4 @@ class Variables:
         self.system_config: SystemConfig = SystemConfig()
         self.logger = self.system_config.logger
         self.sql_variables: SqlVariables = SqlVariables(self.logger)
+        self.cancel_event: threading.Event = threading.Event()
