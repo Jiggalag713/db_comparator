@@ -30,6 +30,12 @@ jobs:
     - name: Run integration tests in docker
       run: |
         make run-it-tests
+    - name: Tear down compose stack
+      if: always()
+      # A job timeout SIGKILLs make, so the EXIT trap in run-it-tests never
+      # fires; leftover containers with restart:always then hold the fixed
+      # host ports (33006/54306) for the next run on a reused runner VM.
+      run: docker compose down --remove-orphans --volumes
     - name: Upload comparison reports
       if: always()
       uses: actions/upload-artifact@v7
