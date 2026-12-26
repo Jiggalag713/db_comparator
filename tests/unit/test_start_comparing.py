@@ -65,7 +65,7 @@ def make_variables(result_dir, result, tables=None):
     return SimpleNamespace(
         default_values=SimpleNamespace(
             selected_schema_columns=["column_name"],
-            checks_customization={"check_schema": True, "fail_fast": False},
+            checks_customization={"check_schema": True, "fail_fast": False, "export_csv": False},
         ),
         sql_variables=SimpleNamespace(
             logger=LOGGER,
@@ -417,6 +417,26 @@ def test_start_fail_fast_stops_data_phase(tmp_path):
     assert any("with errors" in text for text in data_labels)
     schema_labels = [text for name, text in progress.calls if name == "schema_label"]
     assert schema_labels and all("with errors" not in text for text in schema_labels)
+
+
+def test_start_writes_csv_when_enabled(tmp_path):
+    """export_csv writes a CSV per differing table and a link on the index (#104)"""
+    result = (["column_name"], [["value"]])
+    variables = make_variables(tmp_path, result)
+    variables.default_values.checks_customization["export_csv"] = True
+    start(variables, None)
+    assert (tmp_path / "first.csv").exists()
+    content = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert '<a href="data/first.csv">csv</a>' in content
+
+
+def test_start_no_csv_when_disabled(tmp_path):
+    """Without export_csv no CSV files and no csv links are produced (#104)"""
+    variables = make_variables(tmp_path, (["column_name"], [["value"]]))
+    start(variables, None)
+    assert not (tmp_path / "first.csv").exists()
+    content = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert "first.csv" not in content
 
 
 def test_start_no_fail_fast_compares_everything(tmp_path):

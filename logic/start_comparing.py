@@ -10,6 +10,7 @@ from helpers.helper import (
     safe_file_stem,
     write_index_report,
     write_inventory_report,
+    write_table_csv,
     write_to_file,
 )
 
@@ -66,11 +67,12 @@ def table_status(schema_count, data_count, error) -> str:
     return "Identical"
 
 
-def build_index_rows(tables, schema_counts, data_counts, errors) -> list:
+def build_index_rows(tables, schema_counts, data_counts, errors, export_csv=False) -> list:
     """Builds per-table index entries with statuses and relative report links.
 
     A report link is emitted only when the corresponding diff was written
-    (write_to_file stores the report exactly when rows differ)."""
+    (write_to_file stores the report exactly when rows differ). The CSV link
+    is added when the export is enabled and data rows differ (issue #104)."""
     rows: list = []
     for table in sorted(tables):
         schema_count = schema_counts.get(table)
@@ -85,18 +87,30 @@ def build_index_rows(tables, schema_counts, data_counts, errors) -> list:
                     f"metadata/{quote(safe_file_stem(table))}.html" if schema_count else None
                 ),
                 "data_link": f"data/{quote(safe_file_stem(table))}.html" if data_count else None,
+                "csv_link": (
+                    f"data/{quote(safe_file_stem(table))}.csv"
+                    if export_csv and data_count
+                    else None
+                ),
             }
         )
     return rows
 
 
 def build_index_data(
-    tables, schema_counts, data_counts, errors, inventory, check_schema, comparing_time
+    tables,
+    schema_counts,
+    data_counts,
+    errors,
+    inventory,
+    check_schema,
+    comparing_time,
+    export_csv=False,
 ) -> dict:
     """Builds the data for the summary page (issue #102): run parameters,
     totals, per-table rows with links, errors and table composition."""
     # pylint: disable=too-many-arguments,too-many-positional-arguments
-    rows = build_index_rows(tables, schema_counts, data_counts, errors)
+    rows = build_index_rows(tables, schema_counts, data_counts, errors, export_csv)
     with_diffs = sum(1 for row in rows if row["schema_diff_rows"] or row["data_diff_rows"])
     return {
         "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
@@ -138,6 +152,7 @@ def write_result_reports(
         inventory,
         check_schema,
         comparing_time,
+        variables.default_values.checks_customization.get("export_csv"),
     )
     index_report = write_index_report(index, result_dir, logger)
     if progress_window is not None:
@@ -286,6 +301,22 @@ def check_tables_data(variables, tables, progress_window, fail_fast=False):
     return data_comparing_time, data_counts, errors
 
 
+def make_csv_exporter(variables):
+    """Returns a csv_writer callback when the export option is enabled,
+    else None (issue #104). The writer puts CSV files next to the HTML
+    reports in the data directory."""
+    if not variables.default_values.checks_customization.get("export_csv"):
+        return None
+    data_dir = variables.system_config.directories.data_dir
+    logger = variables.sql_variables.logger
+
+    def export_csv_writer(result, current_table):
+        """Writes the CSV export of the diff rows"""
+        write_table_csv(result, current_table, data_dir, logger)
+
+    return export_csv_writer
+
+
 def check_table_data(table, tables, variables, progress_window, errors) -> int:
     """Method compares data in one proper table, returns diff rows count"""
     excluded_columns = variables.sql_variables.columns.excluded
@@ -302,40 +333,59 @@ def check_table_data(table, tables, variables, progress_window, errors) -> int:
         variables.system_config.directories.data_dir,
         progress_window.set_data_progress if progress_window else None,
         progress_window.set_data_label if progress_window else None,
+        make_csv_exporter(variables),
     )
     if error is not None:
         errors[table] = error
     return count
 
 
+def publish_result_link(progress_window, report_path) -> None:
+    """Publishes the written report link to the per-table result label"""
+    report_uri = quote(str(report_path).replace("\\", "/"))
+    link = f'<a href="file:///{report_uri}">{report_path}</a>'
+    progress_window.set_result_label(f" Result of comparing wrote to {link}", True)
+
+
 def process_table(
-    table, tables, variables, progress_window, compare, directory, progress_setter, label_setter
+    table,
+    tables,
+    variables,
+    progress_window,
+    compare,
+    directory,
+    progress_setter,
+    label_setter,
+    csv_writer=None,
 ) -> tuple[int, str | None]:
     """Common per-table pipeline: compare table, write diff, update progress.
     Returns (count of differing rows, error message or None); comparison
-    failures are captured instead of aborting the whole run."""
+    failures are captured instead of aborting the whole run. csv_writer is
+    called with the comparison result only from the data phase (issue #104)."""
     # pylint: disable=too-many-arguments,too-many-positional-arguments
     logger: logging.Logger = variables.sql_variables.logger
+    failure: str | None = None
     try:
         result = compare(table)
     except Exception as err:  # pylint: disable=broad-exception-caught
         logger.exception("Comparing of table %s failed", table)
-        completed = completed_percent(tables, table)
-        if progress_window is not None:
-            progress_setter(completed)
-            label_setter(f"Processing of {table} table failed...")
-        return 0, f"{type(err).__name__}: {err}"
+        failure = f"{type(err).__name__}: {err}"
+        result = ([], [])
     report_path = write_to_file(result, table, directory, logger)
+    if csv_writer is not None:
+        csv_writer(result, table)
     completed = completed_percent(tables, table)
     if progress_window is not None:
         progress_setter(completed)
-        label_setter(f"Processing of {table} table...")
+        label_setter(
+            f"Processing of {table} table failed..."
+            if failure
+            else f"Processing of {table} table..."
+        )
         if report_path is not None:
-            report_uri = quote(str(report_path).replace("\\", "/"))
-            link = f'<a href="file:///{report_uri}">{report_path}</a>'
-            progress_window.set_result_label(f" Result of comparing wrote to {link}", True)
+            publish_result_link(progress_window, report_path)
     logger.info(f"Checked table {table}, {completed}% of total tables")
-    return len(result[1]), None
+    return len(result[1]), failure
 
 
 def completed_percent(tables, table) -> int:

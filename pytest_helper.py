@@ -15,6 +15,7 @@ def result_dict(variables):
         "check_entities": default_values.checks_customization.get("check_entities"),
         "check_reports": default_values.checks_customization.get("check_reports"),
         "check_schema": default_values.checks_customization.get("check_schema"),
+        "export_csv": default_values.checks_customization.get("export_csv"),
         "comparing_step": default_values.constants.get("comparing_step"),
         "depth_report_check": default_values.constants.get("depth_report_check"),
         "excluded_columns": sql_variables.columns.excluded,
@@ -50,5 +51,6 @@ def customization_checks(variables):
         "check_reports": raw.get("check_reports"),
         "check_schema": raw.get("check_schema"),
         "fail_fast": raw.get("fail_fast"),
+        "export_csv": raw.get("export_csv"),
         "report_check_type": raw.get("report_check_type"),
     }

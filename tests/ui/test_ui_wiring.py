@@ -102,12 +102,14 @@ def test_uielements_smoke_and_hidden_options():
     check_schema = elements.checkboxes.get("check_schema")
     check_entities = elements.checkboxes.get("check_entities")
     check_reports = elements.checkboxes.get("check_reports")
+    export_csv = elements.checkboxes.get("export_csv")
     assert check_schema is not None and check_entities is not None
-    assert check_reports is not None
+    assert check_reports is not None and export_csv is not None
     assert check_schema.isChecked()
     for widget in (check_entities, check_reports, *elements.radio_buttons.values()):
         assert elements.positions.grid.indexOf(widget) == -1
     assert elements.positions.grid.indexOf(check_schema) != -1
+    assert elements.positions.grid.indexOf(export_csv) != -1
 
 
 def test_advanced_window_hides_dead_fields():

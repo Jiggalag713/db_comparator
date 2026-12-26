@@ -1,9 +1,17 @@
 """Module contains tests for helpers.helper"""
 
+import csv
+
 import logging
 import os
 
-from helpers.helper import safe_file_stem, write_index_report, write_inventory_report, write_to_file
+from helpers.helper import (
+    safe_file_stem,
+    write_index_report,
+    write_inventory_report,
+    write_table_csv,
+    write_to_file,
+)
 
 LOGGER = logging.getLogger("test_helper")
 
@@ -44,6 +52,27 @@ def test_safe_file_stem_reserved_windows_names():
     assert safe_file_stem("NUL.txt") == "_NUL.txt"
     assert safe_file_stem("com1") == "_com1"
     assert safe_file_stem("regular") == "regular"
+
+
+def test_write_table_csv(tmp_path):
+    """CSV export is utf-8-sig (Excel-ready), NULL literal for None (#104)"""
+    result_dir = f"{tmp_path}{os.sep}"
+    result = (["a", "b"], [(1, None), ("x, y", 2)])
+    written = write_table_csv(result, "first", result_dir, LOGGER)
+    assert written == f"{result_dir}first.csv"
+    raw = (tmp_path / "first.csv").read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf")
+    with open(tmp_path / "first.csv", "r", encoding="utf-8-sig", newline="") as file:
+        parsed = list(csv.reader(file))
+    assert parsed == [["a", "b"], ["1", "NULL"], ["x, y", "2"]]
+
+
+def test_write_table_csv_no_rows(tmp_path):
+    """No differing rows means no CSV file and None returned"""
+    result_dir = f"{tmp_path}{os.sep}"
+    written = write_table_csv(([], []), "first", result_dir, LOGGER)
+    assert written is None
+    assert not (tmp_path / "first.csv").exists()
 
 
 def test_write_inventory_report_sections(tmp_path):

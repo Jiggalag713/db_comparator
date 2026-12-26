@@ -21,6 +21,7 @@ class UIElements:
             "check_reports": QCheckBox("Reports"),
             "fail_fast": QCheckBox("Only first error"),
             "check_entities": QCheckBox("Entities and others"),
+            "export_csv": QCheckBox("Export CSV"),
         }
         self.checkboxes_states(True)
 
@@ -53,3 +54,6 @@ class UIElements:
             fail_fast.setToolTip(
                 "If you set this option, comparing " "will be finished after first error"
             )
+        export_csv = self.checkboxes.get("export_csv")
+        if isinstance(export_csv, QCheckBox):
+            export_csv.setToolTip("Write CSV files with differing rows next to the HTML reports")
