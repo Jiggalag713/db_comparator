@@ -147,6 +147,50 @@ def compute_pk_diff(
     return list(rows)
 
 
+def _attach_databases(prod_credentials, test_credentials):
+    """Normalize engines, open a DuckDB connection and ATTACH both databases.
+
+    Raises ValueError for unsupported engines. Returns the open connection;
+    the caller is responsible for closing it."""
+    prod_engine = normalize_engine(getattr(prod_credentials, "engine", "mysql"))
+    test_engine = normalize_engine(getattr(test_credentials, "engine", "mysql"))
+    if prod_engine not in ATTACH_TYPES or test_engine not in ATTACH_TYPES:
+        raise ValueError(
+            f"Unsupported engine: {prod_engine!r}/{test_engine!r}, "
+            f"supported: {sorted(ATTACH_TYPES)}"
+        )
+    connection = duckdb.connect()
+    try:
+        connection.execute(
+            f"ATTACH {_sql_string(attach_string(prod_credentials))} AS {PROD_REF} "
+            f"(TYPE {ATTACH_TYPES[prod_engine]})"
+        )
+        connection.execute(
+            f"ATTACH {_sql_string(attach_string(test_credentials))} AS {TEST_REF} "
+            f"(TYPE {ATTACH_TYPES[test_engine]})"
+        )
+    except Exception:
+        connection.close()
+        raise
+    return connection
+
+
+def _skip_on_missing_columns(connection, table: str, columns: list[str], logger) -> bool:
+    """Warn and report True when requested columns are absent from the test table.
+
+    EXCEPT requires identical column sets on both sides; tables whose
+    schemas drifted are covered by the schema report instead."""
+    missing = missing_test_columns(connection, table, columns)
+    if missing:
+        logger.warning(
+            "Columns %s do not exist in the test table %s, "
+            "data comparison is skipped, see the schema report...",
+            ", ".join(missing),
+            table,
+        )
+    return bool(missing)
+
+
 def _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_cancelled):
     """Streams classified diff rows honoring cancellation and deadline.
 
@@ -190,31 +234,9 @@ def get_pk_tables_diff(
     is fetched at once and the checks degenerate to a pre-fetch test."""
     # pylint: disable=too-many-arguments,too-many-positional-arguments
     logger.debug("DuckDB key-based data diff for table %s", table)
-    prod_engine = normalize_engine(getattr(prod_credentials, "engine", "mysql"))
-    test_engine = normalize_engine(getattr(test_credentials, "engine", "mysql"))
-    if prod_engine not in ATTACH_TYPES or test_engine not in ATTACH_TYPES:
-        raise ValueError(
-            f"Unsupported engine: {prod_engine!r}/{test_engine!r}, "
-            f"supported: {sorted(ATTACH_TYPES)}"
-        )
-    connection = duckdb.connect()
+    connection = _attach_databases(prod_credentials, test_credentials)
     try:
-        connection.execute(
-            f"ATTACH {_sql_string(attach_string(prod_credentials))} AS {PROD_REF} "
-            f"(TYPE {ATTACH_TYPES[prod_engine]})"
-        )
-        connection.execute(
-            f"ATTACH {_sql_string(attach_string(test_credentials))} AS {TEST_REF} "
-            f"(TYPE {ATTACH_TYPES[test_engine]})"
-        )
-        missing = missing_test_columns(connection, table, columns)
-        if missing:
-            logger.warning(
-                "Columns %s do not exist in the test table %s, "
-                "data comparison is skipped, see the schema report...",
-                ", ".join(missing),
-                table,
-            )
+        if _skip_on_missing_columns(connection, table, columns, logger):
             return []
         deadline = time.monotonic() + timeout_seconds if timeout_seconds else None
         cursor = connection.execute(build_pk_diff_query(table, columns, key_columns))
@@ -224,10 +246,7 @@ def get_pk_tables_diff(
 
 
 def missing_test_columns(connection, table: str, columns: list[str]) -> list[str]:
-    """Returns requested columns absent from the attached test table.
-
-    EXCEPT requires identical column sets on both sides; tables whose
-    schemas drifted are covered by the schema report instead."""
+    """Returns requested columns absent from the attached test table."""
     actual = {
         str(row[0]).lower()
         for row in connection.execute(f"DESCRIBE {TEST_REF}.{_quote_identifier(table)}").fetchall()
@@ -246,31 +265,9 @@ def get_tables_diff(
     test table (schema drift) produce an empty result with a warning instead
     of a query error."""
     logger.debug("DuckDB data diff for table %s", table)
-    prod_engine = normalize_engine(getattr(prod_credentials, "engine", "mysql"))
-    test_engine = normalize_engine(getattr(test_credentials, "engine", "mysql"))
-    if prod_engine not in ATTACH_TYPES or test_engine not in ATTACH_TYPES:
-        raise ValueError(
-            f"Unsupported engine: {prod_engine!r}/{test_engine!r}, "
-            f"supported: {sorted(ATTACH_TYPES)}"
-        )
-    connection = duckdb.connect()
+    connection = _attach_databases(prod_credentials, test_credentials)
     try:
-        connection.execute(
-            f"ATTACH {_sql_string(attach_string(prod_credentials))} AS {PROD_REF} "
-            f"(TYPE {ATTACH_TYPES[prod_engine]})"
-        )
-        connection.execute(
-            f"ATTACH {_sql_string(attach_string(test_credentials))} AS {TEST_REF} "
-            f"(TYPE {ATTACH_TYPES[test_engine]})"
-        )
-        missing = missing_test_columns(connection, table, columns)
-        if missing:
-            logger.warning(
-                "Columns %s do not exist in the test table %s, "
-                "data comparison is skipped, see the schema report...",
-                ", ".join(missing),
-                table,
-            )
+        if _skip_on_missing_columns(connection, table, columns, logger):
             return []
         return compute_diff(connection, table, columns)
     finally:
