@@ -23,6 +23,7 @@ class DefaultValues:
         }
         self.schema_columns: List[str] = []
         self.mode = "detailed"
+        self.keys: dict = {}
         self.selected_schema_columns: List[str] = [
             "COLUMN_NAME",
             "ORDINAL_POSITION",

@@ -114,24 +114,21 @@ def test_uielements_smoke_and_hidden_options():
 
 def test_advanced_window_hides_dead_fields():
     """Advanced window: dead constants (issue #103) are kept for config
-    round-trip but stay out of the advanced grid"""
+    round-trip but stay out of the advanced grid; comparing_step and
+    table_timeout returned with the key-based comparison (issue #107)"""
     advanced = AdvancedUIElements()
     line_edits = advanced.line_edits
     labels = advanced.labels
     grid = advanced.positions.grid
     hidden_edits = (
-        "comparing_step",
         "depth_report_check",
         "retry_attempts",
-        "table_timeout",
         "strings_amount",
         "path_to_logs",
     )
     hidden_labels = (
-        labels.number_labels.get("comparing_step_label"),
         labels.number_labels.get("depth_report_check_label"),
         labels.number_labels.get("retry_attempts_label"),
-        labels.number_labels.get("table_timeout_label"),
         labels.number_labels.get("strings_amount_label"),
         labels.text_labels.get("path_to_logs_label"),
     )
@@ -140,5 +137,6 @@ def test_advanced_window_hides_dead_fields():
     for label in hidden_labels:
         assert label is not None
         assert grid.indexOf(label) == -1
-    assert grid.indexOf(line_edits.schema_columns) != -1
+    for edit in ("comparing_step", "table_timeout", "schema_columns"):
+        assert grid.indexOf(getattr(line_edits, edit)) != -1
     assert grid.indexOf(labels.text_labels.get("logging_level_label")) != -1

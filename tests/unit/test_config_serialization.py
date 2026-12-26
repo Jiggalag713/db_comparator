@@ -76,6 +76,7 @@ def test_variables_to_json(variables):
             "strings_amount": raw.get("strings_amount"),
             "table_timeout": raw.get("table_timeout"),
             "schema_columns": raw.get("schema_columns"),
+            "keys": raw.get("keys"),
         }
     )
     assert actual == expected, get_error_text(actual, expected)
@@ -124,6 +125,17 @@ def test_deserialize_legacy_dict_format(fresh_variables):
     )
     assert fresh_variables.sql_variables.tables.included == {"a": ["col"]}
     assert fresh_variables.sql_variables.tables.excluded == {"c": []}
+
+
+def test_keys_round_trip(fresh_variables):
+    """keys dict survives save→deserialize→save; non-dict values are ignored (#107)"""
+    fresh_variables.default_values.keys = {"orders": ["order_id"], "default": ["id"]}
+    saved = config_serialization.save_configuration(fresh_variables)
+    restored = fresh_variables.__class__()
+    config_serialization.deserialize_config(restored, saved)
+    assert restored.default_values.keys == {"orders": ["order_id"], "default": ["id"]}
+    config_serialization.deserialize_config(restored, {"keys": "nope"})
+    assert restored.default_values.keys == {"orders": ["order_id"], "default": ["id"]}
 
 
 def test_deserialize_report_check_type(fresh_variables):

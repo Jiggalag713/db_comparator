@@ -22,6 +22,7 @@ def result_dict(variables):
         "excluded": sql_variables.tables.excluded,
         "fail_fast": default_values.checks_customization.get("fail_fast"),
         "included": sql_variables.tables.included,
+        "keys": default_values.keys,
         "logging_level": system_values.logging_level,
         "prod.base": sql_variables.prod.credentials.base,
         "prod.engine": sql_variables.prod.credentials.engine,

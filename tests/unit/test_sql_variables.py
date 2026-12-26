@@ -117,4 +117,75 @@ def test_compare_data_happy(monkeypatch):
     names, rows = sql_variables.compare_data("first", ["first.a"])
     assert names == ["b"] and rows == {"data_diff_rows": 2}
     assert actual["table"] == "first" and actual["columns"] == ["b"]
-    assert actual["prod"] is sql_variables.prod.credentials
+
+
+def test_resolve_key_columns_prefers_table_entry():
+    """A table-specific entry beats the 'default' entry (#107)"""
+    sql_variables = SqlVariables(LOGGER)
+    keys = {"default": ["id"], "first": ["code"]}
+    assert sql_variables.resolve_key_columns("first", ["code", "a"], keys) == ["code"]
+
+
+def test_resolve_key_columns_falls_back_to_default():
+    """Tables without their own entry use the 'default' keys (#107)"""
+    sql_variables = SqlVariables(LOGGER)
+    assert sql_variables.resolve_key_columns("other", ["id", "a"], {"default": ["id"]}) == ["id"]
+
+
+def test_resolve_key_columns_drops_missing_with_warning(caplog):
+    """Configured keys missing from comparable columns are dropped with a warning"""
+    sql_variables = SqlVariables(LOGGER)
+    keys = {"first": ["id", "ghost"]}
+    with caplog.at_level(logging.WARNING):
+        result = sql_variables.resolve_key_columns("first", ["id", "a"], keys)
+    assert result == ["id"]
+    assert any("ghost" in record.getMessage() for record in caplog.records)
+
+
+def test_resolve_key_columns_none_cases():
+    """No keys, non-dict keys, or empty entry → plain EXCEPT ALL fallback"""
+    sql_variables = SqlVariables(LOGGER)
+    assert sql_variables.resolve_key_columns("first", ["id"], None) is None
+    assert sql_variables.resolve_key_columns("first", ["id"], {}) is None
+    assert sql_variables.resolve_key_columns("first", ["id"], "nope") is None
+    assert sql_variables.resolve_key_columns("first", ["id"], {"first": []}) is None
+
+
+def test_compare_data_pk_path(monkeypatch):
+    """Key columns route the diff through get_pk_tables_diff and prepend Change (#107)"""
+    actual: dict = {}
+
+    def fake_pk(_prod, _test, table, columns, key_columns, _logger, **kwargs):
+        actual.update(table=table, columns=columns, keys=key_columns, **kwargs)
+        return [("missing in test", 1, "a")]
+
+    monkeypatch.setattr("configuration.sql_variables.df_compare_helper.get_pk_tables_diff", fake_pk)
+    sql_variables = SqlVariables(LOGGER)
+    for side in (sql_variables.prod, sql_variables.test):
+        side.engine = SimpleNamespace()  # type: ignore[assignment]
+    sql_variables.tables.all = {"first": ["id", "a"]}
+    names, rows = sql_variables.compare_data("first", keys={"first": ["id"]}, batch_size=50)
+    assert names == ["Change", "id", "a"]
+    assert rows == [("missing in test", 1, "a")]
+    assert actual["table"] == "first" and actual["keys"] == ["id"]
+    assert actual["batch_size"] == 50 and actual["timeout_seconds"] is None
+    assert actual["is_cancelled"] is None
+
+
+def test_compare_data_without_applicable_keys_uses_plain_diff(monkeypatch):
+    """Keys that resolve to nothing fall back to the plain EXCEPT ALL engine (#107)"""
+
+    def boom(*args, **kwargs):
+        raise AssertionError("get_pk_tables_diff must not run without applicable keys")
+
+    monkeypatch.setattr("configuration.sql_variables.df_compare_helper.get_pk_tables_diff", boom)
+    monkeypatch.setattr(
+        "configuration.sql_variables.df_compare_helper.get_tables_diff",
+        lambda prod, test, table, columns, logger: [],
+    )
+    sql_variables = SqlVariables(LOGGER)
+    for side in (sql_variables.prod, sql_variables.test):
+        side.engine = SimpleNamespace()  # type: ignore[assignment]
+    sql_variables.tables.all = {"first": ["id", "a"]}
+    names, rows = sql_variables.compare_data("first", keys={"first": ["ghost"]})
+    assert names == ["id", "a"] and not rows

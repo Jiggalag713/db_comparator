@@ -3,6 +3,7 @@
 import json
 import logging
 import os
+import threading
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -66,6 +67,8 @@ def make_variables(result_dir, result, tables=None):
         default_values=SimpleNamespace(
             selected_schema_columns=["column_name"],
             checks_customization={"check_schema": True, "fail_fast": False, "export_csv": False},
+            keys={},
+            constants={"comparing_step": None, "table_timeout": None},
         ),
         sql_variables=SimpleNamespace(
             logger=LOGGER,
@@ -78,7 +81,7 @@ def make_variables(result_dir, result, tables=None):
             ),
             columns=SimpleNamespace(excluded=[]),
             compare_table_metadata=lambda table, columns: result,
-            compare_data=lambda table, excluded_columns=None: result,
+            compare_data=lambda table, excluded_columns=None, **_kwargs: result,
         ),
         system_config=SimpleNamespace(
             directories=SimpleNamespace(
@@ -342,8 +345,8 @@ def test_table_status_combinations():
     assert table_status(0, 0, None) == "Identical"
     assert table_status(None, 0, None) == "Data identical (schema not checked)"
     assert table_status(None, 3, None) == "Data differs"
-    assert table_status(None, None, None) == "Skipped (fail_fast)"
-    assert table_status(0, None, None) == "Skipped (fail_fast)"
+    assert table_status(None, None, None) == "Skipped (not compared)"
+    assert table_status(0, None, None) == "Skipped (not compared)"
 
 
 def test_build_index_rows_links():
@@ -381,7 +384,7 @@ def test_start_fail_fast_stops_schema_phase(tmp_path):
     variables.default_values.checks_customization["fail_fast"] = True
     data_calls: list = []
 
-    def counting_data(table, _excluded_columns=None):
+    def counting_data(table, _excluded_columns=None, **_kwargs):
         data_calls.append(table)
         return ([], [])
 
@@ -403,7 +406,7 @@ def test_start_fail_fast_stops_data_phase(tmp_path):
     variables = make_variables(tmp_path, (["column_name"], []), tables=["a", "b"])
     variables.default_values.checks_customization["fail_fast"] = True
 
-    def fail_data(_table, _excluded_columns=None):
+    def fail_data(_table, _excluded_columns=None, **_kwargs):
         """Simulate a broken data comparison"""
         raise RuntimeError("attach failed")
 
@@ -455,8 +458,41 @@ def test_start_index_marks_skipped_fail_fast(tmp_path):
     variables.default_values.checks_customization["fail_fast"] = True
     start(variables, None)
     content = (tmp_path / "index.html").read_text(encoding="utf-8")
-    assert "Skipped (fail_fast)" in content
+    assert "Skipped (not compared)" in content
     assert "Failed" in content
+
+
+def test_start_cancelled_before_data_phase(tmp_path):
+    """Pre-set cancel event skips the data phase entirely without errors (#107)"""
+    variables = make_variables(tmp_path, ([], []), tables=["a", "b"])
+    variables.cancel_event = threading.Event()
+    variables.cancel_event.set()
+    summary = start(variables, None)
+    assert not summary["errors"]
+    assert summary["tables"] == {
+        "a": {"schema_diff_rows": 0, "data_diff_rows": None},
+        "b": {"schema_diff_rows": 0, "data_diff_rows": None},
+    }
+
+
+def test_start_cancelled_mid_run(tmp_path):
+    """Cancel event set during the data loop skips remaining tables (#107)"""
+    variables = make_variables(tmp_path, ([], []), tables=["a", "b", "c"])
+    data_calls: list = []
+
+    def cancelling_data(table, _excluded_columns=None, **_kwargs):
+        data_calls.append(table)
+        if table == "b":
+            variables.cancel_event.set()
+        return ([], [])
+
+    variables.cancel_event = threading.Event()
+    variables.sql_variables.compare_data = cancelling_data
+    summary = start(variables, None)
+    assert data_calls == ["a", "b"]
+    assert not summary["errors"]
+    assert summary["tables"]["c"] == {"schema_diff_rows": 0, "data_diff_rows": None}
+    assert summary["tables"]["a"]["data_diff_rows"] == 0
 
 
 def test_completed_percent_clamps_and_caps_last():

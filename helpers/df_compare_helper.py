@@ -1,6 +1,7 @@
 """Comparison helpers: schema diff via SQLAlchemy, data diff via DuckDB."""
 
 import re
+import time
 from urllib.parse import quote
 
 import duckdb
@@ -14,6 +15,10 @@ PROD_REF = "prod_ref"
 TEST_REF = "test_ref"
 
 ATTACH_TYPES = {"mysql": "mysql", "postgres": "postgres"}
+
+CHANGE_MISSING_IN_TEST = "missing in test"
+CHANGE_MISSING_IN_PROD = "missing in prod"
+CHANGE_UPDATED = "updated"
 
 
 def validate_identifier(identifier: str) -> str:
@@ -82,6 +87,140 @@ def compute_diff(connection, table: str, columns: list[str]) -> list[tuple]:
         validate_identifier(column)
     rows = connection.execute(build_diff_query(table, columns)).fetchall()
     return list(rows)
+
+
+class ComparisonCancelled(RuntimeError):
+    """Raised when the user requested cancellation mid-comparison (issue #107)."""
+
+
+def build_pk_diff_query(table: str, columns: list[str], key_columns: list[str]) -> str:
+    """Build the classified diff query for tables compared by key columns.
+
+    Returns one row per difference prefixed with its change type:
+    'missing in test' (present only in prod), 'missing in prod' (present
+    only in test) or 'updated' (present in both, non-key columns differ).
+    IS NOT DISTINCT FROM keeps NULL keys and NULL values comparable;
+    duplicate key values fan out matched pairs, so keys are expected to
+    be unique."""
+    keys_join = " AND ".join(
+        f"p.{_quote_identifier(key)} IS NOT DISTINCT FROM t.{_quote_identifier(key)}"
+        for key in key_columns
+    )
+    prod_table = f"{PROD_REF}.{_quote_identifier(table)}"
+    test_table = f"{TEST_REF}.{_quote_identifier(table)}"
+    prod_selected = ", ".join(f"p.{_quote_identifier(column)}" for column in columns)
+    test_selected = ", ".join(f"t.{_quote_identifier(column)}" for column in columns)
+    missing_in_test = (
+        f"SELECT {_sql_string(CHANGE_MISSING_IN_TEST)} AS change, {prod_selected} "
+        f"FROM {prod_table} p "
+        f"WHERE NOT EXISTS (SELECT 1 FROM {test_table} t WHERE {keys_join})"
+    )
+    missing_in_prod = (
+        f"SELECT {_sql_string(CHANGE_MISSING_IN_PROD)} AS change, {test_selected} "
+        f"FROM {test_table} t "
+        f"WHERE NOT EXISTS (SELECT 1 FROM {prod_table} p WHERE {keys_join})"
+    )
+    branches = [missing_in_test, missing_in_prod]
+    non_key_columns = [column for column in columns if column not in key_columns]
+    if non_key_columns:
+        differ = " OR ".join(
+            f"p.{_quote_identifier(column)} IS DISTINCT FROM t.{_quote_identifier(column)}"
+            for column in non_key_columns
+        )
+        branches.append(
+            f"SELECT {_sql_string(CHANGE_UPDATED)} AS change, {prod_selected} "
+            f"FROM {prod_table} p JOIN {test_table} t ON {keys_join} WHERE {differ}"
+        )
+    return " UNION ALL ".join(f"({branch})" for branch in branches)
+
+
+def compute_pk_diff(
+    connection, table: str, columns: list[str], key_columns: list[str]
+) -> list[tuple]:
+    """Execute the classified diff query on an already attached connection."""
+    validate_identifier(table)
+    for column in columns:
+        validate_identifier(column)
+    for key in key_columns:
+        validate_identifier(key)
+    rows = connection.execute(build_pk_diff_query(table, columns, key_columns)).fetchall()
+    return list(rows)
+
+
+def _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_cancelled):
+    """Streams classified diff rows honoring cancellation and deadline.
+
+    Raises ComparisonCancelled when is_cancelled() turns True and
+    TimeoutError when the deadline passes (checks happen between batches)."""
+    # pylint: disable=too-many-arguments,too-many-positional-arguments
+    rows: list[tuple] = []
+    while True:
+        if is_cancelled is not None and is_cancelled():
+            raise ComparisonCancelled(f"data comparison of table {table} cancelled by user")
+        if deadline is not None and time.monotonic() > deadline:
+            raise TimeoutError(
+                f"data comparison of table {table} exceeded {timeout_seconds} seconds"
+            )
+        batch = cursor.fetchmany(batch_size) if batch_size else cursor.fetchall()
+        if not batch:
+            break
+        rows.extend(batch)
+        if not batch_size:
+            break
+    return rows
+
+
+def get_pk_tables_diff(
+    prod_credentials,
+    test_credentials,
+    table: str,
+    columns: list[str],
+    key_columns: list[str],
+    logger,
+    batch_size=None,
+    timeout_seconds=None,
+    is_cancelled=None,
+) -> list[tuple]:
+    """Compare table rows by key columns and return classified diff rows.
+
+    Same attach/skip semantics as get_tables_diff. With batch_size the
+    result is streamed via fetchmany and timeout_seconds (checked between
+    batches) or cancellation (is_cancelled callable) abort the comparison
+    with TimeoutError / ComparisonCancelled; without batch_size everything
+    is fetched at once and the checks degenerate to a pre-fetch test."""
+    # pylint: disable=too-many-arguments,too-many-positional-arguments
+    logger.debug("DuckDB key-based data diff for table %s", table)
+    prod_engine = normalize_engine(getattr(prod_credentials, "engine", "mysql"))
+    test_engine = normalize_engine(getattr(test_credentials, "engine", "mysql"))
+    if prod_engine not in ATTACH_TYPES or test_engine not in ATTACH_TYPES:
+        raise ValueError(
+            f"Unsupported engine: {prod_engine!r}/{test_engine!r}, "
+            f"supported: {sorted(ATTACH_TYPES)}"
+        )
+    connection = duckdb.connect()
+    try:
+        connection.execute(
+            f"ATTACH {_sql_string(attach_string(prod_credentials))} AS {PROD_REF} "
+            f"(TYPE {ATTACH_TYPES[prod_engine]})"
+        )
+        connection.execute(
+            f"ATTACH {_sql_string(attach_string(test_credentials))} AS {TEST_REF} "
+            f"(TYPE {ATTACH_TYPES[test_engine]})"
+        )
+        missing = missing_test_columns(connection, table, columns)
+        if missing:
+            logger.warning(
+                "Columns %s do not exist in the test table %s, "
+                "data comparison is skipped, see the schema report...",
+                ", ".join(missing),
+                table,
+            )
+            return []
+        deadline = time.monotonic() + timeout_seconds if timeout_seconds else None
+        cursor = connection.execute(build_pk_diff_query(table, columns, key_columns))
+        return _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_cancelled)
+    finally:
+        connection.close()
 
 
 def missing_test_columns(connection, table: str, columns: list[str]) -> list[str]:
