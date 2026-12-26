@@ -22,7 +22,8 @@ pytestmark = [
 def make_window(qtbot, tmp_path, monkeypatch):
     """Builds the real window with a temp-backed recent list"""
     window = make_main_window(qtbot, tmp_path, monkeypatch)
-    settings = QSettings(str(tmp_path / "recent.ini"), QSettings.IniFormat)  # type: ignore[attr-defined]
+    ini_format = QSettings.IniFormat  # type: ignore[attr-defined]
+    settings = QSettings(str(tmp_path / "recent.ini"), ini_format)
     window.recent_configs = RecentConfigs(settings)
     window.rebuild_recent_menu()
     return window
