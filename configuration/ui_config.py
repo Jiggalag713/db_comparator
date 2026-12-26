@@ -30,18 +30,9 @@ class UIElements:
             "section-sum": QRadioButton("Section summary"),
             "detailed": QRadioButton("Detailed"),
         }
-        self.connect_checkboxes_toggle()
         self.positions: ElementPositions = ElementPositions()
         self.positions.locate_labels_line_edits(self.labels, self.line_edits)
-        self.positions.locate_other(self.checkboxes, self.buttons, self.radio_buttons)
-
-    def connect_checkboxes_toggle(self) -> None:
-        """Method keeps mutual enable/disable state of check_reports/check_entities
-        in sync with their checked state"""
-        for key in ("check_entities", "check_reports"):
-            check_box = self.checkboxes.get(key)
-            if isinstance(check_box, QCheckBox):
-                check_box.stateChanged.connect(lambda: toggle(self.checkboxes))
+        self.positions.locate_other(self.checkboxes, self.buttons)
 
     def checkboxes_states(self, is_toggled) -> None:
         """Method intended for setting checkboxes states"""
@@ -62,22 +53,3 @@ class UIElements:
             fail_fast.setToolTip(
                 "If you set this option, comparing " "will be finished after first error"
             )
-        check_entities = self.checkboxes.get("check_entities")
-        if isinstance(check_entities, QCheckBox):
-            check_entities.setToolTip("Check entity tables")
-        check_reports = self.checkboxes.get("check_reports")
-        if isinstance(check_reports, QCheckBox):
-            check_reports.setToolTip("Check report tables")
-
-
-def toggle(checkboxes):
-    """Method consistently changes checkboxes states"""
-    if all(
-        [checkboxes.get("check_entities").isChecked(), checkboxes.get("check_reports").isChecked()]
-    ):
-        checkboxes.get("check_entities").setEnabled(True)
-        checkboxes.get("check_reports").setEnabled(True)
-    elif checkboxes.get("check_entities").isChecked():
-        checkboxes.get("check_entities").setEnabled(False)
-    elif checkboxes.get("check_reports").isChecked():
-        checkboxes.get("check_reports").setEnabled(False)

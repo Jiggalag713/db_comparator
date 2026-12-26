@@ -39,18 +39,16 @@ class ElementPositions:
         self.grid.addWidget(labels.excluded_columns, 9, 0)
         self.grid.addWidget(line_edits.excluded_columns, 9, 1)
 
-    def locate_other(self, checkboxes, buttons, radio_buttons) -> None:
-        """Method locates checkboxes, buttons and radio_buttons
-        of main window on a grid"""
+    def locate_other(self, checkboxes, buttons) -> None:
+        """Method locates checkboxes and buttons of main window on a grid"""
         self.grid.addWidget(buttons.btn_check_prod, 5, 1)
         self.grid.addWidget(buttons.btn_check_test, 5, 3)
+        # check_reports/check_entities checkboxes and the report-type radio
+        # buttons are intentionally NOT placed on the grid (issue #103):
+        # the engine never reads them; widgets stay alive so saved configs
+        # keep round-tripping their values.
         self.grid.addWidget(checkboxes.get("check_schema"), 10, 0)
         self.grid.addWidget(checkboxes.get("fail_fast"), 11, 0)
-        self.grid.addWidget(checkboxes.get("check_reports"), 10, 1)
-        self.grid.addWidget(checkboxes.get("check_entities"), 11, 1)
-        self.grid.addWidget(radio_buttons.get("day-sum"), 7, 3)
-        self.grid.addWidget(radio_buttons.get("section-sum"), 8, 3)
-        self.grid.addWidget(radio_buttons.get("detailed"), 9, 3)
         self.grid.addWidget(buttons.btn_clear_all, 6, 1)
         self.grid.addWidget(buttons.btn_advanced, 10, 3)
         self.grid.addWidget(buttons.btn_set_configuration, 11, 3)

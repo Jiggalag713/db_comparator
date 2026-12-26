@@ -60,16 +60,17 @@ class FakeProgressWindow:
         self.calls.append(("index_label", link))
 
 
-def make_variables(result_dir, result):
+def make_variables(result_dir, result, tables=None):
     """Builds variables mock with predefined comparison result"""
     return SimpleNamespace(
         default_values=SimpleNamespace(
-            selected_schema_columns=["column_name"], checks_customization={"check_schema": True}
+            selected_schema_columns=["column_name"],
+            checks_customization={"check_schema": True, "fail_fast": False},
         ),
         sql_variables=SimpleNamespace(
             logger=LOGGER,
             tables=SimpleNamespace(
-                get_compare=lambda: ["first"],
+                get_compare=lambda: tables if tables is not None else ["first"],
                 missing_in_prod=[],
                 missing_in_test=[],
                 hard_excluded={},
@@ -89,9 +90,9 @@ def make_variables(result_dir, result):
     )
 
 
-def make_failing_variables(result_dir, exception):
+def make_failing_variables(result_dir, exception, tables=None):
     """Builds variables mock whose comparisons always raise"""
-    variables = make_variables(result_dir, ([], []))
+    variables = make_variables(result_dir, ([], []), tables)
 
     def fail(*_args, **_kwargs):
         """Simulate a broken comparison"""
@@ -341,6 +342,8 @@ def test_table_status_combinations():
     assert table_status(0, 0, None) == "Identical"
     assert table_status(None, 0, None) == "Data identical (schema not checked)"
     assert table_status(None, 3, None) == "Data differs"
+    assert table_status(None, None, None) == "Skipped (fail_fast)"
+    assert table_status(0, None, None) == "Skipped (fail_fast)"
 
 
 def test_build_index_rows_links():
@@ -368,6 +371,72 @@ def test_start_collects_errors(tmp_path):
     summary = start(variables, None)
     assert summary["tables"]["first"] == {"schema_diff_rows": 0, "data_diff_rows": 0}
     assert "first" in summary["errors"]
+
+
+def test_start_fail_fast_stops_schema_phase(tmp_path):
+    """fail_fast stops after the first failed table; rest is skipped untouched (#103)"""
+    variables = make_failing_variables(
+        tmp_path, RuntimeError("attach failed"), tables=["first", "second", "third"]
+    )
+    variables.default_values.checks_customization["fail_fast"] = True
+    data_calls: list = []
+
+    def counting_data(table, _excluded_columns=None):
+        data_calls.append(table)
+        return ([], [])
+
+    variables.sql_variables.compare_data = counting_data
+    progress = FakeProgressWindow()
+    summary = start(variables, progress)
+    assert list(summary["errors"]) == ["first"]
+    assert list(summary["tables"]) == ["first", "second", "third"]
+    assert summary["tables"]["first"] == {"schema_diff_rows": 0, "data_diff_rows": None}
+    assert summary["tables"]["second"] == {"schema_diff_rows": None, "data_diff_rows": None}
+    assert summary["tables"]["third"] == {"schema_diff_rows": None, "data_diff_rows": None}
+    assert not data_calls
+    schema_labels = [text for name, text in progress.calls if name == "schema_label"]
+    assert any("with errors" in text for text in schema_labels)
+
+
+def test_start_fail_fast_stops_data_phase(tmp_path):
+    """fail_fast stops data comparing after the first failed table (#103)"""
+    variables = make_variables(tmp_path, (["column_name"], []), tables=["a", "b"])
+    variables.default_values.checks_customization["fail_fast"] = True
+
+    def fail_data(_table, _excluded_columns=None):
+        """Simulate a broken data comparison"""
+        raise RuntimeError("attach failed")
+
+    variables.sql_variables.compare_data = fail_data
+    progress = FakeProgressWindow()
+    summary = start(variables, progress)
+    assert list(summary["errors"]) == ["a"]
+    assert summary["tables"]["a"] == {"schema_diff_rows": 0, "data_diff_rows": 0}
+    assert summary["tables"]["b"] == {"schema_diff_rows": 0, "data_diff_rows": None}
+    data_labels = [text for name, text in progress.calls if name == "data_label"]
+    assert any("with errors" in text for text in data_labels)
+    schema_labels = [text for name, text in progress.calls if name == "schema_label"]
+    assert schema_labels and all("with errors" not in text for text in schema_labels)
+
+
+def test_start_no_fail_fast_compares_everything(tmp_path):
+    """Without fail_fast every table is processed despite errors (old behavior)"""
+    variables = make_failing_variables(tmp_path, RuntimeError("attach failed"), tables=["a", "b"])
+    summary = start(variables, None)
+    assert sorted(summary["errors"]) == ["a", "b"]
+    assert summary["tables"]["b"] == {"schema_diff_rows": 0, "data_diff_rows": 0}
+
+
+def test_start_index_marks_skipped_fail_fast(tmp_path):
+    """Index page labels tables not reached because of fail_fast (#103)"""
+    variables = make_failing_variables(
+        tmp_path, RuntimeError("attach failed"), tables=["first", "second"]
+    )
+    variables.default_values.checks_customization["fail_fast"] = True
+    start(variables, None)
+    content = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert "Skipped (fail_fast)" in content
+    assert "Failed" in content
 
 
 def test_completed_percent_clamps_and_caps_last():
