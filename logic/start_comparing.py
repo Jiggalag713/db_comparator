@@ -47,7 +47,10 @@ def publish_inventory_link(progress_window, inventory_report) -> None:
 
 
 def table_status(schema_count, data_count, error) -> str:
-    """Human-readable per-table status for the index page (issue #102)"""
+    """Human-readable per-table status for the index page (issue #102).
+
+    schema_count is None when schema checking is disabled: such tables get
+    data-only wording instead of claiming full identity."""
     if error is not None:
         return "Failed"
     if schema_count and data_count:
@@ -56,6 +59,8 @@ def table_status(schema_count, data_count, error) -> str:
         return "Schema differs"
     if data_count:
         return "Data differs"
+    if schema_count is None:
+        return "Data identical (schema not checked)"
     return "Identical"
 
 

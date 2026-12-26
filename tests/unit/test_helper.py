@@ -99,11 +99,11 @@ def test_write_inventory_report_clean(tmp_path):
     assert "Skipped from comparing" not in content
 
 
-def make_index(inventory, rows, errors=None):
+def make_index(inventory, rows, errors=None, check_schema=True):
     """Builds full index data for write_index_report tests"""
     return {
         "generated": "2026-01-01 00:00:00 UTC",
-        "check_schema": True,
+        "check_schema": check_schema,
         "comparing_time": "0:00:01",
         "totals": {"tables": len(rows), "with_diffs": 0, "errors": len(errors or {})},
         "rows": rows,
@@ -137,6 +137,7 @@ def test_write_index_report_escapes_table_names(tmp_path):
     content = (tmp_path / "index.html").read_text(encoding="utf-8")
     assert "ghost&lt;table&gt;" in content
     assert "<td>ghost<table>" not in content
+    assert "&mdash;" in content
 
 
 def test_write_index_report_composition_and_errors(tmp_path):
@@ -168,3 +169,41 @@ def test_write_index_report_composition_and_errors(tmp_path):
     assert "RuntimeError: attach failed" in content
     assert '<a href="inventory.html">inventory.html</a>' in content
     assert '<a href="metadata/first.html">schema</a>' not in content
+
+
+def test_write_index_report_schema_not_checked(tmp_path):
+    """Schema-disabled runs render n/a cells, data-only statuses and links (#102)"""
+    index: dict = make_index(
+        {
+            "missing_in_prod": [],
+            "missing_in_test": [],
+            "skipped_with_reason": {},
+            "structure_drift": {},
+        },
+        [
+            {
+                "table": "first",
+                "status": "Data identical (schema not checked)",
+                "schema_diff_rows": None,
+                "data_diff_rows": 0,
+                "schema_link": None,
+                "data_link": None,
+            },
+            {
+                "table": "second",
+                "status": "Data differs",
+                "schema_diff_rows": None,
+                "data_diff_rows": 2,
+                "schema_link": None,
+                "data_link": "data/second.html",
+            },
+        ],
+        check_schema=False,
+    )
+    write_index_report(index, f"{tmp_path}{os.sep}", LOGGER)
+    content = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert "<td>n/a</td>" in content
+    assert "Data identical (schema not checked)" in content
+    assert "Schema checking</th><td>disabled</td>" in content
+    assert '<a href="data/second.html">data</a>' in content
+    assert 'href="metadata/' not in content

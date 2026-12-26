@@ -310,6 +310,9 @@ def test_start_index_clean_state(tmp_path):
     assert "Identical" in content
     assert "Schema and data differ" not in content
     assert "Schema differs" not in content
+    assert "&mdash;" in content
+    assert 'href="metadata/' not in content
+    assert 'href="data/' not in content
 
 
 def test_start_index_lists_errors(tmp_path):
@@ -336,7 +339,8 @@ def test_table_status_combinations():
     assert table_status(1, 0, None) == "Schema differs"
     assert table_status(0, 3, None) == "Data differs"
     assert table_status(0, 0, None) == "Identical"
-    assert table_status(None, 0, None) == "Identical"
+    assert table_status(None, 0, None) == "Data identical (schema not checked)"
+    assert table_status(None, 3, None) == "Data differs"
 
 
 def test_build_index_rows_links():
