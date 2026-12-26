@@ -121,6 +121,11 @@ class Configuration:
             check_entities.stateChanged.connect(
                 lambda: self.set_check_box_value(check_entities, store, "check_entities")
             )
+        export_csv = check_boxes.get("export_csv")
+        if isinstance(export_csv, QCheckBox):
+            export_csv.stateChanged.connect(
+                lambda: self.set_check_box_value(export_csv, store, "export_csv")
+            )
 
     @staticmethod
     def set_check_box_value(widget, fields, key) -> None:

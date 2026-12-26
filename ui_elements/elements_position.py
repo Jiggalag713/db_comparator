@@ -48,6 +48,7 @@ class ElementPositions:
         # the engine never reads them; widgets stay alive so saved configs
         # keep round-tripping their values.
         self.grid.addWidget(checkboxes.get("check_schema"), 10, 0)
+        self.grid.addWidget(checkboxes.get("export_csv"), 10, 1)
         self.grid.addWidget(checkboxes.get("fail_fast"), 11, 0)
         self.grid.addWidget(buttons.btn_clear_all, 6, 1)
         self.grid.addWidget(buttons.btn_advanced, 10, 3)

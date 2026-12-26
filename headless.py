@@ -23,6 +23,11 @@ def get_args() -> argparse.Namespace:
         help="Exit with code 2 when differences are found "
         "(exit codes: 0 identical, 2 differences, 1 run failure)",
     )
+    parser.add_argument(
+        "--export-csv",
+        action="store_true",
+        help="Write CSV files with differing rows next to the HTML reports",
+    )
     return parser.parse_args()
 
 
@@ -97,6 +102,8 @@ def main() -> int:
         return 1
     console_logger = common_variables.system_config.logger
     open_file(args.config, common_variables, console_logger)
+    if args.export_csv:
+        common_variables.default_values.checks_customization.update({"export_csv": True})
     try:
         common_variables.sql_variables.prod.warming_up()
         common_variables.sql_variables.test.warming_up()

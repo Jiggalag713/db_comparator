@@ -1,5 +1,6 @@
 """Module intended to store some common methods"""
 
+import csv
 import re
 
 from jinja2 import Environment
@@ -57,6 +58,38 @@ def write_to_file(result, table, result_dir, logger) -> str | None:
             logger.debug(f"Results saved to file {result_file}")
         return result_file
     return None
+
+
+def escape_csv_formula(value):
+    """Prefixes string values starting with '=' with an apostrophe, so
+    Excel treats them as text instead of formulas (CWE-1236, issue #104).
+    Other values, including negative numbers and '+' phone-like strings,
+    are left untouched."""
+    if isinstance(value, str) and value.startswith("="):
+        return f"'{value}"
+    return value
+
+
+def write_table_csv(result, table, result_dir, logger) -> str | None:
+    """Writes differing rows of one table to a utf-8-sig CSV next to the
+    HTML report (issue #104): the file opens in Excel without manual
+    encoding settings, None values become the literal NULL, and cell
+    values starting with '=' are prefixed with an apostrophe so Excel
+    does not execute them as formulas.
+    Returns the written path, or None when there are no differing rows."""
+    columns, rows = result
+    if not rows:
+        return None
+    csv_file = f"{result_dir}{safe_file_stem(table)}.csv"
+    with open(csv_file, "w", encoding="utf-8-sig", newline="") as file:
+        writer = csv.writer(file)
+        writer.writerow(columns)
+        for row in rows:
+            writer.writerow(
+                ["NULL" if value is None else escape_csv_formula(value) for value in row]
+            )
+        logger.info(f"CSV export for {table} saved to {csv_file}")
+    return csv_file
 
 
 INVENTORY_TEMPLATE = Environment(autoescape=True).from_string(
@@ -163,6 +196,7 @@ INDEX_TEMPLATE = Environment(autoescape=True).from_string(
     '{% if row.schema_link %}<a href="{{ row.schema_link }}">schema</a>{% endif %}'
     "{% if row.schema_link and row.data_link %}, {% endif %}"
     '{% if row.data_link %}<a href="{{ row.data_link }}">data</a>{% endif %}'
+    '{% if row.csv_link %}, <a href="{{ row.csv_link }}">csv</a>{% endif %}'
     "{% if not (row.schema_link or row.data_link) %}&mdash;{% endif %}"
     "</td></tr>\n"
     "{% endfor %}"

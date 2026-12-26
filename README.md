@@ -22,7 +22,8 @@ Application for comparing MySQL and PostgreSQL databases and viewing differences
   buttons are hidden from the UI (the engine never used them); config keys
   are still accepted and round-tripped for compatibility.
 - GUI (PyQt5) and headless mode with exit codes (`--fail-on-diff` reports
-  differences as exit 2 for cron/CI gates).
+  differences as exit 2 for cron/CI gates) and CSV export of differing rows
+  (`--export-csv` / `Export CSV` checkbox, utf-8-sig).
 
 ## Requirements
 
@@ -65,6 +66,18 @@ without `--fail-on-diff`), `1` — run failure (connection, configuration or
 per-table errors), `2` — differences found when `--fail-on-diff` is set
 (any table with schema/data diff rows or tables missing on either side).
 The flag is opt-in, so existing consumers of `exit 0` are not affected.
+
+CSV export: pass `--export-csv` (or enable the `Export CSV` checkbox in the
+GUI) to write `<result_dir>/data/<table>.csv` for every table with differing
+rows, next to its HTML report. Files are utf-8-sig (Excel opens them without
+manual encoding settings) and `NULL` values are written as the literal
+`NULL`; the summary page links each CSV next to its `data` report.
+
+To stay safe in Excel, cell values starting with `=` are prefixed with an
+apostrophe (`'=SUM(...)` is shown as text, not executed as a formula).
+Negative numbers and `+`-prefixed strings are written unchanged; note that
+the apostrophe is an Excel UI convention — tools like pandas see it as part
+of the value.
 
 The configuration file is a JSON with `prod.*` and `test.*` sections
 (`host`, `port`, `user`, `password`, `base`) plus comparison settings.

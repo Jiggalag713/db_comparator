@@ -16,7 +16,7 @@ def make_variables(result_dir, prod_warming_up=None):
     """Builds variables mock with successful warming_up by default"""
     return SimpleNamespace(
         logger=LOGGER,
-        default_values=SimpleNamespace(),
+        default_values=SimpleNamespace(checks_customization={}),
         sql_variables=SimpleNamespace(
             prod=SimpleNamespace(warming_up=prod_warming_up or (lambda: None), tables={}),
             test=SimpleNamespace(warming_up=lambda: None, tables={}),
@@ -137,6 +137,15 @@ def test_main_fail_on_diff_errors_take_precedence(tmp_path, monkeypatch):
         "errors": {"second": "duckdb.Error: attach failed"},
     }
     assert run_main(tmp_path, monkeypatch, variables, summary, ["--fail-on-diff"]) == 1
+
+
+def test_main_export_csv_sets_option(tmp_path, monkeypatch):
+    """--export-csv enables the export_csv option for the run (#104)"""
+    result_dir = tmp_path / "results"
+    result_dir.mkdir()
+    variables = make_variables(result_dir)
+    assert run_main(tmp_path, monkeypatch, variables, extra_args=["--export-csv"]) == 0
+    assert variables.default_values.checks_customization == {"export_csv": True}
 
 
 def test_has_diffs_matrix():
