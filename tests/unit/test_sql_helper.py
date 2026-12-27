@@ -5,10 +5,12 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
+import pytest
 from sqlalchemy import Column, Integer, Table, create_engine, exc, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.schema import MetaData
 
+from helpers import sql_helper
 from helpers.sql_helper import SqlAlchemyHelper, SqlCredentials, get_dialect, normalize_engine
 
 LOGGER = logging.getLogger("test_sql_helper")
@@ -47,6 +49,41 @@ def test_get_engine_expands_env_password(monkeypatch):
     assert engine.url.password == "s3cret"
 
 
+def test_get_engine_mysql_connect_args_readonly(monkeypatch):
+    """MySQL engines force a read-only session via init_command (issue #126)"""
+    captured: dict = {}
+
+    def fake_create_engine(url, **kwargs):
+        """Records create_engine kwargs instead of building a real engine."""
+        captured["url"] = url
+        captured["kwargs"] = kwargs
+        return MagicMock()
+
+    monkeypatch.setattr(sql_helper, "create_engine", fake_create_engine)
+    credentials = SqlCredentials(host="h", port="3306", user="u", password="p", base="db")
+    make_helper(credentials).get_engine()
+    assert captured["kwargs"]["connect_args"] == {
+        "init_command": "SET SESSION TRANSACTION READ ONLY"
+    }
+
+
+def test_get_engine_postgres_connect_args_readonly(monkeypatch):
+    """Postgres engines force read-only transactions via libpq options (issue #126)"""
+    captured: dict = {}
+
+    def fake_create_engine(_url, **kwargs):
+        """Records create_engine kwargs instead of building a real engine."""
+        captured["kwargs"] = kwargs
+        return MagicMock()
+
+    monkeypatch.setattr(sql_helper, "create_engine", fake_create_engine)
+    credentials = SqlCredentials(
+        engine="postgres", host="h", port="5432", user="u", password="p", base="db"
+    )
+    make_helper(credentials).get_engine()
+    assert captured["kwargs"]["connect_args"] == {"options": "-c default_transaction_read_only=on"}
+
+
 def test_get_engine_sqlite_file(tmp_path):
     """sqlite engine needs only the base file path; empty port must not kill it (#110)"""
     db_path = str(tmp_path / "x.db")
@@ -74,6 +111,22 @@ def test_get_engine_sqlite_requires_base(caplog):
         engine = make_helper(SqlCredentials(engine="sqlite")).get_engine()
     assert engine is None
     assert "base to hold the database file path" in caplog.text
+
+
+def test_sqlite_engine_connections_are_readonly(tmp_path):
+    """Writes through comparator sqlite engines are rejected by the database (#126)"""
+    db_path = str(tmp_path / "ro.db")
+    seed = create_engine(f"sqlite:///{db_path}")
+    with seed.begin() as connection:
+        connection.execute(text("CREATE TABLE items (id INTEGER)"))
+    seed.dispose()
+    engine = make_helper(SqlCredentials(base=db_path, engine="sqlite")).get_engine()
+    assert isinstance(engine, Engine)
+    with engine.connect() as connection:
+        assert connection.execute(text("SELECT count(*) FROM items")).scalar() == 0
+    with pytest.raises(exc.OperationalError, match="readonly"):
+        with engine.begin() as connection:
+            connection.execute(text("INSERT INTO items VALUES (1)"))
 
 
 def test_get_databases_sqlite_skips_base_check(tmp_path, caplog):

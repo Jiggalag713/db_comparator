@@ -95,6 +95,17 @@ The configuration file is a JSON with `prod.*` and `test.*` sections
 (`host`, `port`, `user`, `password`, `base`) plus comparison settings.
 See example configs in `resources/properties/integration_tests`
 
+### Connections are read-only
+
+The comparator never writes to the databases it compares, and this is
+enforced at the connection level, not by convention:
+
+- DuckDB `ATTACH` requests carry the `READ_ONLY` flag for every engine.
+- MySQL engines open sessions with `SET SESSION TRANSACTION READ ONLY`,
+  PostgreSQL engines with `default_transaction_read_only = on`, and
+  sqlite connections with `PRAGMA query_only = ON`. A write attempt
+  through a comparator connection is rejected by the database itself.
+
 ### Keeping passwords out of config files
 
 Passwords never need to be stored as plaintext in a JSON config:

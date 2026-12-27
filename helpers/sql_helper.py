@@ -5,10 +5,24 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Dict
 import sqlalchemy
-from sqlalchemy import create_engine, exc, text
+from sqlalchemy import create_engine, event, exc, text
 from sqlalchemy.engine import Engine, URL
 
 from helpers.credentials import expand_password
+
+# Server-side enforcement that connections made by the comparator only read
+# (issue #126): the tool never writes to the databases it compares.
+_READONLY_CONNECT_ARGS = {
+    "mysql+pymysql": {"init_command": "SET SESSION TRANSACTION READ ONLY"},
+    "postgresql+psycopg": {"options": "-c default_transaction_read_only=on"},
+}
+
+
+def _readonly_sqlite_connect(dbapi_connection, _connection_record) -> None:
+    """Blocks writes on every pooled sqlite connection (issue #126)"""
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA query_only = ON")
+    cursor.close()
 
 
 class SqlAlchemyHelper:
@@ -58,7 +72,8 @@ class SqlAlchemyHelper:
                     host=self.credentials.host,
                     port=port,
                     database=self.credentials.base,
-                )
+                ),
+                connect_args=_READONLY_CONNECT_ARGS.get(dialect, {}),
             )
         if all(
             [
@@ -79,7 +94,8 @@ class SqlAlchemyHelper:
                     password=expand_password(self.credentials.password),
                     host=self.credentials.host,
                     port=port,
-                )
+                ),
+                connect_args=_READONLY_CONNECT_ARGS.get(dialect, {}),
             )
         self.logger.debug("There is no some connection parameters, engine is not generated...")
         self.logger.debug(
@@ -106,7 +122,9 @@ class SqlAlchemyHelper:
             )
             return None
         self.logger.debug(f"SQLite engine to {self.credentials.base} successfully generated...")
-        return create_engine(URL.create(DIALECTS["sqlite"], database=self.credentials.base))
+        engine = create_engine(URL.create(DIALECTS["sqlite"], database=self.credentials.base))
+        event.listen(engine, "connect", _readonly_sqlite_connect)
+        return engine
 
     def get_port(self) -> int | None:
         """Converts credentials port to int, returns None if it is not valid"""

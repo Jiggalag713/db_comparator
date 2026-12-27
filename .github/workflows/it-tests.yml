@@ -143,6 +143,8 @@ jobs:
         assert summary.get("tables") == expected, f"unexpected tables: {summary.get('tables')}"
         print(f"Sqlite summary OK: {candidates[-1]}")
         EOF
+    - name: Prove attached sqlite sources reject writes
+      run: python tests/integration/verify_readonly.py tests/resources/sqlite_it/prod.db
     - name: Upload sqlite artifacts
       if: always()
       uses: actions/upload-artifact@v7
