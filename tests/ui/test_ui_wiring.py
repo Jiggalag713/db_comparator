@@ -8,6 +8,7 @@ from PyQt5.QtWidgets import QComboBox, QLineEdit
 
 from qt_support import SKIP_REASON, qapplication_supported
 
+from configuration import localization
 from configuration.advanced_ui_config import UIElements as AdvancedUIElements
 from configuration.main_config import Configuration
 from configuration.ui_config import UIElements
@@ -270,3 +271,39 @@ def test_advanced_window_hides_dead_fields():
     for edit in ("comparing_step", "table_timeout", "schema_columns"):
         assert grid.indexOf(getattr(line_edits, edit)) != -1
     assert grid.indexOf(labels.text_labels.get("logging_level_label")) != -1
+
+
+def test_retranslate_switches_texts():
+    """Language switch translates labels, buttons, checkboxes, radios and
+    tooltips; switching back restores English (issue #142)"""
+    ui = UIElements()
+    try:
+        localization.set_language("ru")
+        ui.labels.retranslate()
+        ui.buttons.retranslate()
+        ui.line_edits.retranslate()
+        ui.retranslate()
+        assert ui.labels.included_tables.text() == "Включённые таблицы:"
+        assert ui.labels.prod.host.text() == "Хост источника"
+        assert (
+            ui.labels.prod.host.toolTip()
+            == "Введите хост, где расположена база-источник.\nПример: db.example.com"
+        )
+        assert ui.buttons.btn_clear_all.text() == "Очистить всё"
+        assert ui.buttons.btn_advanced.text() == "Дополнительно"
+        check_schema = ui.checkboxes.get("check_schema")
+        assert check_schema is not None
+        assert check_schema.text() == "Сравнивать схему"
+        detailed = ui.radio_buttons.get("detailed")
+        assert detailed is not None
+        assert detailed.text() == "Подробно"
+        assert ui.labels.checking_mode.toolTip() == "Выберите тип проверки"
+    finally:
+        localization.set_language("en")
+        ui.labels.retranslate()
+        ui.buttons.retranslate()
+        ui.line_edits.retranslate()
+        ui.retranslate()
+    assert ui.labels.included_tables.text() == "Included tables:"
+    assert ui.buttons.btn_clear_all.text() == "Clear all"
+    assert ui.labels.checking_mode.toolTip() == "Select type of checking"

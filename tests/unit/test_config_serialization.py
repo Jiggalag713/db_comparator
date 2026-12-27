@@ -86,6 +86,7 @@ def test_variables_to_json(variables):
             "workers": raw.get("workers"),
             "schema_columns": raw.get("schema_columns"),
             "keys": raw.get("keys"),
+            "language": raw.get("language"),
             "report_template": raw.get("report_template"),
         }
     )
@@ -218,3 +219,26 @@ def test_host_properties_to_json_non_helper(fresh_variables):
     fresh_variables.sql_variables.prod = SimpleNamespace()
     actual = config_serialization.host_properties_to_json("prod", fresh_variables.sql_variables)
     assert not actual
+
+
+def test_language_round_trip(fresh_variables):
+    """language key survives save→deserialize→save (#142)"""
+    fresh_variables.default_values.language = "ru"
+    saved = config_serialization.save_configuration(fresh_variables)
+    restored = fresh_variables.__class__()
+    config_serialization.deserialize_config(restored, saved)
+    actual = config_serialization.save_configuration(restored)
+    assert actual == saved, get_error_text(actual, saved)
+    assert restored.default_values.language == "ru"
+
+
+def test_language_defaults_on_legacy_config(fresh_variables):
+    """Configs saved before #142 lack the language key; default 'en' survives"""
+    config_serialization.deserialize_config(fresh_variables, {})
+    assert fresh_variables.default_values.language == "en"
+
+
+def test_language_invalid_value_ignored(fresh_variables):
+    """Unsupported language values are ignored, default 'en' stays (#142)"""
+    config_serialization.deserialize_config(fresh_variables, {"language": "de"})
+    assert fresh_variables.default_values.language == "en"

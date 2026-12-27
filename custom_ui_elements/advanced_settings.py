@@ -7,6 +7,7 @@ from PyQt5.QtWidgets import QDialog, QComboBox, QPushButton, QLineEdit
 
 from configuration.advanced_ui_config import UIElements
 from configuration.default_variables import DefaultValues
+from configuration.localization import tr
 from configuration.main_config import set_value
 from configuration.system_config import SystemConfig
 from ui_logic.advanced_window_logic import AdvancedWindowLogic
@@ -37,7 +38,7 @@ class AdvancedSettingsItem(QDialog):
         schema_columns = self.main_ui.line_edits.schema_columns
         schema_columns.clicked.connect(self.advanced_logic.set_schema_columns)
         self.advanced_logic.set_default()
-        self.setWindowTitle("Advanced settings")
+        self.setWindowTitle(tr("Advanced settings"))
         self.set_connects()
 
     def set_connects(self) -> None:
@@ -106,4 +107,4 @@ class AdvancedSettingsItem(QDialog):
             except ValueError as exception:
                 self.logger.warn(f"{exception}")
                 line_edit.setStyleSheet("color: red;")
-                line_edit.setToolTip("Please, input integer number")
+                line_edit.setToolTip(tr("Please, input integer number"))

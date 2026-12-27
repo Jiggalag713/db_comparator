@@ -6,6 +6,7 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QApplication, QDialog, QMessageBox, QStatusBar, QLineEdit, QComboBox
 from sqlalchemy.engine import Engine
 
+from configuration.localization import tr
 from configuration.ui_config import UIElements
 from configuration.variables import Variables
 from custom_ui_elements.advanced_settings import AdvancedSettingsItem
@@ -147,7 +148,7 @@ class ButtonsLogic:
             self.change_bar_message(is_prod, False, sql_instance)
             QMessageBox.warning(
                 QMessageBox(),
-                "Warning",
+                tr("Warning"),
                 f"Connection to {sql_instance.credentials.host} " f"failed\n\n{err}",
                 QMessageBox.Ok,
                 QMessageBox.Ok,

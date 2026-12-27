@@ -9,6 +9,7 @@ from PyQt5.QtWidgets import QApplication, QLineEdit, QMessageBox
 
 from configuration.default_variables import DefaultValues
 from configuration.advanced_ui_config import UIElements
+from configuration.localization import tr
 from custom_ui_elements.clickable_item_view import ClickableItemsView
 from helpers.sql_helper import SqlCredentials, SqlAlchemyHelper
 
@@ -123,7 +124,7 @@ class AdvancedWindowLogic:
                 QMessageBox.warning(
                     self.advanced_window,
                     "db_comparator",
-                    "Could not load schema columns, see logs",
+                    tr("Could not load schema columns, see logs"),
                 )
                 return
             finally:

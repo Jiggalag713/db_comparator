@@ -27,6 +27,7 @@ def result_dict(variables):
         "fail_fast": default_values.checks_customization.get("fail_fast"),
         "included": sql_variables.tables.included,
         "keys": default_values.keys,
+        "language": default_values.language,
         "report_template": default_values.report_template,
         "logging_level": system_values.logging_level,
         "prod.base": sql_variables.prod.credentials.base,

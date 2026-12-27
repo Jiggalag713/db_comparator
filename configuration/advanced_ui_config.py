@@ -5,6 +5,7 @@ from typing import Dict
 from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QPushButton
 from PyQt5.QtWidgets import QComboBox
+from configuration.localization import tr
 from ui_elements.advanced_elements_position import ElementPositions
 from ui_elements.advanced_labels import Labels
 from ui_elements.advanced_line_edits import LineEdits
@@ -19,8 +20,8 @@ class UIElements:
         self.combo_boxes: QComboBox = self.get_combo_boxes()
         self.buttons: Dict = {
             "btn_ok": QPushButton("OK"),
-            "btn_cancel": QPushButton("Cancel"),
-            "btn_reset": QPushButton("Default settings"),
+            "btn_cancel": QPushButton(tr("Cancel")),
+            "btn_reset": QPushButton(tr("Default settings")),
         }
         self.positions: ElementPositions = self.locate_elements()
 
@@ -33,7 +34,7 @@ class UIElements:
         if index >= 0:
             cb_logging_level.setCurrentIndex(index)
         cb_logging_level.setToolTip(
-            "Messages with this label and higher " "will be written to logs"
+            tr("Messages with this label and higher " "will be written to logs")
         )
         return cb_logging_level
 

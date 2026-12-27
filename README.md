@@ -266,6 +266,26 @@ jinja2 syntax, or that references variables the renderer does not provide
 in the `errors` section of the summary (and exit code 1 in headless mode)
 instead of failing in the middle of the comparison.
 
+### Interface language
+
+The UI (main window, advanced settings, progress window, dialogs, menus and
+tooltips) is localized through the `language` config key:
+
+```json
+{
+  "language": "ru"
+}
+```
+
+- supported values are `en` (English, the default) and `ru` (Russian);
+- an absent or unknown value keeps English, so pre-#142 configs run
+  unchanged;
+- the language saved in a configuration file is applied when that file is
+  loaded via **File → Open** or the recent menu; other strings follow
+  immediately;
+- logs, the HTML reports and `summary.json` stay English regardless of the
+  UI language.
+
 ## Development
 
 Quality gates (the same ones that run in CI and in pre-commit):

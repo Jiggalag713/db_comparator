@@ -2,6 +2,8 @@
 
 from PyQt5.QtWidgets import QGridLayout, QGroupBox
 
+from configuration.localization import tr
+
 
 class ElementPositions:
     """Class for positioning UI elements of main window"""
@@ -66,7 +68,7 @@ class ElementPositions:
         schema_layout.addWidget(checkboxes.get("check_constraints"), 1, 0)
         schema_layout.addWidget(checkboxes.get("check_triggers"), 1, 1)
         schema_layout.addWidget(checkboxes.get("check_views"), 2, 0)
-        self.schema_group = QGroupBox("Schema comparison")
+        self.schema_group = QGroupBox(tr("Schema comparison"))
         self.schema_group.setLayout(schema_layout)
         self.grid.addWidget(self.schema_group, 11, 0, 3, 2)
         self.grid.addWidget(checkboxes.get("export_csv"), 10, 0)

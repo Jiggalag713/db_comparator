@@ -5,6 +5,7 @@ import logging
 from PyQt5.QtCore import QThread, pyqtSignal
 from PyQt5.QtWidgets import QDialog, QGridLayout, QLabel, QProgressBar, QPushButton
 from configuration.sql_variables import SqlVariables
+from configuration.localization import tr
 from configuration.variables import Variables
 from logic.start_comparing import start, write_summary
 
@@ -68,8 +69,8 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
         if isinstance(self.btn_ok, QPushButton):
             self.btn_ok.clicked.connect(self.ok_pressed)
         self.logger: logging.Logger = variables.sql_variables.logger
-        schema_checking: QLabel = QLabel("Schema checking")
-        data_checking: QLabel = QLabel("Data checking")
+        schema_checking: QLabel = QLabel(tr("Schema checking"))
+        data_checking: QLabel = QLabel(tr("Data checking"))
         grid.addWidget(schema_checking, 0, 0, 1, 1)
         grid.addWidget(self.progress_schema, 0, 1, 1, 1)
         grid.addWidget(self.schema_label, 1, 0, 1, 2)
@@ -114,7 +115,7 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
 
     def set_comparing_title(self, title: str) -> None:
         """Thread-safe window title update from comparing thread"""
-        self.title_changed.emit(title)
+        self.title_changed.emit(tr(title))
 
     def set_schema_progress(self, completed: int) -> None:
         """Thread-safe schema progress bar update from comparing thread"""
@@ -122,7 +123,7 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
 
     def set_schema_label(self, message: str) -> None:
         """Thread-safe schema label update from comparing thread"""
-        self.schema_label_changed.emit(message)
+        self.schema_label_changed.emit(tr(message))
 
     def set_data_progress(self, completed: int) -> None:
         """Thread-safe data progress bar update from comparing thread"""
@@ -130,22 +131,22 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
 
     def set_data_label(self, message: str) -> None:
         """Thread-safe data label update from comparing thread"""
-        self.data_label_changed.emit(message)
+        self.data_label_changed.emit(tr(message))
 
     def set_result_label(self, message: str, link: bool) -> None:
         """Thread-safe result label update from comparing thread"""
         self.result_label_linkified.emit(link)
-        self.result_label_changed.emit(message)
+        self.result_label_changed.emit(tr(message))
 
     def set_inventory_label(self, message: str, link: bool) -> None:
         """Thread-safe inventory label update from comparing thread"""
         self.inventory_label_linkified.emit(link)
-        self.inventory_label_changed.emit(message)
+        self.inventory_label_changed.emit(tr(message))
 
     def set_index_label(self, message: str, link: bool) -> None:
         """Thread-safe summary page label update from comparing thread"""
         self.index_label_linkified.emit(link)
-        self.index_label_changed.emit(message)
+        self.index_label_changed.emit(tr(message))
 
     def ok_pressed(self):
         """Method closes progress window by pressing button"""
