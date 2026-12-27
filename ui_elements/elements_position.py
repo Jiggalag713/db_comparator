@@ -42,6 +42,9 @@ class ElementPositions:
         self.grid.addWidget(line_edits.excluded_tables, 8, 1)
         self.grid.addWidget(labels.excluded_columns, 9, 0)
         self.grid.addWidget(line_edits.excluded_columns, 9, 1)
+        # Workers selector (issue #130): row 12, right of the check boxes
+        self.grid.addWidget(labels.workers, 12, 2)
+        self.grid.addWidget(line_edits.workers, 12, 3)
 
     def locate_other(self, checkboxes, buttons) -> None:
         """Method locates checkboxes and buttons of main window on a grid"""

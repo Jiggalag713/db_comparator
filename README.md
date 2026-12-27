@@ -203,6 +203,26 @@ files, no server required:
 Results (the `index.html` summary page, HTML reports, `inventory.html` and
 `summary.json`) are written to the result directory (see `configuration/directories.py`).
 
+### Parallel table comparison
+
+Tables are compared one at a time by default. Set the `workers` option to
+compare several tables at once:
+
+- config key `"workers": 4` (constants) or the **Workers** dropdown in the
+  main window, populated with `1..N` where `N` is the number of CPUs
+  detected on the machine; values above `N` (or invalid ones) are clamped
+  to `N`/`1` with a warning in the logs;
+- `workers` = 1 keeps the sequential behavior byte-for-byte, so existing
+  configs run unchanged;
+- with `workers` > 1 the results, `summary.json` and reports are identical
+  to a sequential run; `fail_fast` stops new tables from starting as soon
+  as an error appears, cancellation still works between tables, and the
+  progress bar counts finished tables instead of a table position;
+- each worker opens its own database connections, so the server-side
+  connection count grows with `workers`; SQLite sources use a
+  no-pool engine (a fresh read-only connection per checkout) to stay
+  thread-safe.
+
 ### Custom report templates
 
 The HTML report of every differing table is rendered with a built-in jinja2

@@ -3,6 +3,7 @@
 from PyQt5.QtWidgets import QComboBox, QLineEdit
 
 from custom_ui_elements.clickable_lineedit import ClickableLineEdit
+from helpers.helper import max_parallel_workers
 
 
 class LineEdits:
@@ -14,6 +15,9 @@ class LineEdits:
         self.excluded_tables: ClickableLineEdit = ClickableLineEdit()
         self.included_tables: ClickableLineEdit = ClickableLineEdit()
         self.excluded_columns: ClickableLineEdit = ClickableLineEdit()
+        self.workers: QComboBox = QComboBox()
+        for value in range(1, max_parallel_workers() + 1):
+            self.workers.addItem(str(value))
         self.set_tooltips()
 
     def set_tooltips(self) -> None:
@@ -21,6 +25,7 @@ class LineEdits:
         self.set_tooltip(self.included_tables)
         self.set_tooltip(self.excluded_tables)
         self.set_tooltip(self.excluded_columns)
+        self.workers.setToolTip("Number of tables compared in parallel")
 
     @staticmethod
     def set_tooltip(element: QLineEdit) -> None:

@@ -12,6 +12,7 @@ from configuration.advanced_ui_config import UIElements as AdvancedUIElements
 from configuration.main_config import Configuration
 from configuration.ui_config import UIElements
 from configuration.variables import Variables
+from helpers.helper import max_parallel_workers
 
 pytestmark = [
     pytest.mark.ui,
@@ -164,6 +165,34 @@ def test_check_box_toggles_update_store():
     assert checks.get("check_views") is False
     boxes.get("check_indexes").setChecked(True)
     assert checks.get("check_indexes") is True
+
+
+def test_workers_combo_in_grid_and_wiring():
+    """Workers combo sits on the main grid and updates the workers constant
+    on selection (issue #130)"""
+    variables = Variables()
+    configuration = make_configuration(variables)
+    configuration.ui_elements = UIElements()  # type: ignore[assignment]
+    configuration.set_line_edit_variables()
+    combo = configuration.ui_elements.line_edits.workers
+    grid = configuration.ui_elements.positions.grid
+    assert grid.indexOf(combo) != -1
+    assert grid.getItemPosition(grid.indexOf(combo)) == (12, 3, 1, 1)
+    assert combo.count() == max_parallel_workers()
+    assert combo.itemText(0) == "1"
+    combo.setCurrentIndex(2)
+    assert variables.default_values.constants.get("workers") == 3
+
+
+def test_workers_combo_loads_from_constants():
+    """Saved constants select the matching combo item on config load
+    (issue #130)"""
+    variables = Variables()
+    variables.default_values.constants["workers"] = 2
+    configuration = make_configuration(variables)
+    configuration.ui_elements = UIElements()  # type: ignore[assignment]
+    configuration.load_another_line_edits()
+    assert configuration.ui_elements.line_edits.workers.currentIndex() == 1
 
 
 def test_advanced_window_hides_dead_fields():

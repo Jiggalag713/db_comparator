@@ -2,13 +2,16 @@
 
 import json
 import logging
+import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 from helpers.helper import (
     load_report_template,
+    max_parallel_workers,
     safe_file_stem,
     write_index_report,
     write_inventory_report,
@@ -289,10 +292,95 @@ def start(variables, progress_window=None) -> dict:  # pylint: disable=too-many-
     }
 
 
+class _ParallelProgress:  # pylint: disable=too-few-public-methods
+    """Thread-safe completed-tables counter for the parallel phase (issue #130).
+
+    Tables finish out of order, so the percent derives from an atomic
+    done-counter instead of the table index."""
+
+    def __init__(self, total: int):
+        self._lock = threading.Lock()
+        self._done = 0
+        self._total = total
+
+    def next_percent(self) -> int:
+        """Registers one finished table and returns the new percent done"""
+        with self._lock:
+            self._done += 1
+            done = self._done
+        if done >= self._total:
+            return 100
+        return min(100, round(done * 100 / self._total))
+
+
+def resolve_workers(variables) -> int:
+    """Returns the workers config value clamped to [1, max_parallel_workers].
+
+    Missing or invalid values fall back to 1 (the sequential behavior);
+    values above the machine limit are clamped down, so the pool never
+    opens more concurrent connections than the machine can carry."""
+    raw = variables.default_values.constants.get("workers")
+    workers = _as_int(raw)
+    if workers is None or workers < 1:
+        if raw is not None:
+            variables.sql_variables.logger.warning("Ignoring invalid workers value: %r", raw)
+        return 1
+    return min(workers, max_parallel_workers())
+
+
+def _run_table_checks(  # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
+    variables, tables, fail_fast, cancel_event, check_one, phase
+):
+    """Runs check_one(table, errors, percent_getter) for every table.
+
+    With workers <= 1 this is the sequential loop with the exact
+    pre-#130 semantics (cancel check before each table, fail_fast break).
+    Otherwise a ThreadPoolExecutor of resolve_workers(variables) threads
+    compares the tables; a set cancel_event or a fail_fast error stops
+    the not yet started tables (already running ones finish safely).
+    Skipped tables have no entry in counts, so the summary reports them
+    as not compared. The errors dict is mutated from the workers — its
+    keys are distinct per table, which the GIL makes safe."""
+    logger: logging.Logger = variables.sql_variables.logger
+    workers = resolve_workers(variables)
+    counts: dict = {}
+    errors: dict = {}
+    if workers <= 1:
+        for table in tables:
+            if cancel_event is not None and cancel_event.is_set():
+                logger.warning("Comparison cancelled by user, remaining tables are skipped")
+                break
+            counts[table] = check_one(table, errors)
+            if fail_fast and errors:
+                logger.warning("fail_fast is enabled, %s comparing stopped after %s", phase, table)
+                break
+        return counts, errors
+    stop = threading.Event()
+    progress = _ParallelProgress(len(tables))
+
+    def run_one(table):
+        if stop.is_set() or (cancel_event is not None and cancel_event.is_set()):
+            return None
+        count = check_one(table, errors, progress.next_percent)
+        if fail_fast and errors:
+            stop.set()
+        return count
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        futures = {executor.submit(run_one, table): table for table in tables}
+        for future in as_completed(futures):
+            count = future.result()
+            if count is not None:
+                counts[futures[future]] = count
+    return counts, errors
+
+
 def check_tables_metadata(variables, tables, progress_window, fail_fast=False):
     """Method compares table's metadata.
     Returns (elapsed timedelta, {table: diff rows count}, {table: error message}).
-    With fail_fast the loop stops after the first failed table."""
+    With fail_fast the comparison stops after the first failed table;
+    the workers config decides between the sequential loop and the
+    parallel pool (issue #130)."""
     logger: logging.Logger = variables.sql_variables.logger
     if not tables:
         logger.warning("Tables list is empty, there is nothing to compare...")
@@ -300,15 +388,15 @@ def check_tables_metadata(variables, tables, progress_window, fail_fast=False):
     schema_start_time = datetime.now(timezone.utc)
     if progress_window is not None:
         progress_window.set_comparing_title("Comparing metadata...")
-    schema_counts: dict = {}
-    errors: dict = {}
-    for table in tables:
-        schema_counts[table] = check_table_metadata(
-            table, tables, variables, progress_window, errors
+
+    def check_one(table, check_errors, percent_getter=None):
+        return check_table_metadata(
+            table, tables, variables, progress_window, check_errors, percent_getter
         )
-        if fail_fast and errors:
-            logger.warning("fail_fast is enabled, schema comparing stopped after %s", table)
-            break
+
+    schema_counts, errors = _run_table_checks(
+        variables, tables, fail_fast, None, check_one, "schema"
+    )
     schema_comparing_time = datetime.now(timezone.utc) - schema_start_time
     logger.info(f"Comparing of schemas finished in {schema_comparing_time}")
     if progress_window is not None:
@@ -337,12 +425,16 @@ def schema_object_kinds(variables) -> list:
     ]
 
 
-def check_table_metadata(table, tables, variables, progress_window, errors) -> int:
+def check_table_metadata(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    table, tables, variables, progress_window, errors, percent_getter=None
+) -> int:
     """Method compares metadata of one proper table, returns diff rows count.
 
     With schema-object kinds enabled (issue #129) the comparison switches
     to compare_table_schema and the report gains a titled section per kind
-    with differences; the count then covers all compared kinds."""
+    with differences; the count then covers all compared kinds.
+    percent_getter overrides the index-based progress percent when tables
+    are compared in parallel (issue #130)."""
     schema_columns = variables.default_values.selected_schema_columns
     kinds = schema_object_kinds(variables)
     # mypy: both branches assign; annotation keeps the two shapes compatible
@@ -381,6 +473,7 @@ def check_table_metadata(table, tables, variables, progress_window, errors) -> i
         progress_window.set_schema_progress if progress_window else None,
         progress_window.set_schema_label if progress_window else None,
         report_writer=report_writer,
+        percent_getter=percent_getter,
     )
     if error is not None:
         errors[table] = error
@@ -400,16 +493,15 @@ def check_tables_data(variables, tables, progress_window, fail_fast=False):
     if progress_window is not None:
         progress_window.set_comparing_title("Comparing data...")
     cancel_event = getattr(variables, "cancel_event", None)
-    data_counts: dict = {}
-    errors: dict = {}
-    for table in tables:
-        if cancel_event is not None and cancel_event.is_set():
-            logger.warning("Comparison cancelled by user, remaining tables are skipped")
-            break
-        data_counts[table] = check_table_data(table, tables, variables, progress_window, errors)
-        if fail_fast and errors:
-            logger.warning("fail_fast is enabled, data comparing stopped after %s", table)
-            break
+
+    def check_one(table, check_errors, percent_getter=None):
+        return check_table_data(
+            table, tables, variables, progress_window, check_errors, percent_getter
+        )
+
+    data_counts, errors = _run_table_checks(
+        variables, tables, fail_fast, cancel_event, check_one, "data"
+    )
     data_comparing_time = datetime.now(timezone.utc) - data_start_time
     logger.info(f"Comparing of data finished in {data_comparing_time}")
     if progress_window is not None:
@@ -457,8 +549,12 @@ def _as_int(value):
     return int(parsed) if parsed.is_integer() else None
 
 
-def check_table_data(table, tables, variables, progress_window, errors) -> int:
-    """Method compares data in one proper table, returns diff rows count"""
+def check_table_data(  # pylint: disable=too-many-arguments,too-many-positional-arguments
+    table, tables, variables, progress_window, errors, percent_getter=None
+) -> int:
+    """Method compares data in one proper table, returns diff rows count.
+    percent_getter overrides the index-based progress percent when tables
+    are compared in parallel (issue #130)."""
     excluded_columns = variables.sql_variables.columns.excluded
     default_values = variables.default_values
 
@@ -482,6 +578,7 @@ def check_table_data(table, tables, variables, progress_window, errors) -> int:
         progress_window.set_data_progress if progress_window else None,
         progress_window.set_data_label if progress_window else None,
         make_csv_exporter(variables),
+        percent_getter=percent_getter,
     )
     if error is not None:
         errors[table] = error
@@ -514,13 +611,16 @@ def process_table(  # pylint: disable=too-many-locals
     label_setter,
     csv_writer=None,
     report_writer=None,
+    percent_getter=None,
 ) -> tuple[int, str | None]:
     """Common per-table pipeline: compare table, write diff, update progress.
     Returns (count of differing rows, error message or None); comparison
     failures are captured instead of aborting the whole run. csv_writer is
     called with the comparison result only from the data phase (issue #104).
     report_writer replaces the default single-table HTML writer when the
-    result carries extra sections (schema objects, issue #129)."""
+    result carries extra sections (schema objects, issue #129).
+    percent_getter overrides the index-based progress percent when tables
+    are compared in parallel (issue #130)."""
     # pylint: disable=too-many-arguments,too-many-positional-arguments
     logger: logging.Logger = variables.sql_variables.logger
     failure: str | None = None
@@ -543,7 +643,14 @@ def process_table(  # pylint: disable=too-many-locals
     if csv_writer is not None:
         csv_writer(result, table)
     completed = _report_table_progress(
-        progress_window, tables, table, failure, report_path, progress_setter, label_setter
+        progress_window,
+        tables,
+        table,
+        failure,
+        report_path,
+        progress_setter,
+        label_setter,
+        percent_getter,
     )
     logger.info(f"Checked table {table}, {completed}% of total tables")
     return total_diff_rows(result), failure
@@ -557,10 +664,17 @@ def _report_table_progress(
     report_path,
     progress_setter,
     label_setter,
+    percent_getter=None,
 ) -> int:
-    """Updates the progress window for one table; returns the percent done."""
+    """Updates the progress window for one table; returns the percent done.
+
+    percent_getter overrides the index-based percent in the parallel phase
+    where tables finish out of order (issue #130)."""
     # pylint: disable=too-many-arguments,too-many-positional-arguments
-    completed = completed_percent(tables, table)
+    if percent_getter is not None:
+        completed = percent_getter()
+    else:
+        completed = completed_percent(tables, table)
     if progress_window is not None:
         progress_setter(completed)
         label_setter(

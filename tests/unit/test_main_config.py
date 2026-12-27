@@ -177,6 +177,9 @@ def test_load_another_line_edits_joins_excluded_with_hard_excluded():
         included_tables=SimpleNamespace(setText=lambda t: written.__setitem__("included", t)),
         excluded_tables=SimpleNamespace(setText=lambda t: written.__setitem__("excluded", t)),
         excluded_columns=SimpleNamespace(setText=lambda t: written.__setitem__("columns", t)),
+        workers=SimpleNamespace(
+            setCurrentIndex=lambda i: written.__setitem__("workers", i), count=lambda: 3
+        ),
     )
     config.ui_elements = SimpleNamespace(line_edits=line_edits)
     config.variables = SimpleNamespace(
@@ -185,7 +188,8 @@ def test_load_another_line_edits_joins_excluded_with_hard_excluded():
                 included={"t1": []}, excluded={"t2": []}, hard_excluded={"t3": []}
             ),
             columns=SimpleNamespace(excluded=["t2.col"]),
-        )
+        ),
+        default_values=SimpleNamespace(constants={"workers": 1}),
     )
     config.load_another_line_edits()
-    assert written == {"included": "t1", "excluded": "t2,t3", "columns": "t2.col"}
+    assert written == {"included": "t1", "excluded": "t2,t3", "columns": "t2.col", "workers": 0}

@@ -13,6 +13,7 @@ class Labels:  # pylint: disable=too-few-public-methods
         self.included_tables: QLabel = QLabel("Included tables")
         self.excluded_tables: QLabel = QLabel("Excluded tables")
         self.excluded_columns: QLabel = QLabel("Excluded columns")
+        self.workers: QLabel = QLabel("Workers:")
         self.set_tooltips()
 
     def set_tooltips(self) -> None:
@@ -24,6 +25,7 @@ class Labels:  # pylint: disable=too-few-public-methods
         self.excluded_columns.setToolTip(
             "Set columns, which should not " "be compared during checking"
         )
+        self.workers.setToolTip("Number of tables compared in parallel (1 = sequential)")
         self.checking_mode.setToolTip("Select type of checking")
 
 

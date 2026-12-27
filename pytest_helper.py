@@ -44,6 +44,7 @@ def result_dict(variables):
         "schema_columns": default_values.selected_schema_columns,
         "strings_amount": default_values.constants.get("strings_amount"),
         "table_timeout": default_values.constants.get("table_timeout"),
+        "workers": default_values.constants.get("workers"),
         "test.base": sql_variables.test.credentials.base,
         "test.engine": sql_variables.test.credentials.engine,
         "test.host": sql_variables.test.credentials.host,

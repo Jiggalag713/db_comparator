@@ -90,6 +90,7 @@ def variables_to_json(variables: Variables) -> Dict:
                 "retry_attempts": default_values.constants.get("retry_attempts"),
                 "strings_amount": default_values.constants.get("strings_amount"),
                 "table_timeout": default_values.constants.get("table_timeout"),
+                "workers": default_values.constants.get("workers"),
                 "schema_columns": default_values.selected_schema_columns,
                 "keys": default_values.keys,
                 "report_template": default_values.report_template,
@@ -113,7 +114,14 @@ CHECK_BOX_KEYS = frozenset(
     }
 )
 CONSTANT_KEYS = frozenset(
-    {"comparing_step", "depth_report_check", "retry_attempts", "strings_amount", "table_timeout"}
+    {
+        "comparing_step",
+        "depth_report_check",
+        "retry_attempts",
+        "strings_amount",
+        "table_timeout",
+        "workers",
+    }
 )
 TABLE_KEYS = frozenset({"included", "excluded", "included_tables", "excluded_tables"})
 INSTANCE_TYPES = frozenset({"prod", "test"})

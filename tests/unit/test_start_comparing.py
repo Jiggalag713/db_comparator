@@ -8,7 +8,9 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 from helpers.schema_objects import INDEX_COLUMNS, SchemaDiffResult
+from logic import start_comparing as start_comparing_module
 from logic.start_comparing import (
+    _ParallelProgress,
     _as_int,
     build_index_rows,
     check_table_data,
@@ -16,6 +18,7 @@ from logic.start_comparing import (
     check_tables_data,
     check_tables_metadata,
     completed_percent,
+    resolve_workers,
     start,
     table_status,
     write_summary,
@@ -618,3 +621,105 @@ def test_start_views_error_recorded(tmp_path):
     summary = start(variables, None)
     assert summary["errors"]["views"] == "ValueError: boom"
     assert summary["views_diff_rows"] is None
+
+
+def test_resolve_workers_defaults_and_clamp(monkeypatch, tmp_path):
+    """Invalid workers fall back to 1, valid values are clamped to the
+    machine maximum (issue #130)"""
+    variables = make_variables(tmp_path, ([], []))
+    assert resolve_workers(variables) == 1
+    variables.default_values.constants["workers"] = 3
+    assert resolve_workers(variables) == 3
+    variables.default_values.constants["workers"] = "3"
+    assert resolve_workers(variables) == 3
+    variables.default_values.constants["workers"] = 0
+    assert resolve_workers(variables) == 1
+    variables.default_values.constants["workers"] = -2
+    assert resolve_workers(variables) == 1
+    variables.default_values.constants["workers"] = "abc"
+    assert resolve_workers(variables) == 1
+    monkeypatch.setattr(start_comparing_module, "max_parallel_workers", lambda: 2)
+    variables.default_values.constants["workers"] = 8
+    assert resolve_workers(variables) == 2
+
+
+def test_resolve_workers_warns_on_invalid(tmp_path, caplog):
+    """An invalid workers value is ignored with a warning (issue #130)"""
+    variables = make_variables(tmp_path, ([], []))
+    variables.default_values.constants["workers"] = "soon"
+    with caplog.at_level(logging.WARNING):
+        assert resolve_workers(variables) == 1
+    assert "workers" in caplog.text
+
+
+def test_parallel_matches_sequential(tmp_path):
+    """workers > 1 produces the very same summary as the sequential run (#130)"""
+    tables = ["a", "b", "c"]
+    sequential = make_variables(tmp_path, (["A"], [("x",)]), tables)
+    expected = start(sequential, None)["tables"]
+    parallel = make_variables(tmp_path, (["A"], [("x",)]), tables)
+    parallel.default_values.constants["workers"] = 4
+    actual = start(parallel, None)["tables"]
+    assert actual == expected
+    assert all(entry["data_diff_rows"] == 1 for entry in actual.values())
+
+
+def test_parallel_cancel_skips_remaining(tmp_path):
+    """A pre-set cancel flag leaves all data rows uncounted in parallel mode (#130)"""
+    variables = make_variables(tmp_path, (["A"], [("x",)]), ["a", "b"])
+    variables.default_values.constants["workers"] = 2
+    variables.cancel_event = threading.Event()
+    variables.cancel_event.set()
+    summary = start(variables, None)
+    assert not summary["errors"]
+    assert [entry["data_diff_rows"] for entry in summary["tables"].values()] == [None, None]
+
+
+def test_parallel_fail_fast_stops_submission(tmp_path):
+    """A failing table sets the stop flag; the parallel run still completes (#130)"""
+    variables = make_variables(tmp_path, (["A"], [("x",)]), ["a", "b", "c"])
+
+    def flaky_data(table, _excluded_columns=None, **_kwargs):
+        """Only table 'a' fails"""
+        if table == "a":
+            raise RuntimeError("boom")
+        return ([], [])
+
+    variables.sql_variables.compare_data = flaky_data
+    variables.default_values.checks_customization["fail_fast"] = True
+    variables.default_values.constants["workers"] = 2
+    summary = start(variables, None)
+    assert "a" in summary["errors"]
+    assert summary["errors"]["a"].startswith("RuntimeError")
+    assert summary["tables"]["a"]["data_diff_rows"] == 0
+    for name in ("b", "c"):
+        assert summary["tables"][name]["data_diff_rows"] in (0, None)
+
+
+def test_parallel_progress_counts_monotonically():
+    """_ParallelProgress derives the percent from the done counter (#130)"""
+    progress = _ParallelProgress(4)
+    assert [progress.next_percent() for _ in range(3)] == [25, 50, 75]
+    assert progress.next_percent() == 100
+
+
+def test_parallel_progress_thread_safe():
+    """Concurrent next_percent calls never lose a count (#130)"""
+    progress = _ParallelProgress(2000)
+    results: list = []
+    lock = threading.Lock()
+
+    def worker():
+        """Registers 250 finished tables"""
+        local = [progress.next_percent() for _ in range(250)]
+        with lock:
+            results.extend(local)
+
+    threads = [threading.Thread(target=worker) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert len(results) == 2000
+    assert max(results) <= 100
+    assert progress.next_percent() == 100
