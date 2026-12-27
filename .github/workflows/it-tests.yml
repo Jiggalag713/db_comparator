@@ -30,16 +30,21 @@ jobs:
     - name: Run integration tests in docker
       run: |
         make run-it-tests
+    # run-it-tests tears the compose stack down on exit (trap in the Makefile),
+    # so the probes re-create the infrastructure and seed the fixture data
+    # before attaching to the mapped host ports.
     - name: Prove mysql sources reject writes
       env:
         PYTHONPATH: .
       run: |
+        make run-infra prepare-test-data
         poetry run python tests/integration/verify_readonly.py \
           --engine mysql --port 33006 --user root --password test1 --base prod
     - name: Prove postgres sources reject writes
       env:
         PYTHONPATH: .
       run: |
+        make prepare-test-data-postgres
         poetry run python tests/integration/verify_readonly.py \
           --engine postgres --port 54306 --user postgres --password test1 --base prod
     - name: Tear down compose stack
