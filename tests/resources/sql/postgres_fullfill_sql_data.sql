@@ -90,6 +90,7 @@ alter table index_divergence
     add constraint fk_div foreign key (ref_id)
     references divergence_ref (pk_id);
 
+insert into divergence_ref values (1), (2);
 insert into index_divergence values (1, 1), (2, 2);
 
 /* ---------------- test ---------------- */

@@ -123,6 +123,8 @@ alter table prod.index_divergence
     add constraint fk_div foreign key (ref_id)
     references prod.divergence_ref (pk_id);
 
+insert into prod.divergence_ref values (1), (2);
+insert into test.divergence_ref values (1), (2);
 insert into prod.index_divergence
 values (1, 1), (2, 2);
 insert into test.index_divergence
