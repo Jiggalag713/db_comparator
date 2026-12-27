@@ -300,6 +300,47 @@ Windows installer receives it the same way (CI passes
 in `installer.iss` is only the fallback for local builds). Keep
 `pyproject.toml` in sync with the git tag when releasing.
 
+### Docker image (headless CLI)
+
+The image on `python:3.12-slim` runs the headless CLI, so pipelines can
+compare databases without installing Poetry or Python. It is published
+automatically to GHCR on every release:
+
+```
+docker pull ghcr.io/jiggalag713/db_comparator:latest
+```
+
+Or built locally from the repo root:
+
+```
+docker build -t dbcomparator .
+```
+
+`docker run` with a config mounted through a volume performs the
+comparison and writes the reports into a mounted results directory:
+
+```
+docker run --rm \
+  -v "$PWD/config.json:/db_comparator/config.json:ro" \
+  -v "$PWD/results:/db_comparator/results" \
+  -e COMPARATOR_RESULTS_DIR=/db_comparator/results \
+  dbcomparator --config ./config.json
+```
+
+Notes:
+
+- the CLI is the image entrypoint, so extra args (`--config ...`,
+  `--fail-on-diff`, `--export-csv`, `--ask-password`) are appended to it;
+- the config path must stay inside the working directory, so mount it
+  under `/db_comparator` (the loader refuses paths outside of it);
+- `COMPARATOR_RESULTS_DIR` must point into a mounted volume for the
+  reports to survive the container; the mounted directory must be
+  writable by the container user (`appuser`, uid 1000) — run
+  `mkdir -p results && chmod 0777 results` first if needed;
+- SQLite databases are supported the same way: mount the `.db` files
+  and point the config at their container paths
+  (e.g. `/db_comparator/data/prod.db`).
+
 ### requirements.txt
 
 `requirements.txt` is generated from `poetry.lock` with

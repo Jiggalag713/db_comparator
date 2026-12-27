@@ -151,3 +151,71 @@ jobs:
         path: it-sqlite-results/
         if-no-files-found: warn
         retention-days: 7
+
+  docker-e2e:
+    # Acceptance of the CLI image (issue #112): docker run with a config
+    # mounted through a volume performs the comparison and writes reports
+    # into a mounted results directory.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v7
+    - name: Build CLI image
+      run: |
+        docker build -t dbcomparator:e2e .
+    - name: Create sqlite fixtures
+      run: |
+        python tests/integration/make_sqlite_fixtures.py
+    - name: Write container-side config
+      # The fixture config carries host paths; the container sees the same
+      # databases under /db_comparator/data, so the config is rewritten with
+      # container paths (headless.py refuses configs outside its CWD).
+      run: |
+        python - <<'EOF'
+        import json
+        from pathlib import Path
+
+        base = Path("tests/resources/sqlite_it")
+        config = json.loads((base / "config.json").read_text(encoding="utf-8"))
+        config["prod.base"] = "/db_comparator/data/prod.db"
+        config["test.base"] = "/db_comparator/data/test.db"
+        (base / "config_docker.json").write_text(
+            json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+        EOF
+    - name: Run comparison in the built image
+      run: |
+        mkdir -p docker-results && chmod 0777 docker-results
+        docker run --rm \
+          -v "$PWD/tests/resources/sqlite_it:/db_comparator/data:ro" \
+          -v "$PWD/docker-results:/db_comparator/results" \
+          -e COMPARATOR_RESULTS_DIR=/db_comparator/results \
+          dbcomparator:e2e --config ./data/config_docker.json
+    - name: Verify mounted results
+      run: |
+        python - <<'EOF'
+        import json
+        from pathlib import Path
+
+        candidates = sorted(Path("docker-results").glob("*/summary.json"))
+        assert candidates, "summary.json not found under docker-results"
+        summary = json.loads(candidates[-1].read_text(encoding="utf-8"))
+        assert not summary.get("errors"), f"errors must be empty: {summary}"
+        expected = {
+            "identical_table": {"schema_diff_rows": 0, "data_diff_rows": 0},
+            "one_addition_record": {"schema_diff_rows": 0, "data_diff_rows": 1},
+            "one_differ_record": {"schema_diff_rows": 0, "data_diff_rows": 1},
+            "different_types": {"schema_diff_rows": 2, "data_diff_rows": 0},
+        }
+        assert summary.get("tables") == expected, f"unexpected tables: {summary.get('tables')}"
+        assert list(Path("docker-results").rglob("*.html")), "HTML reports not written to the mount"
+        print(f"Docker e2e OK: {candidates[-1]}")
+        EOF
+    - name: Upload docker e2e artifacts
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: docker-e2e-results
+        path: docker-results/
+        if-no-files-found: warn
+        retention-days: 7
