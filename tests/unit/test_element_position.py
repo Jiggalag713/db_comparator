@@ -4,7 +4,11 @@ import os
 
 
 def test_element_position():
-    """Check if locations for some elements are same"""
+    """Check if locations for some elements are same
+
+    Only the main-grid addWidget calls are compared: nested layouts
+    (e.g. the schema group box, issue #141) have their own coordinate
+    space and may legitimately repeat the main grid positions."""
     elements_path = os.path.join(
         os.path.dirname(os.path.abspath(__file__)),
         "..",
@@ -17,7 +21,7 @@ def test_element_position():
         positions = {}
         errors = []
         for line in content:
-            if "addWidget" in line:
+            if "self.grid.addWidget" in line:
                 pattern = line[line.index(",") + 2 :][:-2]
                 if pattern not in positions:
                     positions.update({pattern: line})

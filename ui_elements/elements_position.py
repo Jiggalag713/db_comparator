@@ -1,6 +1,6 @@
 """Module contains class intended for positioning main window UI elements"""
 
-from PyQt5.QtWidgets import QGridLayout
+from PyQt5.QtWidgets import QGridLayout, QGroupBox
 
 
 class ElementPositions:
@@ -9,6 +9,7 @@ class ElementPositions:
     def __init__(self):
         self.grid: QGridLayout = QGridLayout()
         self.grid.setSpacing(10)
+        self.schema_group: QGroupBox | None = None
 
     def locate_labels_line_edits(self, labels, line_edits) -> None:
         """Method locates elements of main window on a grid"""
@@ -55,13 +56,21 @@ class ElementPositions:
         # buttons are intentionally NOT placed on the grid (issue #103):
         # the engine never reads them; widgets stay alive so saved configs
         # keep round-tripping their values.
-        self.grid.addWidget(checkboxes.get("check_schema"), 10, 0)
-        self.grid.addWidget(checkboxes.get("export_csv"), 10, 1)
-        self.grid.addWidget(checkboxes.get("fail_fast"), 11, 0)
-        self.grid.addWidget(checkboxes.get("check_indexes"), 11, 1)
-        self.grid.addWidget(checkboxes.get("check_constraints"), 11, 2)
-        self.grid.addWidget(checkboxes.get("check_triggers"), 12, 0)
-        self.grid.addWidget(checkboxes.get("check_views"), 12, 1)
+        # The schema-family check boxes live in one highlighted block
+        # (issue #141): Compare schema is the hierarchical parent of the
+        # four schema-object toggles.
+        schema_layout: QGridLayout = QGridLayout()
+        schema_layout.setSpacing(5)
+        schema_layout.addWidget(checkboxes.get("check_schema"), 0, 0)
+        schema_layout.addWidget(checkboxes.get("check_indexes"), 0, 1)
+        schema_layout.addWidget(checkboxes.get("check_constraints"), 1, 0)
+        schema_layout.addWidget(checkboxes.get("check_triggers"), 1, 1)
+        schema_layout.addWidget(checkboxes.get("check_views"), 2, 0)
+        self.schema_group = QGroupBox("Schema comparison")
+        self.schema_group.setLayout(schema_layout)
+        self.grid.addWidget(self.schema_group, 11, 0, 3, 2)
+        self.grid.addWidget(checkboxes.get("export_csv"), 10, 0)
+        self.grid.addWidget(checkboxes.get("fail_fast"), 10, 1)
         self.grid.addWidget(buttons.btn_clear_all, 10, 2)
         self.grid.addWidget(buttons.btn_advanced, 10, 3)
         self.grid.addWidget(buttons.btn_set_configuration, 11, 3)

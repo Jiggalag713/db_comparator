@@ -126,8 +126,8 @@ def test_engine_combobox_updates_credentials():
 
 def test_uielements_smoke_and_hidden_options():
     """UIElements constructs with default state; dead options (issue #103)
-    are kept for config round-trip but stay out of the main grid; schema
-    object toggles (issue #129) are placed on the main grid"""
+    are kept for config round-trip but stay out of the main grid; the schema
+    family (issues #129, #141) sits in one highlighted group box on the grid"""
     elements = UIElements()
     check_schema = elements.checkboxes.get("check_schema")
     check_entities = elements.checkboxes.get("check_entities")
@@ -138,16 +138,63 @@ def test_uielements_smoke_and_hidden_options():
     assert check_schema.isChecked()
     for widget in (check_entities, check_reports, *elements.radio_buttons.values()):
         assert elements.positions.grid.indexOf(widget) == -1
-    assert elements.positions.grid.indexOf(check_schema) != -1
     assert elements.positions.grid.indexOf(export_csv) != -1
+    group = elements.positions.schema_group
+    assert group is not None
+    grid = elements.positions.grid
+    assert grid.indexOf(group) != -1
+    assert grid.getItemPosition(grid.indexOf(group)) == (11, 0, 3, 2)
     kind_boxes = tuple(
         elements.checkboxes.get(key)
-        for key in ("check_indexes", "check_constraints", "check_triggers", "check_views")
+        for key in (
+            "check_schema",
+            "check_indexes",
+            "check_constraints",
+            "check_triggers",
+            "check_views",
+        )
     )
+    group_layout = group.layout()
+    assert group_layout is not None
     for check_box in kind_boxes:
         assert check_box is not None
         assert check_box.isChecked()
-        assert elements.positions.grid.indexOf(check_box) != -1
+        assert check_box.parent() is group
+        assert group_layout.indexOf(check_box) != -1
+
+
+def test_schema_kinds_disabled_without_schema():
+    """Unchecking Compare schema disables the dependent schema-kind boxes
+    while preserving their checked state (issue #141)"""
+    variables = Variables()
+    configuration = make_configuration(variables)
+    configuration.ui_elements = UIElements()  # type: ignore[assignment]
+    configuration.set_check_boxes_variables()
+    configuration.set_schema_kind_dependency()
+    boxes = configuration.ui_elements.checkboxes
+    boxes.get("check_schema").setChecked(False)
+    for key in ("check_indexes", "check_constraints", "check_triggers", "check_views"):
+        kind_box = boxes.get(key)
+        assert not kind_box.isEnabled()
+        assert kind_box.isChecked(), "disabled boxes keep their state"
+    boxes.get("check_schema").setChecked(True)
+    for key in ("check_indexes", "check_constraints", "check_triggers", "check_views"):
+        assert boxes.get(key).isEnabled()
+        assert boxes.get(key).isChecked()
+
+
+def test_schema_kinds_start_disabled_from_config():
+    """A config loaded with Compare schema off starts with the dependent
+    schema-kind boxes disabled (issue #141)"""
+    variables = Variables()
+    variables.default_values.checks_customization["check_schema"] = False
+    configuration = make_configuration(variables)
+    configuration.ui_elements = UIElements()  # type: ignore[assignment]
+    configuration.load_from_internal()
+    boxes = configuration.ui_elements.checkboxes
+    assert not boxes.get("check_schema").isChecked()
+    for key in ("check_indexes", "check_constraints", "check_triggers", "check_views"):
+        assert not boxes.get(key).isEnabled()
 
 
 def test_check_box_toggles_update_store():

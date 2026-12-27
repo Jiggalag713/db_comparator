@@ -10,7 +10,7 @@ from helpers.sql_helper import SqlAlchemyHelper
 
 
 @dataclass
-class Configuration:
+class Configuration:  # pylint: disable=too-many-public-methods
     """Class intended to make together some different variables
     in purposes throwing of this to different methods"""
 
@@ -27,6 +27,33 @@ class Configuration:
         self.set_line_edit_variables()
         self.set_check_boxes_variables()
         self.set_radio_buttons_variables()
+        self.set_schema_kind_dependency()
+
+    def set_schema_kind_dependency(self) -> None:
+        """Connects the schema-kind check boxes to the Compare schema state.
+
+        The schema comparison is the hierarchical parent of the schema-object
+        toggles, so they are disabled while it is unchecked (issue #141)."""
+        check_boxes = self.ui_elements.checkboxes
+        schema_box = check_boxes.get("check_schema")
+        if not isinstance(schema_box, QCheckBox):
+            return
+        schema_box.stateChanged.connect(lambda _state: self.apply_schema_kind_dependency())
+        self.apply_schema_kind_dependency()
+
+    def apply_schema_kind_dependency(self) -> None:
+        """Syncs the enabled state of the schema-kind check boxes.
+
+        The checked state of the disabled boxes is preserved, so re-enabling
+        Compare schema restores them as they were."""
+        check_boxes = self.ui_elements.checkboxes
+        schema_box = check_boxes.get("check_schema")
+        if not isinstance(schema_box, QCheckBox):
+            return
+        for key in ("check_indexes", "check_constraints", "check_triggers", "check_views"):
+            kind_box = check_boxes.get(key)
+            if isinstance(kind_box, QCheckBox):
+                kind_box.setEnabled(schema_box.isChecked())
 
     def set_line_edit_variables(self) -> None:
         """Connects line_edits with appropriate variables in
@@ -170,6 +197,9 @@ class Configuration:
         self.load_line_edits()
         self.load_check_boxes()
         self.load_radio_buttons()
+        # A config may load with Compare schema off — the dependent
+        # schema-kind boxes must start disabled (issue #141).
+        self.apply_schema_kind_dependency()
 
     def load_line_edits(self):
         """Loads values from internal objects to line edits"""
