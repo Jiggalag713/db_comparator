@@ -547,3 +547,25 @@ def test_as_int_accepts_float_strings():
     assert _as_int(None) is None
     assert _as_int("1.5") is None
     assert _as_int("abc") is None
+
+
+def test_start_invalid_report_template_aborts(tmp_path):
+    """A template that fails validation aborts the run before any comparison (#111)"""
+    broken = tmp_path / "broken.html"
+    broken.write_text("{% if %}", encoding="utf-8")
+    variables = make_variables(tmp_path, (["id"], [(1,)]), tables=["a"])
+    variables.default_values.report_template = str(broken)
+    summary = start(variables, None)
+    assert "syntax" in summary["errors"]["report_template"]
+    assert summary["tables"]["a"] == {"schema_diff_rows": None, "data_diff_rows": None}
+
+
+def test_start_custom_template_used(tmp_path):
+    """start() renders per-table reports with the configured custom template (#111)"""
+    template_path = tmp_path / "custom.tpl"
+    template_path.write_text("MARKER-{{ table }}", encoding="utf-8")
+    variables = make_variables(tmp_path, (["id"], [(1,)]), tables=["first"])
+    variables.default_values.report_template = str(template_path)
+    start(variables, None)
+    report = (tmp_path / "first.html").read_text(encoding="utf-8")
+    assert report == "MARKER-first"

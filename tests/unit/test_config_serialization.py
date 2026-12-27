@@ -77,6 +77,7 @@ def test_variables_to_json(variables):
             "table_timeout": raw.get("table_timeout"),
             "schema_columns": raw.get("schema_columns"),
             "keys": raw.get("keys"),
+            "report_template": raw.get("report_template"),
         }
     )
     assert actual == expected, get_error_text(actual, expected)
@@ -136,6 +137,19 @@ def test_keys_round_trip(fresh_variables):
     assert restored.default_values.keys == {"orders": ["order_id"], "default": ["id"]}
     config_serialization.deserialize_config(restored, {"keys": "nope"})
     assert restored.default_values.keys == {"orders": ["order_id"], "default": ["id"]}
+
+
+def test_report_template_round_trip(fresh_variables):
+    """report_template path survives save→deserialize→save; non-str values are ignored (#111)"""
+    fresh_variables.default_values.report_template = "C:/templates/report.html"
+    saved = config_serialization.save_configuration(fresh_variables)
+    restored = fresh_variables.__class__()
+    config_serialization.deserialize_config(restored, saved)
+    actual = config_serialization.save_configuration(restored)
+    assert actual == saved, get_error_text(actual, saved)
+    assert restored.default_values.report_template == "C:/templates/report.html"
+    config_serialization.deserialize_config(restored, {"report_template": 123})
+    assert restored.default_values.report_template == "C:/templates/report.html"
 
 
 def test_deserialize_report_check_type(fresh_variables):

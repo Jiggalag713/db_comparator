@@ -2,8 +2,9 @@
 
 import csv
 import re
+from pathlib import Path
 
-from jinja2 import Environment
+from jinja2 import Environment, Template, TemplateSyntaxError
 
 REPORT_TEMPLATE = Environment(autoescape=True).from_string(
     "<!DOCTYPE html>\n"
@@ -44,16 +45,44 @@ def safe_file_stem(table: str) -> str:
     return stem
 
 
-def write_to_file(result, table, result_dir, logger) -> str | None:
+def load_report_template(path, logger) -> Template:
+    """Loads a custom jinja2 report template, or returns the built-in one.
+
+    An empty or missing path means the built-in REPORT_TEMPLATE. Reading
+    errors and jinja2 syntax errors raise ValueError with a message that
+    names the file, so callers can abort the run before any comparison
+    work starts (issue #111)."""
+    if not path:
+        return REPORT_TEMPLATE
+    try:
+        source = Path(path).read_text(encoding="utf-8")
+    except OSError as err:
+        raise ValueError(f"Report template file {path} could not be read: {err}") from err
+    except UnicodeDecodeError as err:
+        raise ValueError(f"Report template file {path} is not a valid UTF-8 text file") from err
+    try:
+        template = Environment(autoescape=True).from_string(source)
+    except TemplateSyntaxError as err:
+        raise ValueError(
+            f"Report template {path} has invalid jinja2 syntax: {err.message}"
+        ) from err
+    logger.debug(f"Custom report template loaded from {path}")
+    return template
+
+
+def write_to_file(result, table, result_dir, logger, template=None) -> str | None:
     """Method intended to write results of comparison to file in HTML format.
 
     Result is a tuple (columns, rows); empty rows means no difference.
+    A custom template (already loaded by load_report_template) is used
+    when given, otherwise the built-in REPORT_TEMPLATE.
     Returns the written report path, or None when there is no difference."""
     columns, rows = result
     result_file = f"{result_dir}{safe_file_stem(table)}.html"
+    active = template if template is not None else REPORT_TEMPLATE
     if rows:
         with open(result_file, "w", encoding="utf-8") as file:
-            file.write(REPORT_TEMPLATE.render(table=table, columns=columns, rows=rows))
+            file.write(active.render(table=table, columns=columns, rows=rows))
             logger.warning(f"Comparing of tables {table} finished, tables differ...")
             logger.debug(f"Results saved to file {result_file}")
         return result_file

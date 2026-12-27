@@ -142,6 +142,48 @@ files, no server required:
 Results (the `index.html` summary page, HTML reports, `inventory.html` and
 `summary.json`) are written to the result directory (see `configuration/directories.py`).
 
+### Custom report templates
+
+The HTML report of every differing table is rendered with a built-in jinja2
+template. A custom template can be supplied through the `report_template`
+config key (path to a file, absolute or relative to the working directory):
+
+```json
+{
+  "report_template": "/home/user/report_template.html"
+}
+```
+
+The template receives three variables:
+
+- `table` — the table name;
+- `columns` — list of column names;
+- `rows` — list of row tuples; a `None` cell means a SQL `NULL` (the built-in
+  template renders it as the text `NULL`).
+
+The built-in template is roughly:
+
+```html
+<!DOCTYPE html>
+<html>
+<head><title>{{ table }}</title></head>
+<body>
+<h1>{{ table }}</h1>
+<table>
+<tr>{% for column in columns %}<th>{{ column }}</th>{% endfor %}</tr>
+{% for row in rows %}<tr>
+{% for value in row %}<td>{{ 'NULL' if value is none else value }}</td>{% endfor %}
+</tr>{% endfor %}</table>
+</body>
+</html>
+```
+
+When `report_template` is unset the built-in template is used. A template
+that cannot be read (missing file, non-UTF-8 encoding) or that has invalid
+jinja2 syntax aborts the run at startup with a clear error in the
+`errors` section of the summary (and exit code 1 in headless mode) instead
+of failing in the middle of the comparison.
+
 ## Development
 
 Quality gates (the same ones that run in CI and in pre-commit):
