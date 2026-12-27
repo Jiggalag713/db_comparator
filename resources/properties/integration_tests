@@ -18,6 +18,10 @@
             "first_column",
             "second_column"
         ],
+        "index_divergence": [
+            "id",
+            "ref_id"
+        ],
         "different_columns": [
             "column1",
             "column2",

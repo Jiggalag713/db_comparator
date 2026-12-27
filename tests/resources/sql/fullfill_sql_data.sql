@@ -94,3 +94,36 @@ values
     (1, 'first_record'),
     (2, 'not_second_record'),
     (3, 'third_record');
+
+/*
+table with identical columns and data, but the prod side carries an extra
+index and a foreign key (issue #129: schema object comparison).
+divergence_ref exists on both sides with the same primary key, so only
+index_divergence produces a difference.
+*/
+
+create table prod.divergence_ref (
+    pk_id int primary key
+);
+create table test.divergence_ref (
+    pk_id int primary key
+);
+
+create table prod.index_divergence (
+    id int,
+    ref_id int
+);
+create table test.index_divergence (
+    id int,
+    ref_id int
+);
+
+create index idx_div_ref on prod.index_divergence (ref_id);
+alter table prod.index_divergence
+    add constraint fk_div foreign key (ref_id)
+    references prod.divergence_ref (pk_id);
+
+insert into prod.index_divergence
+values (1, 1), (2, 2);
+insert into test.index_divergence
+values (1, 1), (2, 2);

@@ -19,6 +19,10 @@
         "one_differ_record": {
             "schema_diff_rows": 0,
             "data_diff_rows": 2
+        },
+        "index_divergence": {
+            "schema_diff_rows": 2,
+            "data_diff_rows": 0
         }
     }
 }
