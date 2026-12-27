@@ -21,8 +21,10 @@ _READONLY_CONNECT_ARGS = {
 def _readonly_sqlite_connect(dbapi_connection, _connection_record) -> None:
     """Blocks writes on every pooled sqlite connection (issue #126)"""
     cursor = dbapi_connection.cursor()
-    cursor.execute("PRAGMA query_only = ON")
-    cursor.close()
+    try:
+        cursor.execute("PRAGMA query_only = ON")
+    finally:
+        cursor.close()
 
 
 class SqlAlchemyHelper:

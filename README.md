@@ -106,6 +106,10 @@ enforced at the connection level, not by convention:
   sqlite connections with `PRAGMA query_only = ON`. A write attempt
   through a comparator connection is rejected by the database itself.
 
+The e2e CI jobs prove this: `tests/integration/verify_readonly.py` attaches
+the fixture sqlite, mysql and postgres databases and fails the job unless
+every write attempt is rejected by the database itself.
+
 ### Keeping passwords out of config files
 
 Passwords never need to be stored as plaintext in a JSON config:

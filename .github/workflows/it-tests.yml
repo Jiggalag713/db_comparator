@@ -30,6 +30,18 @@ jobs:
     - name: Run integration tests in docker
       run: |
         make run-it-tests
+    - name: Prove mysql sources reject writes
+      env:
+        PYTHONPATH: .
+      run: |
+        poetry run python tests/integration/verify_readonly.py \
+          --engine mysql --port 33006 --user root --password test1 --base prod
+    - name: Prove postgres sources reject writes
+      env:
+        PYTHONPATH: .
+      run: |
+        poetry run python tests/integration/verify_readonly.py \
+          --engine postgres --port 54306 --user postgres --password test1 --base prod
     - name: Tear down compose stack
       if: always()
       # A job timeout SIGKILLs make, so the EXIT trap in run-it-tests never
@@ -144,7 +156,9 @@ jobs:
         print(f"Sqlite summary OK: {candidates[-1]}")
         EOF
     - name: Prove attached sqlite sources reject writes
-      run: python tests/integration/verify_readonly.py tests/resources/sqlite_it/prod.db
+      env:
+        PYTHONPATH: .
+      run: python tests/integration/verify_readonly.py --engine sqlite --base tests/resources/sqlite_it/prod.db
     - name: Upload sqlite artifacts
       if: always()
       uses: actions/upload-artifact@v7
