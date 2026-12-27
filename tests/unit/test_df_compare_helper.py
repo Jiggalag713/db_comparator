@@ -310,6 +310,27 @@ def test_get_tables_diff_returns_rows(monkeypatch):
     assert fake_connection.closed
 
 
+def test_get_tables_diff_attaches_read_only(monkeypatch):
+    """Both ATTACH statements must request READ_ONLY (issue #126)."""
+    queries: list[str] = []
+    fake_connection = FakeDuckConnection()
+
+    def execute(query):
+        """Records the query, answers DESCRIBE with the test table columns."""
+        queries.append(query)
+        return FakeResult(["column_name", "column_type"], [("a", "INTEGER")])
+
+    fake_connection.execute = execute  # type: ignore[method-assign]
+    monkeypatch.setattr(duckdb, "connect", lambda: fake_connection)
+    monkeypatch.setattr(df_compare_helper, "compute_diff", lambda _connection, _table, _columns: [])
+    prod = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
+    test = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
+    df_compare_helper.get_tables_diff(prod, test, "t1", ["a"], LOGGER)
+    attaches = [query for query in queries if "ATTACH" in query]
+    assert len(attaches) == 2
+    assert all("READ_ONLY" in query for query in attaches)
+
+
 class AttachedFakeConnection:
     """Connection stub: ATTACH no-ops, DESCRIBE returns canned test columns."""
 
@@ -388,7 +409,7 @@ def test_get_tables_diff_escapes_postgres_attach(monkeypatch):
     df_compare_helper.get_tables_diff(prod, test, "t1", ["a"], LOGGER)
     assert connection.queries[0] == (
         "ATTACH 'host=''postgres'' port=''5432'' user=''postgres'' "
-        "password=''test1'' dbname=''prod''' AS prod_ref (TYPE postgres)"
+        "password=''test1'' dbname=''prod''' AS prod_ref (TYPE postgres, READ_ONLY)"
     )
     assert connection.closed
 

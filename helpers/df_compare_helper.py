@@ -167,13 +167,15 @@ def _attach_databases(prod_credentials, test_credentials):
         )
     connection = duckdb.connect()
     try:
+        # READ_ONLY blocks writes at the extension level: the comparator only
+        # ever reads, and must not be able to touch the source databases.
         connection.execute(
             f"ATTACH {_sql_string(attach_string(prod_credentials))} AS {PROD_REF} "
-            f"(TYPE {ATTACH_TYPES[prod_engine]})"
+            f"(TYPE {ATTACH_TYPES[prod_engine]}, READ_ONLY)"
         )
         connection.execute(
             f"ATTACH {_sql_string(attach_string(test_credentials))} AS {TEST_REF} "
-            f"(TYPE {ATTACH_TYPES[test_engine]})"
+            f"(TYPE {ATTACH_TYPES[test_engine]}, READ_ONLY)"
         )
     except Exception as error:
         connection.close()
