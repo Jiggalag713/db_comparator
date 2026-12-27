@@ -57,6 +57,10 @@ def host_properties_to_json(instance_type: str, instance: SqlVariables) -> Dict:
         f"{instance_type}.password": example.credentials.password,
         f"{instance_type}.base": example.credentials.base,
         f"{instance_type}.engine": example.credentials.engine,
+        f"{instance_type}.sslmode": example.credentials.sslmode,
+        f"{instance_type}.sslrootcert": example.credentials.sslrootcert,
+        f"{instance_type}.ssl_ca": example.credentials.ssl_ca,
+        f"{instance_type}.connect_timeout": example.credentials.connect_timeout,
     }
 
 
@@ -99,7 +103,20 @@ CONSTANT_KEYS = frozenset(
 )
 TABLE_KEYS = frozenset({"included", "excluded", "included_tables", "excluded_tables"})
 INSTANCE_TYPES = frozenset({"prod", "test"})
-CREDENTIAL_FIELDS = frozenset({"host", "port", "user", "password", "base", "engine"})
+CREDENTIAL_FIELDS = frozenset(
+    {
+        "host",
+        "port",
+        "user",
+        "password",
+        "base",
+        "engine",
+        "sslmode",
+        "sslrootcert",
+        "ssl_ca",
+        "connect_timeout",
+    }
+)
 
 
 def is_credential_key(key: str) -> bool:

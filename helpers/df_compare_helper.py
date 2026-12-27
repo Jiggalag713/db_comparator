@@ -8,7 +8,7 @@ import duckdb
 from sqlalchemy import text
 
 from helpers.credentials import expand_password, sanitize_message
-from helpers.sql_helper import normalize_engine
+from helpers.sql_helper import connect_timeout_value, normalize_engine
 
 IDENTIFIER_PATTERN = r"^[^\x00\r\n`]+$"
 
@@ -47,6 +47,34 @@ def _sql_string(value: str) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
+def _mysql_tls_query(credentials) -> str:
+    """Renders optional mysql URI TLS attributes (issue #127).
+
+    The duckdb mysql extension parses ?ssl-mode/&ssl-ca URI attributes;
+    percent-encoding keeps reserved characters safe. Providing ssl_ca
+    turns on server certificate verification (verify_ca). The extension
+    has no connect-timeout URI attribute, so connect_timeout does not
+    apply to the mysql ATTACH string."""
+    options = []
+    if getattr(credentials, "ssl_ca", ""):
+        options.append("ssl-mode=verify_ca")
+        options.append("ssl-ca=" + quote(str(credentials.ssl_ca), safe=""))
+    return ("?" + "&".join(options)) if options else ""
+
+
+def _postgres_tls_conninfo(credentials) -> str:
+    """Renders optional libpq TLS parameters (issue #127)"""
+    parts = []
+    if getattr(credentials, "sslmode", ""):
+        parts.append(f"sslmode={_quote_libpq(credentials.sslmode)}")
+    if getattr(credentials, "sslrootcert", ""):
+        parts.append(f"sslrootcert={_quote_libpq(credentials.sslrootcert)}")
+    timeout = connect_timeout_value(credentials)
+    if timeout is not None:
+        parts.append(f"connect_timeout={_quote_libpq(timeout)}")
+    return (" " + " ".join(parts)) if parts else ""
+
+
 def attach_string(credentials) -> str:
     """Build a DuckDB ATTACH connection string for the credentials dialect."""
     engine = normalize_engine(getattr(credentials, "engine", "mysql"))
@@ -54,13 +82,16 @@ def attach_string(credentials) -> str:
         user = quote(str(credentials.user), safe="")
         password = quote(str(expand_password(credentials.password)), safe="")
         base = quote(str(credentials.base), safe="")
-        return f"mysql://{user}:{password}@{credentials.host}:{credentials.port}/{base}"
+        return (
+            f"mysql://{user}:{password}@{credentials.host}:{credentials.port}/{base}"
+            + _mysql_tls_query(credentials)
+        )
     if engine == "postgres":
         return (
             f"host={_quote_libpq(credentials.host)} port={_quote_libpq(credentials.port)} "
             f"user={_quote_libpq(credentials.user)} "
             f"password={_quote_libpq(expand_password(credentials.password))} "
-            f"dbname={_quote_libpq(credentials.base)}"
+            f"dbname={_quote_libpq(credentials.base)}" + _postgres_tls_conninfo(credentials)
         )
     if engine == "sqlite":
         # DuckDB's sqlite extension ATTACHes the raw file path; single quotes

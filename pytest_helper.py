@@ -31,6 +31,10 @@ def result_dict(variables):
         "prod.port": sql_variables.prod.credentials.port,
         "prod.password": sql_variables.prod.credentials.password,
         "prod.user": sql_variables.prod.credentials.user,
+        "prod.sslmode": sql_variables.prod.credentials.sslmode,
+        "prod.sslrootcert": sql_variables.prod.credentials.sslrootcert,
+        "prod.ssl_ca": sql_variables.prod.credentials.ssl_ca,
+        "prod.connect_timeout": sql_variables.prod.credentials.connect_timeout,
         "report_check_type": default_values.mode,
         "retry_attempts": default_values.constants.get("retry_attempts"),
         "schema_columns": default_values.selected_schema_columns,
@@ -42,6 +46,10 @@ def result_dict(variables):
         "test.port": sql_variables.test.credentials.port,
         "test.password": sql_variables.test.credentials.password,
         "test.user": sql_variables.test.credentials.user,
+        "test.sslmode": sql_variables.test.credentials.sslmode,
+        "test.sslrootcert": sql_variables.test.credentials.sslrootcert,
+        "test.ssl_ca": sql_variables.test.credentials.ssl_ca,
+        "test.connect_timeout": sql_variables.test.credentials.connect_timeout,
     }
 
 
