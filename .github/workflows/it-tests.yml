@@ -113,7 +113,7 @@ jobs:
     # scenario needs only duckdb and SQLAlchemy on top of the standard library.
     - name: Install dependencies
       run: |
-        pip install duckdb SQLAlchemy
+        pip install --only-binary :all: duckdb==1.5.6 SQLAlchemy==2.0.51 jinja2==3.1.6
     - name: Create sqlite fixtures and config
       run: |
         python tests/integration/make_sqlite_fixtures.py
