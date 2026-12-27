@@ -8,8 +8,6 @@ import json
 import os
 import sqlite3
 
-import duckdb
-
 OUT_DIR = os.path.join("tests", "resources", "sqlite_it")
 
 PROD_ROWS = {
@@ -59,8 +57,6 @@ def main() -> None:
             os.remove(path)
     fill(prod_path, SCHEMAS, PROD_ROWS)
     fill(test_path, TEST_SCHEMAS, TEST_ROWS)
-    # Fail fast with a clear error when the sqlite extension cannot be fetched.
-    duckdb.connect().execute("INSTALL sqlite")
     config = {
         "prod.engine": "sqlite",
         "prod.base": prod_path,

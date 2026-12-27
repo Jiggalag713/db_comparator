@@ -259,9 +259,13 @@ def get_pk_tables_diff(
     try:
         if _skip_on_missing_columns(connection, table, columns, logger):
             return []
-        deadline = (
-            time.monotonic() + timeout_seconds if timeout_seconds and timeout_seconds > 0 else None
-        )
+        # table_timeout arrives from the config as a string ('10000');
+        # non-numeric or non-positive values simply disable the deadline.
+        try:
+            timeout_value = float(timeout_seconds) if timeout_seconds else 0
+        except (TypeError, ValueError):
+            timeout_value = 0
+        deadline = time.monotonic() + timeout_value if timeout_value > 0 else None
         cursor = connection.execute(build_pk_diff_query(table, columns, key_columns))
         return _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_cancelled)
     finally:

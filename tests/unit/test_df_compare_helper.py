@@ -624,6 +624,24 @@ def test_get_pk_tables_diff_nonpositive_timeout_disabled(monkeypatch):
     assert connection.closed
 
 
+def test_get_pk_tables_diff_string_timeout_from_config(monkeypatch):
+    """table_timeout arrives from the config as a string; it must not crash (#110)"""
+    cursor = FakePkCursor([[(1, "a")], []])
+    connection = PkFakeConnection([("id", "INTEGER"), ("name", "VARCHAR")], cursor)
+    monkeypatch.setattr(duckdb, "connect", lambda: connection)
+    rows = df_compare_helper.get_pk_tables_diff(
+        make_pk_creds(),
+        make_pk_creds(),
+        "t1",
+        ["id", "name"],
+        ["id"],
+        LOGGER,
+        timeout_seconds="10000",
+    )
+    assert rows == [(1, "a")]
+    assert connection.closed
+
+
 def test_get_pk_tables_diff_timeout(monkeypatch):
     """Expired deadline raises TimeoutError and closes the connection (#107)"""
     cursor = FakePkCursor([[(1, "a")], [(2, "b")]])

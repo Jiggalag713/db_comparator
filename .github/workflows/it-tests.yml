@@ -116,7 +116,7 @@ jobs:
         poetry install --no-root
     - name: Create sqlite fixtures and config
       run: |
-        poetry run python tests/integration/make_sqlite_fixtures.py
+        python tests/integration/make_sqlite_fixtures.py
     - name: Run headless against sqlite databases
       env:
         COMPARATOR_RESULTS_DIR: it-sqlite-results
