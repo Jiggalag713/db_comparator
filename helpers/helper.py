@@ -33,6 +33,15 @@ REPORT_TEMPLATE = Environment(autoescape=True).from_string(
     "<tr>{% for value in row %}<td>{{ 'NULL' if value is none else value }}</td>{% endfor %}</tr>\n"
     "{% endfor %}"
     "</table>\n"
+    "{% for section in sections %}"
+    "<h2>{{ section.title }}</h2>\n"
+    "<table>\n"
+    "<tr>{% for column in section.columns %}<th>{{ column }}</th>{% endfor %}</tr>\n"
+    "{% for row in section.rows %}"
+    "<tr>{% for value in row %}<td>{{ 'NULL' if value is none else value }}</td>{% endfor %}</tr>\n"
+    "{% endfor %}"
+    "</table>\n"
+    "{% endfor %}"
     "</body>\n"
     "</html>\n"
 )
@@ -85,7 +94,7 @@ def load_report_template(path, logger) -> Template:
     try:
         Environment(autoescape=True, undefined=StrictUndefined, loader=loader).get_template(
             template_path.name
-        ).render(table="", columns=[], rows=[])
+        ).render(table="", columns=[], rows=[], sections=[])
     except UndefinedError as err:
         raise ValueError(
             f"Report template {path} has an undefined variable: {err.message}"
@@ -106,11 +115,60 @@ def write_to_file(result, table, result_dir, logger, template=None) -> str | Non
     active = template if template is not None else REPORT_TEMPLATE
     if rows:
         with open(result_file, "w", encoding="utf-8") as file:
-            file.write(active.render(table=table, columns=columns, rows=rows))
+            file.write(active.render(table=table, columns=columns, rows=rows, sections=[]))
             logger.warning(f"Comparing of tables {table} finished, tables differ...")
             logger.debug(f"Results saved to file {result_file}")
         return result_file
     return None
+
+
+SCHEMA_SECTION_TITLES = {"indexes": "Indexes", "constraints": "Constraints", "triggers": "Triggers"}
+
+
+def write_schema_report(result, table, result_dir, logger, template=None) -> str | None:
+    """Writes the schema report of one table with per-kind sections (issue #129).
+
+    Result is a SchemaDiffResult (helpers.schema_objects): the 'columns'
+    kind keeps the legacy report table, every other kind with differing
+    rows becomes a titled section. Returns the written path, or None when
+    no kind has differences."""
+    active = template if template is not None else REPORT_TEMPLATE
+    columns, rows = result.kinds.get("columns", ([], []))
+    sections = [
+        {"title": SCHEMA_SECTION_TITLES[kind], "columns": kind_names, "rows": kind_rows}
+        for kind, (kind_names, kind_rows) in result.kinds.items()
+        if kind in SCHEMA_SECTION_TITLES and kind_rows
+    ]
+    if not rows and not sections:
+        return None
+    result_file = f"{result_dir}{safe_file_stem(table)}.html"
+    with open(result_file, "w", encoding="utf-8") as file:
+        file.write(active.render(table=table, columns=columns, rows=rows, sections=sections))
+        logger.warning(f"Comparing of table {table} finished, schema objects differ...")
+        logger.debug(f"Results saved to file {result_file}")
+    return result_file
+
+
+def write_views_report(rows, result_dir, logger) -> str | None:
+    """Writes differing views (name + definition) to views.html (issue #129).
+
+    Views are compared at database level, once per run. Returns the written
+    path, or None when the compared databases have equal views."""
+    if not rows:
+        return None
+    result_file = f"{result_dir}views.html"
+    with open(result_file, "w", encoding="utf-8") as file:
+        file.write(
+            REPORT_TEMPLATE.render(
+                table="Views differing",
+                columns=("VIEW_NAME", "VIEW_DEFINITION"),
+                rows=rows,
+                sections=[],
+            )
+        )
+        logger.warning("Views differ between the compared databases...")
+        logger.debug(f"Results saved to file {result_file}")
+    return result_file
 
 
 def escape_csv_formula(value):
@@ -237,6 +295,10 @@ INDEX_TEMPLATE = Environment(autoescape=True).from_string(
     "<tr><th>Tables with differences</th><td>{{ totals.with_diffs }}</td></tr>\n"
     "<tr><th>Errors</th><td>{{ totals.errors }}</td></tr>\n"
     "</table>\n"
+    "{% if views_diff_rows %}"
+    "<p>Views differing: {{ views_diff_rows }}"
+    '{% if views_link %} &mdash; <a href="{{ views_link }}">views.html</a>{% endif %}</p>\n'
+    "{% endif %}"
     "<h2>Tables</h2>\n"
     "<table>\n"
     "<tr><th>Table</th><th>Status</th><th>Schema diff rows</th>"

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 
 import pytest
+from jinja2 import Environment
 
 from helpers.helper import (
     REPORT_TEMPLATE,
@@ -14,9 +15,12 @@ from helpers.helper import (
     safe_file_stem,
     write_index_report,
     write_inventory_report,
+    write_schema_report,
     write_table_csv,
     write_to_file,
+    write_views_report,
 )
+from helpers.schema_objects import SchemaDiffResult
 
 LOGGER = logging.getLogger("test_helper")
 
@@ -307,3 +311,54 @@ def test_load_report_template_not_utf8(tmp_path):
     binary.write_bytes(b"\xff\xfe\x00binary")
     with pytest.raises(ValueError, match="UTF-8"):
         load_report_template(str(binary), LOGGER)
+
+
+def test_write_schema_report_renders_sections(tmp_path):
+    """Extra kinds render as titled sections after the columns table (#129)"""
+    result = SchemaDiffResult(
+        {
+            "columns": (["A"], [("x",), ("y",)]),
+            "indexes": (["INDEX_NAME", "UNIQUE", "COLUMN_NAME", "SEQ_NO"], [("idx", "NO", "a", 1)]),
+            "constraints": (["CONSTRAINT_NAME"], []),
+            "triggers": (["TRIGGER_NAME", "EVENT", "TIMING", "STATEMENT"], [("trg", "INSERT")]),
+        }
+    )
+    result_dir = f"{tmp_path}{os.sep}"
+    written = write_schema_report(result, "first", result_dir, LOGGER)
+    assert written == f"{result_dir}first.html"
+    html = (tmp_path / "first.html").read_text(encoding="utf-8")
+    assert "<h2>Indexes</h2>" in html
+    assert "<h2>Triggers</h2>" in html
+    assert "Constraints" not in html  # empty section is omitted
+    assert "idx" in html and "trg" in html
+
+
+def test_write_schema_report_empty_result(tmp_path):
+    """A schema result without any diff writes no file"""
+    result = SchemaDiffResult({"columns": (["A"], []), "indexes": (["INDEX_NAME"], [])})
+    result_dir = f"{tmp_path}{os.sep}"
+    assert write_schema_report(result, "first", result_dir, LOGGER) is None
+    assert not (tmp_path / "first.html").exists()
+
+
+def test_write_schema_report_custom_template_without_sections(tmp_path):
+    """Custom templates that ignore sections keep working"""
+    template = Environment(autoescape=True).from_string("table={{ table }} n={{ rows | length }}")
+    result = SchemaDiffResult(
+        {"columns": (["A"], [("x",)]), "indexes": (["INDEX_NAME"], [("idx", "NO", "a", 1)])}
+    )
+    result_dir = f"{tmp_path}{os.sep}"
+    written = write_schema_report(result, "first", result_dir, LOGGER, template)
+    assert (tmp_path / "first.html").read_text(encoding="utf-8") == "table=first n=1"
+    assert written == f"{result_dir}first.html"
+
+
+def test_write_views_report(tmp_path):
+    """View diffs are written to views.html; empty diff writes nothing"""
+    result_dir = f"{tmp_path}{os.sep}"
+    assert write_views_report([], result_dir, LOGGER) is None
+    written = write_views_report([("v1", "select 1")], result_dir, LOGGER)
+    assert written == f"{result_dir}views.html"
+    html = (tmp_path / "views.html").read_text(encoding="utf-8")
+    assert "Views differing" in html
+    assert "select 1" in html

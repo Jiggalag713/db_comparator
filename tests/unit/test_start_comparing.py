@@ -7,6 +7,7 @@ import threading
 from datetime import timedelta
 from types import SimpleNamespace
 
+from helpers.schema_objects import INDEX_COLUMNS, SchemaDiffResult
 from logic.start_comparing import (
     _as_int,
     build_index_rows,
@@ -216,6 +217,7 @@ def test_start_returns_summary(tmp_path):
     assert summary == {
         "tables": {"first": {"schema_diff_rows": 1, "data_diff_rows": 1}},
         "errors": {},
+        "views_diff_rows": None,
         "inventory": {
             "missing_in_prod": [],
             "missing_in_test": [],
@@ -234,6 +236,7 @@ def test_start_summary_schema_disabled(tmp_path):
     assert summary == {
         "tables": {"first": {"schema_diff_rows": None, "data_diff_rows": 1}},
         "errors": {},
+        "views_diff_rows": None,
         "inventory": {
             "missing_in_prod": [],
             "missing_in_test": [],
@@ -250,6 +253,7 @@ def test_start_summary_empty_diff(tmp_path):
     assert summary == {
         "tables": {"first": {"schema_diff_rows": 0, "data_diff_rows": 0}},
         "errors": {},
+        "views_diff_rows": None,
         "inventory": {
             "missing_in_prod": [],
             "missing_in_test": [],
@@ -569,3 +573,48 @@ def test_start_custom_template_used(tmp_path):
     start(variables, None)
     report = (tmp_path / "first.html").read_text(encoding="utf-8")
     assert report == "MARKER-first"
+
+
+def test_check_table_metadata_with_kinds(tmp_path):
+    """Enabled check toggles switch metadata comparison to the schema kinds path (#129)"""
+    variables = make_variables(tmp_path, ([], []))
+    variables.default_values.checks_customization["check_indexes"] = True
+    variables.sql_variables.compare_table_schema = lambda table, columns, kinds: SchemaDiffResult(
+        {
+            "columns": (["column_name"], [("x",)]),
+            "indexes": (INDEX_COLUMNS, [("i", "NO", "a", 1)]),
+        }
+    )
+    errors: dict = {}
+    count = check_table_metadata("first", ["first"], variables, None, errors)
+    assert count == 2
+    assert not errors
+    assert (tmp_path / "first.html").exists()
+
+
+def test_start_views_comparison_enabled(tmp_path):
+    """check_views compares views at database level and reports them (#129)"""
+    variables = make_variables(tmp_path, ([], []))
+    variables.default_values.checks_customization["check_views"] = True
+    variables.sql_variables.compare_views = lambda: (
+        ["VIEW_NAME", "VIEW_DEFINITION"],
+        [("v1", "select 1")],
+    )
+    summary = start(variables, None)
+    assert summary["views_diff_rows"] == 1
+    assert (tmp_path / "views.html").exists()
+
+
+def test_start_views_error_recorded(tmp_path):
+    """A failing views comparison lands in summary errors instead of crashing (#129)"""
+    variables = make_variables(tmp_path, ([], []))
+    variables.default_values.checks_customization["check_views"] = True
+
+    def broken_views():
+        """Simulates a views comparison failure"""
+        raise ValueError("boom")
+
+    variables.sql_variables.compare_views = broken_views
+    summary = start(variables, None)
+    assert summary["errors"]["views"] == "ValueError: boom"
+    assert summary["views_diff_rows"] is None

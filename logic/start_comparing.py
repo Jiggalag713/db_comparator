@@ -2,6 +2,7 @@
 
 import json
 import logging
+from collections.abc import Callable
 
 from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
@@ -11,8 +12,10 @@ from helpers.helper import (
     safe_file_stem,
     write_index_report,
     write_inventory_report,
+    write_schema_report,
     write_table_csv,
     write_to_file,
+    write_views_report,
 )
 
 
@@ -108,9 +111,13 @@ def build_index_data(
     check_schema,
     comparing_time,
     export_csv=False,
+    views_diff_rows=None,
+    views_link=None,
 ) -> dict:
     """Builds the data for the summary page (issue #102): run parameters,
-    totals, per-table rows with links, errors and table composition."""
+    totals, per-table rows with links, errors and table composition.
+    views_diff_rows/views_link carry the database-level views comparison
+    (issue #129); None disables the views section."""
     # pylint: disable=too-many-arguments,too-many-positional-arguments
     rows = build_index_rows(tables, schema_counts, data_counts, errors, export_csv)
     with_diffs = sum(1 for row in rows if row["schema_diff_rows"] or row["data_diff_rows"])
@@ -119,26 +126,42 @@ def build_index_data(
         "check_schema": check_schema,
         "comparing_time": str(comparing_time),
         "totals": {"tables": len(rows), "with_diffs": with_diffs, "errors": len(errors)},
+        "views_diff_rows": views_diff_rows,
+        "views_link": file_link(views_link) if views_link else None,
         "rows": rows,
         "errors": dict(sorted(errors.items())),
         "inventory": inventory,
     }
 
 
+def file_link(path) -> str:
+    """Formats a report path as a file:/// URI for HTML links"""
+    report_uri = quote(str(path).replace("\\", "/"))
+    return f"file:///{report_uri}"
+
+
 def publish_index_link(progress_window, index_report) -> None:
     """Publishes the summary page link to the dedicated GUI label so it
     never displaces the per-table result links"""
-    report_uri = quote(str(index_report).replace("\\", "/"))
-    link = f'<a href="file:///{report_uri}">{index_report}</a>'
+    link = f'<a href="{file_link(index_report)}">{index_report}</a>'
     progress_window.set_index_label(f" Comparison summary wrote to {link}", True)
 
 
 def write_result_reports(
-    variables, schema_counts, data_counts, errors, check_schema, comparing_time, progress_window
+    variables,
+    schema_counts,
+    data_counts,
+    errors,
+    check_schema,
+    comparing_time,
+    progress_window,
+    views_diff_rows=None,
+    views_link=None,
 ) -> dict:
     """Writes inventory.html and index.html and publishes their links to the
     dedicated GUI labels (issues #101, #102). Returns the inventory dict for
-    the comparing summary."""
+    the comparing summary. views_diff_rows/views_link add the views section
+    to the summary page (issue #129)."""
     # pylint: disable=too-many-arguments,too-many-positional-arguments
     logger: logging.Logger = variables.sql_variables.logger
     result_dir = variables.system_config.directories.result_dir
@@ -155,6 +178,8 @@ def write_result_reports(
         check_schema,
         comparing_time,
         variables.default_values.checks_customization.get("export_csv"),
+        views_diff_rows,
+        views_link,
     )
     index_report = write_index_report(index, result_dir, logger)
     if progress_window is not None:
@@ -162,15 +187,34 @@ def write_result_reports(
     return inventory
 
 
-def start(variables, progress_window=None) -> dict:
+def check_views(variables, errors) -> tuple[int | None, str | None]:
+    """Compares views once per run (issue #129): views belong to the
+    database, not to a table. Returns (differing views count, views.html
+    report path); a comparison failure is captured under the 'views' key
+    instead of aborting the run."""
+    logger: logging.Logger = variables.sql_variables.logger
+    try:
+        _names, rows = variables.sql_variables.compare_views()
+    except Exception as err:  # pylint: disable=broad-exception-caught
+        logger.exception("Comparing of views failed")
+        errors["views"] = f"{type(err).__name__}: {err}"
+        return None, None
+    link = write_views_report(rows, variables.system_config.directories.result_dir, logger)
+    return len(rows), link
+
+
+def start(variables, progress_window=None) -> dict:  # pylint: disable=too-many-locals
     """Starts headless comparing. Returns summary of comparison:
     {'tables': {table: {'schema_diff_rows': int | None, 'data_diff_rows': int | None}},
+     'views_diff_rows': int | None,
      'errors': {table: 'error message'},
      'inventory': {'missing_in_prod': [...], 'missing_in_test': [...],
                    'skipped_with_reason': {table: 'reason'},
                    'structure_drift': {table: 'reason'}}} — errors non-empty
     means some tables could not be compared (never confuse a failed run with
-    no diff); inventory exposes composition mismatches (issue #101).
+    no diff); inventory exposes composition mismatches (issue #101);
+    views_diff_rows is the database-level views comparison count, None when
+    schema checking or the views check is disabled (issue #129).
     With fail_fast enabled (issue #103) the run stops after the first
     failing table: not-yet-processed tables get None counts and no error."""
     logger: logging.Logger = variables.sql_variables.logger
@@ -202,9 +246,13 @@ def start(variables, progress_window=None) -> dict:
             variables, tables, progress_window, fail_fast
         )
         errors.update(schema_errors)
+        views_diff_rows, views_link = (None, None)
+        if variables.default_values.checks_customization.get("check_views"):
+            views_diff_rows, views_link = check_views(variables, errors)
     else:
         logger.info("Schema checking disabled...")
         metadata_comparing_time, schema_counts, schema_errors = timedelta(0), {}, {}
+        views_diff_rows, views_link = None, None
     if fail_fast and errors:
         logger.warning(
             "fail_fast is enabled, comparing stopped after first error; data comparing skipped"
@@ -224,6 +272,8 @@ def start(variables, progress_window=None) -> dict:
         check_schema,
         metadata_comparing_time + data_comparing_time,
         progress_window,
+        views_diff_rows,
+        views_link,
     )
     return {
         "tables": {
@@ -233,6 +283,7 @@ def start(variables, progress_window=None) -> dict:
             }
             for table in tables
         },
+        "views_diff_rows": views_diff_rows,
         "errors": errors,
         "inventory": inventory,
     }
@@ -270,12 +321,55 @@ def check_tables_metadata(variables, tables, progress_window, fail_fast=False):
     return schema_comparing_time, schema_counts, errors
 
 
-def check_table_metadata(table, tables, variables, progress_window, errors) -> int:
-    """Method compares metadata of one proper table, returns diff rows count"""
-    schema_columns = variables.default_values.selected_schema_columns
+def schema_object_kinds(variables) -> list:
+    """Returns the enabled schema object kinds (issue #129) from the
+    checks customization: indexes, constraints, triggers (views are
+    compared separately at database level)."""
+    checks = variables.default_values.checks_customization
+    return [
+        kind
+        for kind, check_key in (
+            ("indexes", "check_indexes"),
+            ("constraints", "check_constraints"),
+            ("triggers", "check_triggers"),
+        )
+        if checks.get(check_key)
+    ]
 
-    def compare(current_table):
-        return variables.sql_variables.compare_table_metadata(current_table, schema_columns)
+
+def check_table_metadata(table, tables, variables, progress_window, errors) -> int:
+    """Method compares metadata of one proper table, returns diff rows count.
+
+    With schema-object kinds enabled (issue #129) the comparison switches
+    to compare_table_schema and the report gains a titled section per kind
+    with differences; the count then covers all compared kinds."""
+    schema_columns = variables.default_values.selected_schema_columns
+    kinds = schema_object_kinds(variables)
+    # mypy: both branches assign; annotation keeps the two shapes compatible
+    report_writer: Callable | None = None
+
+    if kinds:
+
+        def compare(current_table):
+            return variables.sql_variables.compare_table_schema(
+                current_table, schema_columns, kinds
+            )
+
+        def schema_writer(result, current_table, directory):
+            return write_schema_report(
+                result,
+                current_table,
+                directory,
+                variables.sql_variables.logger,
+                getattr(variables.default_values, "report_template_rendered", None),
+            )
+
+        report_writer = schema_writer
+
+    else:
+
+        def compare(current_table):
+            return variables.sql_variables.compare_table_metadata(current_table, schema_columns)
 
     count, error = process_table(
         table,
@@ -286,6 +380,7 @@ def check_table_metadata(table, tables, variables, progress_window, errors) -> i
         variables.system_config.directories.metadata_dir,
         progress_window.set_schema_progress if progress_window else None,
         progress_window.set_schema_label if progress_window else None,
+        report_writer=report_writer,
     )
     if error is not None:
         errors[table] = error
@@ -395,12 +490,20 @@ def check_table_data(table, tables, variables, progress_window, errors) -> int:
 
 def publish_result_link(progress_window, report_path) -> None:
     """Publishes the written report link to the per-table result label"""
-    report_uri = quote(str(report_path).replace("\\", "/"))
-    link = f'<a href="file:///{report_uri}">{report_path}</a>'
+    link = f'<a href="{file_link(report_path)}">{report_path}</a>'
     progress_window.set_result_label(f" Result of comparing wrote to {link}", True)
 
 
-def process_table(
+def total_diff_rows(result) -> int:
+    """Unified differing-row count for both comparison result shapes:
+    plain (columns, rows) tuples from the data/columns kinds and
+    SchemaDiffResult objects from the schema-object kinds (issue #129)."""
+    if isinstance(result, tuple):
+        return len(result[1])
+    return result.total_rows()
+
+
+def process_table(  # pylint: disable=too-many-locals
     table,
     tables,
     variables,
@@ -410,11 +513,14 @@ def process_table(
     progress_setter,
     label_setter,
     csv_writer=None,
+    report_writer=None,
 ) -> tuple[int, str | None]:
     """Common per-table pipeline: compare table, write diff, update progress.
     Returns (count of differing rows, error message or None); comparison
     failures are captured instead of aborting the whole run. csv_writer is
-    called with the comparison result only from the data phase (issue #104)."""
+    called with the comparison result only from the data phase (issue #104).
+    report_writer replaces the default single-table HTML writer when the
+    result carries extra sections (schema objects, issue #129)."""
     # pylint: disable=too-many-arguments,too-many-positional-arguments
     logger: logging.Logger = variables.sql_variables.logger
     failure: str | None = None
@@ -424,20 +530,23 @@ def process_table(
         logger.exception("Comparing of table %s failed", table)
         failure = f"{type(err).__name__}: {err}"
         result = ([], [])
-    report_path = write_to_file(
-        result,
-        table,
-        directory,
-        logger,
-        getattr(variables.default_values, "report_template_rendered", None),
-    )
+    if report_writer is not None:
+        report_path = report_writer(result, table, directory)
+    else:
+        report_path = write_to_file(
+            result,
+            table,
+            directory,
+            logger,
+            getattr(variables.default_values, "report_template_rendered", None),
+        )
     if csv_writer is not None:
         csv_writer(result, table)
     completed = _report_table_progress(
         progress_window, tables, table, failure, report_path, progress_setter, label_setter
     )
     logger.info(f"Checked table {table}, {completed}% of total tables")
-    return len(result[1]), failure
+    return total_diff_rows(result), failure
 
 
 def _report_table_progress(
