@@ -179,10 +179,11 @@ The built-in template is roughly:
 ```
 
 When `report_template` is unset the built-in template is used. A template
-that cannot be read (missing file, non-UTF-8 encoding) or that has invalid
-jinja2 syntax aborts the run at startup with a clear error in the
-`errors` section of the summary (and exit code 1 in headless mode) instead
-of failing in the middle of the comparison.
+that cannot be read (missing file, non-UTF-8 encoding), that has invalid
+jinja2 syntax, or that references variables the renderer does not provide
+(a typo like `{{ tablee }}`) aborts the run at startup with a clear error
+in the `errors` section of the summary (and exit code 1 in headless mode)
+instead of failing in the middle of the comparison.
 
 ## Development
 

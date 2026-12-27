@@ -4,7 +4,14 @@ import csv
 import re
 from pathlib import Path
 
-from jinja2 import Environment, FileSystemLoader, Template, TemplateSyntaxError
+from jinja2 import (
+    Environment,
+    FileSystemLoader,
+    StrictUndefined,
+    Template,
+    TemplateSyntaxError,
+    UndefinedError,
+)
 
 REPORT_TEMPLATE = Environment(autoescape=True).from_string(
     "<!DOCTYPE html>\n"
@@ -51,7 +58,9 @@ def load_report_template(path, logger) -> Template:
     An empty or missing path means the built-in REPORT_TEMPLATE. Reading
     errors and jinja2 syntax errors raise ValueError with a message that
     names the file, so callers can abort the run before any comparison
-    work starts (issue #111)."""
+    work starts (issue #111). A strict dry render also rejects references
+    to variables the renderer never provides (a typo like {{ tablee }}
+    would otherwise silently render as empty)."""
     if not path:
         return REPORT_TEMPLATE
     template_path = Path(path)
@@ -68,6 +77,18 @@ def load_report_template(path, logger) -> Template:
     except TemplateSyntaxError as err:
         raise ValueError(
             f"Report template {path} has invalid jinja2 syntax: {err.message}"
+        ) from err
+    # Dry render with StrictUndefined: an unknown variable name fails here,
+    # at startup, instead of producing silently empty report fragments.
+    # Only runtime data lookups (out-of-range indexes and friends) stay
+    # lenient during the real render.
+    try:
+        Environment(autoescape=True, undefined=StrictUndefined, loader=loader).get_template(
+            template_path.name
+        ).render(table="", columns=[], rows=[])
+    except UndefinedError as err:
+        raise ValueError(
+            f"Report template {path} has an undefined variable: {err.message}"
         ) from err
     logger.debug(f"Custom report template loaded from {path}")
     return template

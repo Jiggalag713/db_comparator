@@ -293,6 +293,14 @@ def test_load_report_template_invalid_syntax(tmp_path):
         load_report_template(str(bad), LOGGER)
 
 
+def test_load_report_template_undefined_variable(tmp_path):
+    """A typo in a template variable name raises a clear ValueError (#111 review)"""
+    typo = tmp_path / "typo.tpl"
+    typo.write_text("<p>{{ tablee }}</p>", encoding="utf-8")
+    with pytest.raises(ValueError, match="undefined variable"):
+        load_report_template(str(typo), LOGGER)
+
+
 def test_load_report_template_not_utf8(tmp_path):
     """A non-UTF-8 template file raises a clear ValueError"""
     binary = tmp_path / "binary.tpl"
