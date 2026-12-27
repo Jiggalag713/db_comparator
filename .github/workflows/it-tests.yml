@@ -109,11 +109,11 @@ jobs:
       uses: actions/setup-python@v7
       with:
         python-version: "3.12"
-    - name: Install poetry
-      uses: ./.github/
+    # Poetry is deliberately not used here (githubactions:S8541): the sqlite
+    # scenario needs only duckdb and SQLAlchemy on top of the standard library.
     - name: Install dependencies
       run: |
-        poetry install --no-root
+        pip install duckdb SQLAlchemy
     - name: Create sqlite fixtures and config
       run: |
         python tests/integration/make_sqlite_fixtures.py
@@ -122,10 +122,10 @@ jobs:
         COMPARATOR_RESULTS_DIR: it-sqlite-results
       run: |
         set -o pipefail
-        poetry run python headless.py --config ./tests/resources/sqlite_it/config.json
+        python headless.py --config ./tests/resources/sqlite_it/config.json
     - name: Verify sqlite summary
       run: |
-        poetry run python - <<'EOF'
+        python - <<'EOF'
         import json
         from pathlib import Path
 
