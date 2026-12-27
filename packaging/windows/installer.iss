@@ -8,7 +8,7 @@
 ; CI passes the real version from pyproject.toml (/DMyAppVersion=...);
 ; the define below is only the fallback for local builds.
 #ifndef MyAppVersion
-#define MyAppVersion "0.9.2"
+#define MyAppVersion "0.10.0"
 #endif
 #define MyAppExeName "dbcomparator.exe"
 #define MyAppCliName "dbcomparator-cli.exe"
