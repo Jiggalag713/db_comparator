@@ -1,6 +1,7 @@
 """Tests of ButtonsLogic flows on the real main window (widgets real, IO faked)"""
 
 import logging
+import sqlite3
 
 import pytest
 from PyQt5.QtWidgets import QDialog
@@ -110,6 +111,31 @@ def test_check_host_with_engine_reports_connection(qtbot, tmp_path, monkeypatch)
 
     assert not calls
     assert status_bar(window).currentMessage() == "127.0.0.1:base1 connected"
+    if prod.engine is not None:
+        prod.engine.dispose()
+
+
+def test_check_host_sqlite_file_connects(qtbot, tmp_path, monkeypatch):
+    """sqlite engine connects offline against a real file database (#110)"""
+    window = make_main_window(qtbot, tmp_path, monkeypatch)
+    calls = patch_warning_recorder(monkeypatch, "ui_logic.buttons.QMessageBox.warning")
+    db_path = str(tmp_path / "prod.db")
+    connection = sqlite3.connect(db_path)
+    connection.execute("create table stuff (id integer)")
+    connection.commit()
+    connection.close()
+    line_edits = window.logic.main_ui.line_edits.prod
+    line_edits.engine.setCurrentText("sqlite")
+    line_edits.base.setText(db_path)
+    prod = window.logic.variables.sql_variables.prod
+
+    status_bar(window).clearMessage()
+    window.logic.check_prod_host()
+
+    assert not calls
+    assert prod.engine is not None
+    assert prod.credentials.engine == "sqlite"
+    assert status_bar(window).currentMessage().endswith("connected")
     if prod.engine is not None:
         prod.engine.dispose()
 

@@ -99,3 +99,55 @@ jobs:
           error_path.log
         if-no-files-found: warn
         retention-days: 7
+
+  sqlite-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+    - uses: actions/checkout@v7
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version: "3.12"
+    # Poetry is deliberately not used here (githubactions:S8541): the sqlite
+    # scenario needs only duckdb and SQLAlchemy on top of the standard library.
+    - name: Install dependencies
+      run: |
+        # Versions pinned to poetry.lock (update together with dependencies)
+        pip install --only-binary :all: duckdb==1.5.6 SQLAlchemy==2.0.51 jinja2==3.1.6
+    - name: Create sqlite fixtures and config
+      run: |
+        python tests/integration/make_sqlite_fixtures.py
+    - name: Run headless against sqlite databases
+      env:
+        COMPARATOR_RESULTS_DIR: it-sqlite-results
+      run: |
+        set -o pipefail
+        python headless.py --config ./tests/resources/sqlite_it/config.json
+    - name: Verify sqlite summary
+      run: |
+        python - <<'EOF'
+        import json
+        from pathlib import Path
+
+        candidates = sorted(Path("it-sqlite-results").glob("*/summary.json"))
+        assert candidates, "summary.json not found under it-sqlite-results"
+        summary = json.loads(candidates[-1].read_text(encoding="utf-8"))
+        assert not summary.get("errors"), f"errors must be empty: {summary}"
+        expected = {
+            "identical_table": {"schema_diff_rows": 0, "data_diff_rows": 0},
+            "one_addition_record": {"schema_diff_rows": 0, "data_diff_rows": 1},
+            "one_differ_record": {"schema_diff_rows": 0, "data_diff_rows": 1},
+            "different_types": {"schema_diff_rows": 2, "data_diff_rows": 0},
+        }
+        assert summary.get("tables") == expected, f"unexpected tables: {summary.get('tables')}"
+        print(f"Sqlite summary OK: {candidates[-1]}")
+        EOF
+    - name: Upload sqlite artifacts
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: sqlite-results
+        path: it-sqlite-results/
+        if-no-files-found: warn
+        retention-days: 7

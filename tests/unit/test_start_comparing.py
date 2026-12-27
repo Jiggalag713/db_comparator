@@ -8,6 +8,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 from logic.start_comparing import (
+    _as_int,
     build_index_rows,
     check_table_data,
     check_table_metadata,
@@ -517,3 +518,32 @@ def test_write_summary_creates_json(tmp_path):
     assert path == f"{tmp_path}{os.sep}summary.json"
     with open(path, encoding="utf-8") as file:
         assert json.load(file) == summary
+
+
+def test_data_constants_coerced_from_config_strings(tmp_path):
+    """comparing_step/table_timeout arrive as config strings and reach the
+    engine as ints (issue #110 sqlite-e2e found the raw-string passthrough)"""
+    variables = make_variables(tmp_path, ([], []), tables=["a"])
+    kwargs_record: dict = {}
+
+    def recording_data(_table, _excluded_columns=None, **kwargs):
+        kwargs_record.update(kwargs)
+        return ([], [])
+
+    variables.sql_variables.compare_data = recording_data
+    variables.default_values.constants["comparing_step"] = "2"
+    variables.default_values.constants["table_timeout"] = "10000"
+    summary = start(variables, None)
+    assert not summary["errors"]
+    assert kwargs_record["batch_size"] == 2
+    assert kwargs_record["timeout_seconds"] == 10000 * 60
+
+
+def test_as_int_accepts_float_strings():
+    """_as_int coerces whole float strings and rejects fractional ones (#110 review)"""
+    assert _as_int("2") == 2
+    assert _as_int("1.0") == 1
+    assert _as_int(3) == 3
+    assert _as_int(None) is None
+    assert _as_int("1.5") is None
+    assert _as_int("abc") is None

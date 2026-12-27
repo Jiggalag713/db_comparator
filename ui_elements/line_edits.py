@@ -38,7 +38,7 @@ class SqlLineEdits:
         self.password: QLineEdit = QLineEdit()
         self.base: ClickableLineEdit = ClickableLineEdit()
         self.engine: QComboBox = QComboBox()
-        self.engine.addItems(["mysql", "postgres"])
+        self.engine.addItems(["mysql", "postgres", "sqlite"])
         self.prepare_line_edits()
         self.set_tooltip()
 

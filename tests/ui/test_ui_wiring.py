@@ -115,7 +115,7 @@ def test_engine_combobox_updates_credentials():
         base=QLineEdit(),
         engine=QComboBox(),
     )
-    widgets.engine.addItems(["mysql", "postgres"])
+    widgets.engine.addItems(["mysql", "postgres", "sqlite"])
     credentials = SimpleNamespace(engine="mysql")
     configuration = make_configuration(Variables())
     configuration.connect_sql_related_line_edits(widgets, credentials)
