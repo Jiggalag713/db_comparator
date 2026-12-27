@@ -22,6 +22,10 @@ class UIElements:
             "fail_fast": QCheckBox("Only first error"),
             "check_entities": QCheckBox("Entities and others"),
             "export_csv": QCheckBox("Export CSV"),
+            "check_indexes": QCheckBox("Compare indexes"),
+            "check_constraints": QCheckBox("Compare constraints"),
+            "check_triggers": QCheckBox("Compare triggers"),
+            "check_views": QCheckBox("Compare views"),
         }
         self.checkboxes_states(True)
 
@@ -37,7 +41,15 @@ class UIElements:
 
     def checkboxes_states(self, is_toggled) -> None:
         """Method intended for setting checkboxes states"""
-        for key in ["check_schema", "check_reports", "check_entities"]:
+        for key in [
+            "check_schema",
+            "check_reports",
+            "check_entities",
+            "check_indexes",
+            "check_constraints",
+            "check_triggers",
+            "check_views",
+        ]:
             check_box = self.checkboxes.get(key)
             if isinstance(check_box, QCheckBox):
                 check_box.setChecked(is_toggled)
@@ -57,3 +69,16 @@ class UIElements:
         export_csv = self.checkboxes.get("export_csv")
         if isinstance(export_csv, QCheckBox):
             export_csv.setToolTip("Write CSV files with differing rows next to the HTML reports")
+        kind_tooltips = {
+            "check_indexes": "Compare indexes of the tables (part of the schema check)",
+            "check_constraints": (
+                "Compare PK/UNIQUE/FOREIGN KEY constraints of the tables "
+                "(part of the schema check)"
+            ),
+            "check_triggers": "Compare triggers of the tables (part of the schema check)",
+            "check_views": "Compare views of the databases (part of the schema check)",
+        }
+        for key, tooltip in kind_tooltips.items():
+            check_box = self.checkboxes.get(key)
+            if isinstance(check_box, QCheckBox):
+                check_box.setToolTip(tooltip)

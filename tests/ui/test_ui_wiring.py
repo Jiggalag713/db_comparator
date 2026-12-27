@@ -125,7 +125,8 @@ def test_engine_combobox_updates_credentials():
 
 def test_uielements_smoke_and_hidden_options():
     """UIElements constructs with default state; dead options (issue #103)
-    are kept for config round-trip but stay out of the main grid"""
+    are kept for config round-trip but stay out of the main grid; schema
+    object toggles (issue #129) are placed on the main grid"""
     elements = UIElements()
     check_schema = elements.checkboxes.get("check_schema")
     check_entities = elements.checkboxes.get("check_entities")
@@ -138,6 +139,31 @@ def test_uielements_smoke_and_hidden_options():
         assert elements.positions.grid.indexOf(widget) == -1
     assert elements.positions.grid.indexOf(check_schema) != -1
     assert elements.positions.grid.indexOf(export_csv) != -1
+    kind_boxes = tuple(
+        elements.checkboxes.get(key)
+        for key in ("check_indexes", "check_constraints", "check_triggers", "check_views")
+    )
+    for check_box in kind_boxes:
+        assert check_box is not None
+        assert check_box.isChecked()
+        assert elements.positions.grid.indexOf(check_box) != -1
+
+
+def test_check_box_toggles_update_store():
+    """Toggling the schema-object checkboxes updates checks_customization
+    through the shared wiring loop (issue #129)"""
+    variables = Variables()
+    configuration = make_configuration(variables)
+    configuration.ui_elements = UIElements()  # type: ignore[assignment]
+    configuration.set_check_boxes_variables()
+    boxes = configuration.ui_elements.checkboxes
+    checks = variables.default_values.checks_customization
+    boxes.get("check_indexes").setChecked(False)
+    boxes.get("check_views").setChecked(False)
+    assert checks.get("check_indexes") is False
+    assert checks.get("check_views") is False
+    boxes.get("check_indexes").setChecked(True)
+    assert checks.get("check_indexes") is True
 
 
 def test_advanced_window_hides_dead_fields():

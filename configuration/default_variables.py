@@ -13,6 +13,10 @@ class DefaultValues:  # pylint: disable=too-many-instance-attributes
             "check_reports": True,
             "check_entities": True,
             "export_csv": False,
+            "check_indexes": True,
+            "check_constraints": True,
+            "check_triggers": True,
+            "check_views": True,
         }
         self.constants = {
             "comparing_step": 10000,
@@ -56,6 +60,12 @@ class DefaultValues:  # pylint: disable=too-many-instance-attributes
         checkboxes.get("check_reports").setChecked(self.checks_customization.get("check_reports"))
         checkboxes.get("check_entities").setChecked(self.checks_customization.get("check_entities"))
         checkboxes.get("export_csv").setChecked(self.checks_customization.get("export_csv"))
+        checkboxes.get("check_indexes").setChecked(self.checks_customization.get("check_indexes"))
+        checkboxes.get("check_constraints").setChecked(
+            self.checks_customization.get("check_constraints")
+        )
+        checkboxes.get("check_triggers").setChecked(self.checks_customization.get("check_triggers"))
+        checkboxes.get("check_views").setChecked(self.checks_customization.get("check_views"))
 
     @staticmethod
     def radio_buttons_default_values(radio_buttons) -> None:

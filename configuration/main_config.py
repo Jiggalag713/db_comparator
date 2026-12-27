@@ -106,31 +106,25 @@ class Configuration:
         SQL_variables/default_variables object"""
         check_boxes = self.ui_elements.checkboxes
         store = self.variables.default_values.checks_customization
-        check_schema = check_boxes.get("check_schema")
-        if isinstance(check_schema, QCheckBox):
-            check_schema.stateChanged.connect(
-                lambda: self.set_check_box_value(check_schema, store, "check_schema")
-            )
-        check_reports = check_boxes.get("check_reports")
-        if isinstance(check_reports, QCheckBox):
-            check_reports.stateChanged.connect(
-                lambda: self.set_check_box_value(check_reports, store, "check_reports")
-            )
-        fail_fast = check_boxes.get("fail_fast")
-        if isinstance(fail_fast, QCheckBox):
-            fail_fast.stateChanged.connect(
-                lambda: self.set_check_box_value(fail_fast, store, "fail_fast")
-            )
-        check_entities = check_boxes.get("check_entities")
-        if isinstance(check_entities, QCheckBox):
-            check_entities.stateChanged.connect(
-                lambda: self.set_check_box_value(check_entities, store, "check_entities")
-            )
-        export_csv = check_boxes.get("export_csv")
-        if isinstance(export_csv, QCheckBox):
-            export_csv.stateChanged.connect(
-                lambda: self.set_check_box_value(export_csv, store, "export_csv")
-            )
+        keys = (
+            "check_schema",
+            "check_reports",
+            "fail_fast",
+            "check_entities",
+            "export_csv",
+            "check_indexes",
+            "check_constraints",
+            "check_triggers",
+            "check_views",
+        )
+        for key in keys:
+            check_box = check_boxes.get(key)
+            if isinstance(check_box, QCheckBox):
+                check_box.stateChanged.connect(
+                    lambda _state=False, box=check_box, name=key: self.set_check_box_value(
+                        box, store, name
+                    )
+                )
 
     @staticmethod
     def set_check_box_value(widget, fields, key) -> None:

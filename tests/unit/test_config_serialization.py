@@ -102,7 +102,16 @@ def test_deserialize_config(variables, fresh_variables):
 def test_deserialize_restores_falsy_values(fresh_variables):
     """False checkboxes and empty dicts/lists must survive save→deserialize→save"""
     fresh_variables.default_values.checks_customization.update(
-        {"check_schema": False, "fail_fast": False, "check_reports": False, "check_entities": False}
+        {
+            "check_schema": False,
+            "fail_fast": False,
+            "check_reports": False,
+            "check_entities": False,
+            "check_indexes": False,
+            "check_constraints": False,
+            "check_triggers": False,
+            "check_views": False,
+        }
     )
     fresh_variables.sql_variables.tables.included = {}
     fresh_variables.sql_variables.tables.excluded = {}
@@ -116,6 +125,20 @@ def test_deserialize_restores_falsy_values(fresh_variables):
     assert restored.default_values.checks_customization.get("fail_fast") is False
     assert restored.default_values.checks_customization.get("check_reports") is False
     assert restored.default_values.checks_customization.get("check_entities") is False
+    for key in ("check_indexes", "check_constraints", "check_triggers", "check_views"):
+        assert restored.default_values.checks_customization.get(key) is False
+
+
+def test_schema_object_keys_default_on_legacy_config(fresh_variables):
+    """Configs saved before #129 lack the schema-object toggles; the
+    defaults (all enabled) must survive deserialization untouched"""
+    config_serialization.deserialize_config(
+        fresh_variables,
+        {"check_schema": True, "fail_fast": False, "export_csv": False},
+    )
+    checks = fresh_variables.default_values.checks_customization
+    for key in ("check_indexes", "check_constraints", "check_triggers", "check_views"):
+        assert checks.get(key) is True
 
 
 def test_deserialize_legacy_list_format(fresh_variables):
