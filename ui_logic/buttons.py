@@ -66,7 +66,7 @@ class ButtonsLogic:
         self.main_ui.labels.test.base.hide()
         self.main_ui.line_edits.test.base.hide()
         self.main_ui.buttons.btn_set_configuration.setEnabled(False)
-        self.status_bar.showMessage("Prod disconnected, test disconnected")
+        self.status_bar.showMessage(tr("Prod disconnected, test disconnected"))
 
     def advanced(self) -> None:
         """Method works after pressing advanced button in main window"""
@@ -194,7 +194,7 @@ class ButtonsLogic:
     ) -> None:
         """Method implements changing of message, displayed in status bar"""
         host_db = f"{sql_instance.credentials.host}:{sql_instance.credentials.base}"
-        status = "connected" if value else "disconnected"
+        status = tr("connected") if value else tr("disconnected")
         message = compose_status_message(
             self.status_bar.currentMessage(), host_db, status, stage_type
         )

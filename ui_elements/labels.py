@@ -48,7 +48,6 @@ class SqlLabels:  # pylint: disable=too-few-public-methods,too-many-instance-att
     DISPLAY_WORDS = {"prod": "Source", "test": "Target"}
 
     def __init__(self, instance_type: str):
-        self.instance_type: str = instance_type
         self.word: str = self.DISPLAY_WORDS.get(instance_type, instance_type.capitalize())
         self.host: QLabel = QLabel(f"{self.word} host")
         self.port: QLabel = QLabel(f"{self.word} port")

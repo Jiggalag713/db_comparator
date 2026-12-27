@@ -181,16 +181,11 @@ class Configuration:  # pylint: disable=too-many-public-methods
     def get_radio_button_value(self) -> None:
         """Connects radio_buttons with internal variables"""
         radio_buttons = self.ui_elements.radio_buttons
-        for item in radio_buttons:
-            widget = radio_buttons.get(item)
-            if isinstance(widget, QRadioButton):
-                if widget.isChecked():
-                    if widget.text() == "Day summary":
-                        self.variables.default_values.mode = "day-sum"
-                    elif widget.text() == "Section summary":
-                        self.variables.default_values.mode = "section-sum"
-                    else:
-                        self.variables.default_values.mode = "detailed"
+        # Dispatch on the dict key (which is the mode value), never on the
+        # widget text: the text is translated in the Russian UI (issue #142).
+        for key, widget in radio_buttons.items():
+            if isinstance(widget, QRadioButton) and widget.isChecked():
+                self.variables.default_values.mode = key
 
     def load_from_internal(self):
         """Loads values from internal objects to ui elements"""

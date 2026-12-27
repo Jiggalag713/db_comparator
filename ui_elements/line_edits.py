@@ -29,8 +29,9 @@ class LineEdits:
         self.workers.setToolTip(tr("Number of tables compared in parallel"))
 
     def retranslate(self) -> None:
-        """Re-applies localized static tooltips after a language switch (#142);
-        dynamic tooltips mirror widget text and self-heal on typing"""
+        """Re-applies the localized static workers tooltip after a language
+        switch (#142); the remaining tooltips mirror widget text and are
+        re-set programmatically wherever that text changes"""
         self.workers.setToolTip(tr("Number of tables compared in parallel"))
 
     @staticmethod

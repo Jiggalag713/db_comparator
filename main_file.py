@@ -229,6 +229,11 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
             ui.line_edits.retranslate()
             ui.retranslate()
             self.retranslate_ui()
+            # The advanced settings window is a singleton created at startup,
+            # so it needs an explicit retranslation too (issue #142 review).
+            advanced = self.main_window.advanced_settings
+            advanced.setWindowTitle(tr("Advanced settings"))
+            advanced.main_ui.retranslate()
         common = self.logic
         common.check_host(True, self.main_window.variables.sql_variables.prod)
         common.check_host(False, self.main_window.variables.sql_variables.test)

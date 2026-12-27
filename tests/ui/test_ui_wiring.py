@@ -307,3 +307,44 @@ def test_retranslate_switches_texts():
     assert ui.labels.included_tables.text() == "Included tables:"
     assert ui.buttons.btn_clear_all.text() == "Clear all"
     assert ui.labels.checking_mode.toolTip() == "Select type of checking"
+
+
+def test_radio_slot_dispatches_on_key_not_text():
+    """The report-type slot uses the radio dict key (the mode value), so it
+    keeps working when widget texts are translated (issue #142 review)"""
+    variables = Variables()
+    configuration = make_configuration(variables)
+    configuration.ui_elements = UIElements()  # type: ignore[assignment]
+    radios = configuration.ui_elements.radio_buttons
+    radios.get("day-sum").setChecked(True)
+    configuration.get_radio_button_value()
+    assert variables.default_values.mode == "day-sum"
+    localization.set_language("ru")
+    try:
+        radios.get("day-sum").setText("Сводка за день")
+        configuration.get_radio_button_value()
+        assert variables.default_values.mode == "day-sum"
+    finally:
+        localization.set_language("en")
+
+
+def test_advanced_ui_retranslate():
+    """The advanced settings window supports retranslation after a language
+    switch: it is a singleton created at startup (issue #142 review)"""
+    advanced = AdvancedUIElements()
+    localization.set_language("ru")
+    try:
+        advanced.retranslate()
+        label = advanced.labels.text_labels.get("logging_level_label")
+        assert label is not None
+        assert label.text() == "Уровень логирования"
+        btn_cancel = advanced.buttons.get("btn_cancel")
+        assert btn_cancel is not None
+        assert btn_cancel.text() == "Отмена"
+        btn_reset = advanced.buttons.get("btn_reset")
+        assert btn_reset is not None
+        assert btn_reset.text() == "Настройки по умолчанию"
+    finally:
+        localization.set_language("en")
+        advanced.retranslate()
+    assert label.text() == "Logging level"

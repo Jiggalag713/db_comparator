@@ -43,3 +43,17 @@ class UIElements:
         positions: ElementPositions = ElementPositions()
         positions.locate_elements(self.labels, self.line_edits, self.combo_boxes, self.buttons)
         return positions
+
+    def retranslate(self) -> None:
+        """Re-applies localized texts after a language switch (issue #142)"""
+        self.labels.retranslate()
+        self.line_edits.set_tooltip()
+        self.combo_boxes.setToolTip(
+            tr("Messages with this label and higher " "will be written to logs")
+        )
+        btn_cancel = self.buttons.get("btn_cancel")
+        if isinstance(btn_cancel, QPushButton):
+            btn_cancel.setText(tr("Cancel"))
+        btn_reset = self.buttons.get("btn_reset")
+        if isinstance(btn_reset, QPushButton):
+            btn_reset.setText(tr("Default settings"))

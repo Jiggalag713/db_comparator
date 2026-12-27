@@ -280,9 +280,10 @@ tooltips) is localized through the `language` config key:
 - supported values are `en` (English, the default) and `ru` (Russian);
 - an absent or unknown value keeps English, so pre-#142 configs run
   unchanged;
-- the language saved in a configuration file is applied when that file is
-  loaded via **File → Open** or the recent menu; other strings follow
-  immediately;
+- on a fresh start the UI is English; the language saved in a configuration
+  file is applied when that file is loaded via **File → Open** or the
+  recent menu (a config without the key keeps the currently active
+  language), and unknown values are ignored;
 - logs, the HTML reports and `summary.json` stay English regardless of the
   UI language.
 
