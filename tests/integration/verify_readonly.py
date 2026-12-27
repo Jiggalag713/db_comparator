@@ -86,7 +86,8 @@ def main() -> int:
         table_row = connection.execute(
             "SELECT table_name FROM duckdb_tables() "
             "WHERE database_name = 'probe' AND schema_name NOT IN "
-            "('information_schema', 'pg_catalog') ORDER BY table_name LIMIT 1"
+            "('information_schema', 'pg_catalog', 'performance_schema', 'mysql', 'sys') "
+            "ORDER BY table_name LIMIT 1"
         ).fetchone()
         if table_row is None:
             print(f"probe failed: no tables discovered in the attached {PROBE_REF} database")
