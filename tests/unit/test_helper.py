@@ -12,6 +12,7 @@ from jinja2 import Environment
 from helpers.helper import (
     REPORT_TEMPLATE,
     load_report_template,
+    max_parallel_workers,
     safe_file_stem,
     write_index_report,
     write_inventory_report,
@@ -362,3 +363,15 @@ def test_write_views_report(tmp_path):
     html = (tmp_path / "views.html").read_text(encoding="utf-8")
     assert "Views differing" in html
     assert "select 1" in html
+
+
+def test_max_parallel_workers_counts_cpus(monkeypatch):
+    """Worker cap equals the CPU count, at least one (issue #130)"""
+    monkeypatch.setattr(os, "cpu_count", lambda: 4)
+    assert max_parallel_workers() == 4
+
+
+def test_max_parallel_workers_falls_back_to_one(monkeypatch):
+    """cpu_count() returning None still yields a usable cap of 1"""
+    monkeypatch.setattr(os, "cpu_count", lambda: None)
+    assert max_parallel_workers() == 1

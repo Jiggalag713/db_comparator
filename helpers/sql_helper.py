@@ -7,6 +7,7 @@ from typing import List, Dict
 import sqlalchemy
 from sqlalchemy import create_engine, event, exc, text
 from sqlalchemy.engine import Engine, URL
+from sqlalchemy.pool import NullPool
 
 from helpers.credentials import expand_password
 
@@ -171,7 +172,13 @@ class SqlAlchemyHelper:
             )
             return None
         self.logger.debug(f"SQLite engine to {self.credentials.base} successfully generated...")
-        engine = create_engine(URL.create(DIALECTS["sqlite"], database=self.credentials.base))
+        # NullPool: a fresh connection per checkout, created and closed in the
+        # calling thread (pysqlite refuses cross-thread reuse), so parallel
+        # comparison works; the read-only PRAGMA is re-applied per connection.
+        engine = create_engine(
+            URL.create(DIALECTS["sqlite"], database=self.credentials.base),
+            poolclass=NullPool,
+        )
         event.listen(engine, "connect", _readonly_sqlite_connect)
         return engine
 

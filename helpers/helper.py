@@ -1,6 +1,7 @@
 """Module intended to store some common methods"""
 
 import csv
+import os
 import re
 from pathlib import Path
 
@@ -51,6 +52,12 @@ WINDOWS_RESERVED_STEMS = frozenset(
     + [f"COM{index}" for index in range(1, 10)]
     + [f"LPT{index}" for index in range(1, 10)]
 )
+
+
+def max_parallel_workers() -> int:
+    """Returns the real upper bound of simultaneously comparable tables
+    on this machine (issue #130)."""
+    return max(1, os.cpu_count() or 1)
 
 
 def safe_file_stem(table: str) -> str:

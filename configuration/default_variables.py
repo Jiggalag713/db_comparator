@@ -24,6 +24,7 @@ class DefaultValues:  # pylint: disable=too-many-instance-attributes
             "retry_attempts": 5,
             "table_timeout": 5,
             "strings_amount": 1000,
+            "workers": 1,
         }
         self.schema_columns: List[str] = []
         self.mode = "detailed"

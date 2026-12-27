@@ -83,6 +83,7 @@ def test_variables_to_json(variables):
             "retry_attempts": raw.get("retry_attempts"),
             "strings_amount": raw.get("strings_amount"),
             "table_timeout": raw.get("table_timeout"),
+            "workers": raw.get("workers"),
             "schema_columns": raw.get("schema_columns"),
             "keys": raw.get("keys"),
             "report_template": raw.get("report_template"),

@@ -41,6 +41,9 @@ class Configuration:
         self.connect_other_line_edits(
             line_edits.included_tables, line_edits.excluded_tables, line_edits.excluded_columns
         )
+        line_edits.workers.currentTextChanged.connect(
+            lambda text: self.variables.default_values.constants.update({"workers": int(text)})
+        )
 
     def connect_sql_related_line_edits(self, instance, credentials) -> None:
         """Connects sql-related line_edits with appropriate internal classes attributes"""
@@ -225,6 +228,13 @@ class Configuration:
         self.ui_elements.line_edits.excluded_tables.setText(",".join(common_excluded_tables))
         excluded_columns = self.variables.sql_variables.columns.excluded
         self.ui_elements.line_edits.excluded_columns.setText(",".join(excluded_columns))
+        workers_combo = self.ui_elements.line_edits.workers
+        raw_workers = self.variables.default_values.constants.get("workers")
+        try:
+            clamped = max(1, min(int(raw_workers or 1), workers_combo.count()))
+        except (TypeError, ValueError):
+            clamped = 1
+        workers_combo.setCurrentIndex(clamped - 1)
 
     def load_check_boxes(self):
         """Loads checkboxes state from internal object"""
