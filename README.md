@@ -117,6 +117,28 @@ config files containing plaintext passwords.
 To compare PostgreSQL instead of MySQL, set `prod.engine` and `test.engine`
 to `postgres` (default is `mysql`).
 
+### SQLite file databases
+
+`engine` may also be `sqlite` — both sides can be plain local database
+files, no server required:
+
+```json
+{
+  "prod.engine": "sqlite",
+  "prod.base": "/data/prod.db",
+  "test.engine": "sqlite",
+  "test.base": "/data/test.db"
+}
+```
+
+- `base` holds the database **file path** (absolute, or relative to the
+  working directory); `host`, `port`, `user` and `password` are unused.
+- Schema metadata comes from `PRAGMA table_info`; for schema comparison set
+  `schema_columns` to `["COLUMN_NAME", "ORDINAL_POSITION", "IS_NULLABLE", "DATA_TYPE"]`.
+- Data comparison attaches the files through the DuckDB sqlite extension
+  (installed automatically on first use); key-based comparison (`keys`)
+  works the same as for server engines.
+
 Results (the `index.html` summary page, HTML reports, `inventory.html` and
 `summary.json`) are written to the result directory (see `configuration/directories.py`).
 

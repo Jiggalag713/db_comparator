@@ -15,7 +15,7 @@ IDENTIFIER_PATTERN = r"^[^\x00\r\n`]+$"
 PROD_REF = "prod_ref"
 TEST_REF = "test_ref"
 
-ATTACH_TYPES = {"mysql": "mysql", "postgres": "postgres"}
+ATTACH_TYPES = {"mysql": "mysql", "postgres": "postgres", "sqlite": "sqlite"}
 
 CHANGE_MISSING_IN_TEST = "missing in test"
 CHANGE_MISSING_IN_PROD = "missing in prod"
@@ -62,6 +62,10 @@ def attach_string(credentials) -> str:
             f"password={_quote_libpq(expand_password(credentials.password))} "
             f"dbname={_quote_libpq(credentials.base)}"
         )
+    if engine == "sqlite":
+        # DuckDB's sqlite extension ATTACHes the raw file path; single quotes
+        # are escaped later by the caller wrapping the string in SQL literals.
+        return str(credentials.base)
     raise ValueError(f"Unsupported engine: {engine!r}, supported: {sorted(ATTACH_TYPES)}")
 
 
@@ -293,6 +297,39 @@ def get_tables_diff(
         connection.close()
 
 
+SQLITE_SCHEMA_VALUES = {
+    "COLUMN_NAME": 1,
+    "ORDINAL_POSITION": 0,
+    "COLUMN_DEFAULT": 4,
+    "IS_NULLABLE": 3,
+    "DATA_TYPE": 2,
+}
+
+
+def _sqlite_schema_rows(table: str, engine, columns: list[str]):
+    """Fetch sqlite column metadata via PRAGMA table_info (no information_schema)."""
+    quoted_table = '"' + table.replace('"', '""') + '"'
+    with engine.connect() as connection:
+        pragma_rows = connection.execute(text(f"pragma table_info({quoted_table})")).fetchall()
+    if pragma_rows:
+        mapped = [
+            {
+                name: (
+                    ("YES" if not row[3] else "NO")
+                    if name == "IS_NULLABLE"
+                    else (row[index] + 1 if name == "ORDINAL_POSITION" else row[index])
+                )
+                for name, index in SQLITE_SCHEMA_VALUES.items()
+            }
+            for row in pragma_rows
+        ]
+    else:
+        mapped = []
+    names = list(columns)
+    rows = [tuple(values.get(column) for column in columns) for values in mapped]
+    return names, rows
+
+
 def get_table_schema_dataframe(instance_type: str, table: str, engine, columns: list[str]):
     """Fetch column metadata rows for one table, return (column names, rows)."""
     if engine is None:
@@ -301,6 +338,8 @@ def get_table_schema_dataframe(instance_type: str, table: str, engine, columns: 
     for column in columns:
         validate_identifier(column)
     dialect = getattr(getattr(engine, "dialect", None), "name", "")
+    if dialect == "sqlite":
+        return _sqlite_schema_rows(table, engine, columns)
     selected = ", ".join(column for column in columns)
     if dialect == "postgresql":
         where = (

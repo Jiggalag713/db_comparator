@@ -23,6 +23,9 @@ class SqlAlchemyHelper:
 
     def get_engine(self) -> sqlalchemy.engine.Engine | None:
         """Method returns engine or None"""
+        engine_name = normalize_engine(getattr(self.credentials, "engine", "mysql")) or "mysql"
+        if engine_name == "sqlite":
+            return self._get_sqlite_engine()
         port = self.get_port()
         if port is None:
             return None
@@ -85,6 +88,17 @@ class SqlAlchemyHelper:
         )
         return None
 
+    def _get_sqlite_engine(self) -> sqlalchemy.engine.Engine | None:
+        """Builds a file-backed sqlite engine; base holds the database file path."""
+        if not self.credentials.base:
+            self.logger.error(
+                "SQLite engine requires base to hold the database file path, "
+                "engine is not generated..."
+            )
+            return None
+        self.logger.debug(f"SQLite engine to {self.credentials.base} successfully generated...")
+        return create_engine(URL.create(DIALECTS["sqlite"], database=self.credentials.base))
+
     def get_port(self) -> int | None:
         """Converts credentials port to int, returns None if it is not valid"""
         port = self.credentials.port
@@ -113,6 +127,10 @@ class SqlAlchemyHelper:
                 return []
             inspection = sqlalchemy.inspect(self.engine)
             db_list = inspection.get_schema_names()
+            if getattr(self.credentials, "engine", "mysql") == "sqlite":
+                # sqlite exposes a single 'main' schema; the base is a file
+                # path and is never part of the schema list.
+                return db_list
             if all([self.credentials.base, db_list]):
                 if self.credentials.base not in db_list:
                     self.logger.error(
@@ -169,6 +187,7 @@ class SqlCredentials:
 DIALECTS: Dict[str, str] = {
     "mysql": "mysql+pymysql",
     "postgres": "postgresql+psycopg",
+    "sqlite": "sqlite+pysqlite",
 }
 
 

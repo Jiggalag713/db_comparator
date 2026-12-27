@@ -4,7 +4,7 @@ import logging
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from sqlalchemy import Column, Integer, Table, create_engine, exc
+from sqlalchemy import Column, Integer, Table, create_engine, exc, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.schema import MetaData
 
@@ -44,6 +44,51 @@ def test_get_engine_expands_env_password(monkeypatch):
     engine = make_helper(credentials).get_engine()
     assert isinstance(engine, Engine)
     assert engine.url.password == "s3cret"
+
+
+def test_get_engine_sqlite_file(tmp_path):
+    """sqlite engine needs only the base file path; empty port must not kill it (#110)"""
+    db_path = str(tmp_path / "x.db")
+    credentials = SqlCredentials(base=db_path, engine="sqlite")
+    engine = make_helper(credentials).get_engine()
+    assert isinstance(engine, Engine)
+    assert engine.url.drivername == "sqlite+pysqlite"
+    assert engine.url.database == db_path
+
+
+def test_get_engine_sqlite_requires_base(caplog):
+    """sqlite without a base file path reports an error and yields no engine"""
+    with caplog.at_level(logging.ERROR, logger="test_sql_helper"):
+        engine = make_helper(SqlCredentials(engine="sqlite")).get_engine()
+    assert engine is None
+    assert "base to hold the database file path" in caplog.text
+
+
+def test_get_databases_sqlite_skips_base_check(tmp_path, caplog):
+    """sqlite exposes the single 'main' schema; the file path is never in it (#110)"""
+    credentials = SqlCredentials(base=str(tmp_path / "x.db"), engine="sqlite")
+    helper = make_helper(credentials)
+    helper.engine = helper.get_engine()
+    with caplog.at_level(logging.ERROR, logger="test_sql_helper"):
+        db_list = helper.get_databases()
+    assert db_list == ["main"]
+    assert "is not found in database list" not in caplog.text
+
+
+def test_get_tables_sqlite_reflects(tmp_path):
+    """get_tables reflects sqlite tables through the sqlalchemy inspector"""
+    db_path = str(tmp_path / "x.db")
+    engine = create_engine(f"sqlite:///{db_path}")
+    with engine.connect() as connection:
+        connection.execute(text("create table stuff (id integer, name text)"))
+        connection.commit()
+    credentials = SqlCredentials(base=db_path, engine="sqlite")
+    helper = make_helper(credentials)
+    helper.engine = engine
+    helper.meta = MetaData()
+    tables = helper.get_tables()
+    assert list(tables) == ["stuff"]
+    assert tables["stuff"] == ["id", "name"]
 
 
 def test_get_engine_without_base():

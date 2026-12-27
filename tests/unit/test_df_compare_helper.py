@@ -3,10 +3,12 @@
 # pylint: disable=redefined-outer-name
 
 import logging
+import sqlite3
 from types import SimpleNamespace
 
 import duckdb
 import pytest
+from sqlalchemy import create_engine
 
 from helpers import df_compare_helper
 
@@ -677,3 +679,65 @@ def test_get_pk_tables_diff_skips_missing_columns(monkeypatch, caplog):
     assert not rows
     assert connection.closed
     assert any("do not exist in the test table" in record.getMessage() for record in caplog.records)
+
+
+def test_attach_string_sqlite():
+    """sqlite ATTACH string is the raw database file path (#110)"""
+    credentials = SimpleNamespace(engine="sqlite", base="C:/data/db.sqlite")
+    assert df_compare_helper.attach_string(credentials) == "C:/data/db.sqlite"
+
+
+def _make_sqlite_pair(tmp_path, prod_rows, test_rows):
+    """Creates prod/test sqlite files with one two-column table, returns paths."""
+    prod_path, test_path = str(tmp_path / "prod.db"), str(tmp_path / "test.db")
+    for path, rows in ((prod_path, prod_rows), (test_path, test_rows)):
+        connection = sqlite3.connect(path)
+        connection.execute("CREATE TABLE t1 (id INTEGER, value TEXT)")
+        connection.executemany("INSERT INTO t1 VALUES (?, ?)", rows)
+        connection.commit()
+        connection.close()
+    return prod_path, test_path
+
+
+def _skip_without_sqlite_extension():
+    """Skips when the duckdb sqlite extension cannot be loaded (network-less CI)."""
+    connection = duckdb.connect()
+    try:
+        connection.execute("LOAD sqlite")
+    except Exception:  # pylint: disable=broad-exception-caught
+        pytest.skip("duckdb sqlite extension not available")
+    finally:
+        connection.close()
+
+
+def test_get_tables_diff_sqlite_end_to_end(tmp_path):
+    """Two sqlite files compare through ATTACH TYPE sqlite (#110)"""
+    _skip_without_sqlite_extension()
+    prod_path, test_path = _make_sqlite_pair(tmp_path, [(1, "a"), (2, "b")], [(1, "a")])
+    connection = duckdb.connect()
+    try:
+        connection.execute(f"ATTACH '{prod_path}' AS {df_compare_helper.PROD_REF} (TYPE sqlite)")
+        connection.execute(f"ATTACH '{test_path}' AS {df_compare_helper.TEST_REF} (TYPE sqlite)")
+        assert df_compare_helper.compute_diff(connection, "t1", ["id", "value"]) == [(2, "b")]
+    finally:
+        connection.close()
+
+
+def test_get_pk_tables_diff_sqlite_end_to_end(tmp_path):
+    """PK-classified diff works through the sqlite catalog (#110)"""
+    _skip_without_sqlite_extension()
+    prod_path, test_path = _make_sqlite_pair(tmp_path, [(1, "x"), (2, "y")], [(1, "x2"), (2, "y")])
+    prod = SimpleNamespace(engine="sqlite", base=prod_path)
+    test = SimpleNamespace(engine="sqlite", base=test_path)
+    rows = df_compare_helper.get_pk_tables_diff(prod, test, "t1", ["id", "value"], ["id"], LOGGER)
+    assert sorted(rows) == [("updated", 1, "x")]
+
+
+def test_get_table_schema_dataframe_sqlite(tmp_path):
+    """sqlite schema metadata comes from PRAGMA table_info mapping (#110)"""
+    prod_path, _ = _make_sqlite_pair(tmp_path, [(1, "a")], [(1, "a")])
+    engine = create_engine(f"sqlite:///{prod_path}")
+    columns = ["COLUMN_NAME", "ORDINAL_POSITION", "IS_NULLABLE", "DATA_TYPE", "UNKNOWN_X"]
+    names, rows = df_compare_helper.get_table_schema_dataframe("prod", "t1", engine, columns)
+    assert names == columns
+    assert rows == [("id", 1, "YES", "INTEGER", None), ("value", 2, "YES", "TEXT", None)]

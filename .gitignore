@@ -26,6 +26,7 @@ logs/
 comparison_results/
 it-results/
 test_results/
+tests/resources/sqlite_it/
 
 # OS files
 .DS_Store
