@@ -184,9 +184,15 @@ jobs:
         )
         EOF
     - name: Run comparison in the built image
+      # The container runs with the job's uid, so the mounted results
+      # directory keeps its runner-owned permissions (S2612: no chmod 0777);
+      # HOME points into the container's writable /tmp for the duckdb
+      # sqlite extension autoload.
       run: |
-        mkdir -p docker-results && chmod 0777 docker-results
+        mkdir -p docker-results
         docker run --rm \
+          --user "$(id -u):$(id -g)" \
+          -e HOME=/tmp/duckdb-home \
           -v "$PWD/tests/resources/sqlite_it:/db_comparator/data:ro" \
           -v "$PWD/docker-results:/db_comparator/results" \
           -e COMPARATOR_RESULTS_DIR=/db_comparator/results \
