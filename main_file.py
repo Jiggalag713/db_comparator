@@ -217,6 +217,8 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
             self.menu.setTitle(tr("&File"))
         if self.recent_menu is not None:
             self.recent_menu.setTitle(tr("&Open Recent"))
+        if self.language_menu is not None:
+            self.language_menu.setTitle(tr("&Language"))
         self.rebuild_recent_menu()
         self.sync_language_actions()
 

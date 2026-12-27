@@ -41,6 +41,8 @@ def test_menu_switch_to_russian_updates_ui_and_config(qtbot, tmp_path, monkeypat
         ru_action.trigger()
         assert localization.current_language() == "ru"
         assert variables.default_values.language == "ru"
+        assert window.language_menu is not None
+        assert window.language_menu.title() == "&Язык"
         assert ui.labels.included_tables.text() == "Включённые таблицы:"
         assert ui.buttons.btn_clear_all.text() == "Очистить всё"
         assert window.main_window.advanced_settings.windowTitle() == "Дополнительные настройки"
