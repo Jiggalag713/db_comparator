@@ -156,6 +156,7 @@ jobs:
             "one_addition_record": {"schema_diff_rows": 0, "data_diff_rows": 1},
             "one_differ_record": {"schema_diff_rows": 0, "data_diff_rows": 1},
             "different_types": {"schema_diff_rows": 2, "data_diff_rows": 0},
+            "index_divergence": {"schema_diff_rows": 2, "data_diff_rows": 0},
         }
         assert summary.get("tables") == expected, f"unexpected tables: {summary.get('tables')}"
         print(f"Sqlite summary OK: {candidates[-1]}")
@@ -233,6 +234,7 @@ jobs:
             "one_addition_record": {"schema_diff_rows": 0, "data_diff_rows": 1},
             "one_differ_record": {"schema_diff_rows": 0, "data_diff_rows": 1},
             "different_types": {"schema_diff_rows": 2, "data_diff_rows": 0},
+            "index_divergence": {"schema_diff_rows": 2, "data_diff_rows": 0},
         }
         assert summary.get("tables") == expected, f"unexpected tables: {summary.get('tables')}"
         assert list(Path("docker-results").rglob("*.html")), "HTML reports not written to the mount"

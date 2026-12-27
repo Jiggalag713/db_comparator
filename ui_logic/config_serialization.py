@@ -40,6 +40,10 @@ def serialize_check_customization_state(default_values: DefaultValues) -> Dict:
         "check_schema": checks.get("check_schema"),
         "fail_fast": checks.get("fail_fast"),
         "export_csv": checks.get("export_csv"),
+        "check_indexes": checks.get("check_indexes"),
+        "check_constraints": checks.get("check_constraints"),
+        "check_triggers": checks.get("check_triggers"),
+        "check_views": checks.get("check_views"),
         "report_check_type": default_values.mode,
     }
 
@@ -96,7 +100,17 @@ def variables_to_json(variables: Variables) -> Dict:
 
 
 CHECK_BOX_KEYS = frozenset(
-    {"check_schema", "fail_fast", "check_reports", "check_entities", "export_csv"}
+    {
+        "check_schema",
+        "fail_fast",
+        "check_reports",
+        "check_entities",
+        "export_csv",
+        "check_indexes",
+        "check_constraints",
+        "check_triggers",
+        "check_views",
+    }
 )
 CONSTANT_KEYS = frozenset(
     {"comparing_step", "depth_report_check", "retry_attempts", "strings_amount", "table_timeout"}

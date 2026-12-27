@@ -15,12 +15,14 @@ PROD_ROWS = {
     "one_addition_record": [(1, "a"), (2, "b")],
     "one_differ_record": [(1, "x"), (2, "y")],
     "different_types": [],
+    "index_divergence": [(1, 1), (2, 2)],
 }
 TEST_ROWS = {
     "identical_table": [(1, "a"), (2, "b")],
     "one_addition_record": [(1, "a")],
     "one_differ_record": [(1, "x2"), (2, "y")],
     "different_types": [],
+    "index_divergence": [(1, 1), (2, 2)],
 }
 SCHEMAS = {
     "identical_table": "id INTEGER, name TEXT",
@@ -28,9 +30,25 @@ SCHEMAS = {
     "one_differ_record": "id INTEGER, value TEXT",
     # same column names, different declared types (zero rows on both sides)
     "different_types": "id INTEGER, note TEXT",
+    # same columns and data on both sides; prod carries an extra index and
+    # an extra foreign key (issue #129: schema object comparison)
+    "index_divergence": (
+        "id INTEGER, ref_id INTEGER, FOREIGN KEY(ref_id) REFERENCES identical_table(id)"
+    ),
 }
 TEST_SCHEMAS = dict(SCHEMAS)
 TEST_SCHEMAS["different_types"] = "id INTEGER, note INTEGER"
+TEST_SCHEMAS["index_divergence"] = "id INTEGER, ref_id INTEGER"
+
+
+def add_divergence_index(db_path: str) -> None:
+    """Creates the prod-only index on index_divergence."""
+    connection = sqlite3.connect(db_path)
+    try:
+        connection.execute("create index idx_div_ref on index_divergence (ref_id)")
+        connection.commit()
+    finally:
+        connection.close()
 
 
 def fill(db_path: str, schemas: dict, rows: dict) -> None:
@@ -57,6 +75,7 @@ def main() -> None:
             os.remove(path)
     fill(prod_path, SCHEMAS, PROD_ROWS)
     fill(test_path, TEST_SCHEMAS, TEST_ROWS)
+    add_divergence_index(prod_path)
     config = {
         "prod.engine": "sqlite",
         "prod.base": prod_path,
@@ -67,6 +86,7 @@ def main() -> None:
             "one_addition_record": ["id", "name"],
             "one_differ_record": ["id", "value"],
             "different_types": ["id", "note"],
+            "index_divergence": ["id", "ref_id"],
         },
         "excluded": {},
         "keys": {"one_differ_record": ["id"]},

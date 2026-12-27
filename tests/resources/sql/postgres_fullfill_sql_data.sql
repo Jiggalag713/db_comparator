@@ -72,6 +72,27 @@ values
     (2, 'second_record'),
     (3, 'third_record');
 
+/*table with identical columns and data, but the prod side carries an extra
+index and a foreign key (issue #129: schema object comparison).*/
+
+create table divergence_ref (
+    pk_id int primary key
+);
+
+create table index_divergence (
+    id int,
+    ref_id int
+);
+
+create index idx_div_ref on index_divergence (ref_id);
+
+alter table index_divergence
+    add constraint fk_div foreign key (ref_id)
+    references divergence_ref (pk_id);
+
+insert into divergence_ref values (1), (2);
+insert into index_divergence values (1, 1), (2, 2);
+
 /* ---------------- test ---------------- */
 
 \c test
@@ -121,3 +142,14 @@ values
     (1, 'first_record'),
     (2, 'not_second_record'),
     (3, 'third_record');
+
+create table divergence_ref (
+    pk_id int primary key
+);
+
+create table index_divergence (
+    id int,
+    ref_id int
+);
+
+insert into index_divergence values (1, 1), (2, 2);

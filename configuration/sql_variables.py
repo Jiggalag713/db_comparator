@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import List, Dict
 from dataclasses import dataclass, field
 
-from helpers import df_compare_helper
+from helpers import df_compare_helper, schema_objects
 from helpers.sql_helper import SqlAlchemyHelper, SqlCredentials
 
 
@@ -36,6 +36,26 @@ class SqlVariables:
         schema_comparing_time = datetime.now(timezone.utc) - start_time
         self.logger.debug(f"Schema of table {table} compared in {schema_comparing_time}")
         return names, diff_rows
+
+    def compare_table_schema(self, table, columns, kinds):
+        """Compares columns plus the requested schema object kinds (issue #129).
+
+        kinds is a list drawn from ('indexes', 'constraints', 'triggers');
+        the returned SchemaDiffResult always carries the legacy 'columns'
+        entry shaped like compare_table_metadata."""
+        kinds_result = {"columns": self.compare_table_metadata(table, columns)}
+        for kind in kinds:
+            kinds_result[kind] = schema_objects.get_schema_objects_diff(
+                self.prod, self.test, table, kind, self.logger
+            )
+        return schema_objects.SchemaDiffResult(kinds_result)
+
+    def compare_views(self):
+        """Compares views of the two databases (issue #129).
+
+        Views belong to the database, not to a table, so they are compared
+        once per run, not per table."""
+        return schema_objects.get_views_diff(self.prod, self.test, self.logger)
 
     def compare_data(
         self,

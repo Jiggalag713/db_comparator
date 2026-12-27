@@ -38,6 +38,15 @@ Release history and notable changes are documented in [CHANGELOG.md](CHANGELOG.m
   Configs without an `engine` field default to `mysql`.
 - `File → Open Recent` remembers the last opened configuration files
   (deduplicated, most recent first, capped at 6) between application runs.
+- Schema check goes beyond columns: indexes, PK/UNIQUE/FOREIGN KEY
+  constraints, triggers and views are compared too (issue #129). Each kind
+  has a checkbox in the main window (`Compare indexes`, `Compare constraints`,
+  `Compare triggers`, `Compare views`, all on by default) and round-trips
+  through saved configs; divergences appear as extra sections in the schema
+  report and count towards `schema_diff_rows` (views are compared at
+  database level and reported in `views.html` + the summary `views_diff_rows`).
+  Limitations: sqlite CHECK constraints, expression indexes and mysql CHECK
+  constraints are not compared.
 
 ## Requirements
 
