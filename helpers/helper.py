@@ -4,7 +4,7 @@ import csv
 import re
 from pathlib import Path
 
-from jinja2 import Environment, Template, TemplateSyntaxError
+from jinja2 import Environment, FileSystemLoader, Template, TemplateSyntaxError
 
 REPORT_TEMPLATE = Environment(autoescape=True).from_string(
     "<!DOCTYPE html>\n"
@@ -54,14 +54,17 @@ def load_report_template(path, logger) -> Template:
     work starts (issue #111)."""
     if not path:
         return REPORT_TEMPLATE
+    template_path = Path(path)
+    # Template files are operator-provided configuration rather than
+    # remote user input; the file loader is jinja2's intended way to
+    # load them and keeps file content out of string-based compilation.
+    loader = FileSystemLoader(str(template_path.parent), encoding="utf-8")
     try:
-        source = Path(path).read_text(encoding="utf-8")
+        template = Environment(autoescape=True, loader=loader).get_template(template_path.name)
     except OSError as err:
         raise ValueError(f"Report template file {path} could not be read: {err}") from err
     except UnicodeDecodeError as err:
         raise ValueError(f"Report template file {path} is not a valid UTF-8 text file") from err
-    try:
-        template = Environment(autoescape=True).from_string(source)
     except TemplateSyntaxError as err:
         raise ValueError(
             f"Report template {path} has invalid jinja2 syntax: {err.message}"
