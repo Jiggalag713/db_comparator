@@ -2,6 +2,7 @@
 
 from PyQt5.QtWidgets import QComboBox, QLineEdit
 
+from configuration.localization import tr
 from custom_ui_elements.clickable_lineedit import ClickableLineEdit
 from helpers.helper import max_parallel_workers
 
@@ -25,7 +26,13 @@ class LineEdits:
         self.set_tooltip(self.included_tables)
         self.set_tooltip(self.excluded_tables)
         self.set_tooltip(self.excluded_columns)
-        self.workers.setToolTip("Number of tables compared in parallel")
+        self.workers.setToolTip(tr("Number of tables compared in parallel"))
+
+    def retranslate(self) -> None:
+        """Re-applies the localized static workers tooltip after a language
+        switch (#142); the remaining tooltips mirror widget text and are
+        re-set programmatically wherever that text changes"""
+        self.workers.setToolTip(tr("Number of tables compared in parallel"))
 
     @staticmethod
     def set_tooltip(element: QLineEdit) -> None:

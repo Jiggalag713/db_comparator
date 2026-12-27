@@ -8,9 +8,11 @@ from types import SimpleNamespace
 import pytest
 
 from PyQt5.QtGui import QCloseEvent
+from PyQt5.QtWidgets import QDialog, QLabel, QProgressBar
 
 from qt_support import SKIP_REASON, qapplication_supported
 
+from configuration import localization
 from configuration.variables import Variables
 from custom_ui_elements.progress_window import ComparingThread, ProgressWindow
 
@@ -134,3 +136,37 @@ def test_close_cancels_running_comparison():
     window.closeEvent(event)
     assert event.isAccepted()
     assert not window.variables.cancel_event.is_set()
+
+
+def test_progress_setters_translate_at_boundary(qtbot):
+    """Setters wrap incoming text with tr(), so known strings land
+    translated on the labels; unknown dynamic strings stay as-is (#142)"""
+    window = ProgressWindow.__new__(ProgressWindow)  # pylint: disable=no-value-for-parameter
+    QDialog.__init__(window)  # initialize the Qt part without running the product constructor
+    window.progress_schema = QProgressBar()
+    window.progress_data = QProgressBar()
+    window.schema_label = QLabel()
+    window.data_label = QLabel()
+    window.result_label = QLabel()
+    window.inventory_label = QLabel()
+    window.index_label = QLabel()
+    window.connect_signals()
+    qtbot.addWidget(window.progress_schema)
+    qtbot.addWidget(window.progress_data)
+    qtbot.addWidget(window.schema_label)
+    qtbot.addWidget(window.data_label)
+    qtbot.addWidget(window.result_label)
+    qtbot.addWidget(window.inventory_label)
+    qtbot.addWidget(window.index_label)
+    localization.set_language("ru")
+    try:
+        window.set_schema_label("Schema checking")
+        window.set_data_label("Data checking")
+        window.set_result_label("Comparing failed, see logs...", False)
+        window.set_inventory_label("Dynamic inventory text", True)
+    finally:
+        localization.set_language("en")
+    assert window.schema_label.text() == "Проверка схемы"
+    assert window.data_label.text() == "Проверка данных"
+    assert window.result_label.text() == "Сравнение не удалось, смотрите логи..."
+    assert window.inventory_label.text() == "Dynamic inventory text"

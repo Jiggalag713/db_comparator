@@ -27,6 +27,7 @@ class DefaultValues:  # pylint: disable=too-many-instance-attributes
             "workers": 1,
         }
         self.schema_columns: List[str] = []
+        self.language = "en"
         self.mode = "detailed"
         self.keys: dict = {}
         # Path to a custom jinja2 report template (issue #111); the loaded

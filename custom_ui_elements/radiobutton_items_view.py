@@ -5,6 +5,7 @@ from typing import List
 
 from PyQt5.QtWidgets import QDialog, QPushButton, QButtonGroup, QRadioButton
 from PyQt5.QtWidgets import QVBoxLayout, QScrollArea, QWidget, QGridLayout
+from configuration.localization import tr
 
 
 class RadiobuttonItemsView(QDialog):
@@ -19,7 +20,7 @@ class RadiobuttonItemsView(QDialog):
 
         btn_ok = QPushButton("OK", self)
         btn_ok.clicked.connect(self.ok_pressed)
-        btn_cancel = QPushButton("Cancel", self)
+        btn_cancel = QPushButton(tr("Cancel"), self)
         btn_cancel.clicked.connect(self.cancel_pressed)
 
         scroll = QScrollArea(self)
@@ -43,7 +44,7 @@ class RadiobuttonItemsView(QDialog):
         self.dialog_layout.addWidget(btn_ok, 0, 1)
         self.dialog_layout.addWidget(btn_cancel, 0, 2)
 
-        self.setWindowTitle("Select database")
+        self.setWindowTitle(tr("Select database"))
         self.setLayout(self.dialog_layout)
         self.setModal(True)
         self.show()

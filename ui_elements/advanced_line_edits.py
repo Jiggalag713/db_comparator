@@ -2,6 +2,7 @@
 
 from PyQt5.QtWidgets import QLineEdit
 
+from configuration.localization import tr
 from custom_ui_elements.clickable_lineedit import ClickableLineEdit
 
 
@@ -23,20 +24,26 @@ class LineEdits:  # pylint: disable=too-few-public-methods
     def set_tooltip(self) -> None:
         """Methods sets tooltips to line edits on advanced settings window"""
         self.comparing_step.setToolTip(
-            "How much records should be compared in one iteration.\n"
-            "Parameter may affects performance."
+            tr(
+                "How much records should be compared in one iteration.\n"
+                "Parameter may affects performance."
+            )
         )
         self.depth_report_check.setToolTip(
-            "How many days in past will be compared in case of \n" "comparing reports"
+            tr("How many days in past will be compared in case of \n" "comparing reports")
         )
-        self.schema_columns.setToolTip("Columns, which will be compared during schema comparing")
-        self.retry_attempts.setToolTip("Retry attempts in case of some errors.")
-        self.path_to_logs.setToolTip("Where comparator logs will be stored")
+        self.schema_columns.setToolTip(
+            tr("Columns, which will be compared during schema comparing")
+        )
+        self.retry_attempts.setToolTip(tr("Retry attempts in case of some errors."))
+        self.path_to_logs.setToolTip(tr("Where comparator logs will be stored"))
         self.table_timeout.setToolTip(
-            "Stop comparing table if time of comparing " "more than this timeout"
+            tr("Stop comparing table if time of comparing " "more than this timeout")
         )
         self.strings_amount.setToolTip(
-            "If amount of different records more than this "
-            "threshold, another unique \n records will not "
-            "be stored in result file"
+            tr(
+                "If amount of different records more than this "
+                "threshold, another unique \n records will not "
+                "be stored in result file"
+            )
         )

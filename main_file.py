@@ -13,6 +13,8 @@ from PyQt5.QtWidgets import QApplication, QWidget, QMainWindow, QAction, qApp, Q
 from PyQt5.QtWidgets import QMenu, QStatusBar, QFileDialog, QMessageBox
 
 from configuration.main_config import Configuration
+from configuration import localization
+from configuration.localization import tr
 from configuration.variables import Variables
 from custom_ui_elements.advanced_settings import AdvancedSettingsItem
 from ui_logic.buttons import ButtonsLogic
@@ -74,6 +76,13 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
         self.line_edits_logic = LineEditsLogic(self.main_window.configuration.variables)
         self.recent_configs = RecentConfigs()
         self.recent_menu: QMenu | Any | None = None
+        self.open_action: QAction | None = None
+        self.compare_action: QAction | None = None
+        self.save_action: QAction | None = None
+        self.exit_action: QAction | None = None
+        self.language_menu: QMenu | Any | None = None
+        self.lang_en_action: QAction | None = None
+        self.lang_ru_action: QAction | None = None
         self.menu: QMenu | Any | None = self.get_menu()
         self.add_connects(table_calculation)
 
@@ -107,40 +116,111 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
 
     def get_menu(self) -> QMenu | Any | None:
         """Method builds main window menu"""
-        open_action: QAction = QAction(QIcon("open.png"), "&Open", self.main_window)
+        open_action: QAction = QAction(QIcon("open.png"), tr("&Open"), self.main_window)
         open_action.setShortcut("Ctrl+O")
-        open_action.setStatusTip("Open custom file with cmp_properties")
+        open_action.setStatusTip(tr("Open custom file with cmp_properties"))
         open_action.triggered.connect(self.load_properties)
 
-        compare_action: QAction = QAction(QIcon("compare.png"), "&Compare", self.main_window)
+        compare_action: QAction = QAction(QIcon("compare.png"), tr("&Compare"), self.main_window)
         compare_action.setShortcut("Ctrl+F")
-        compare_action.setStatusTip("Run comparing")
+        compare_action.setStatusTip(tr("Run comparing"))
         checkboxes = self.main_window.configuration.ui_elements.checkboxes
         compare_action.triggered.connect(
             lambda: self.logic.start_work(self.get_state(checkboxes.get("check_schema")))
         )
 
-        save_action: QAction = QAction(QIcon("save.png"), "&Save", self.main_window)
+        save_action: QAction = QAction(QIcon("save.png"), tr("&Save"), self.main_window)
         save_action.setShortcut("Ctrl+S")
-        save_action.setStatusTip("Save current configuration to file")
+        save_action.setStatusTip(tr("Save current configuration to file"))
         save_action.triggered.connect(self.save_properties)
 
-        exit_action = QAction(QIcon("exit.png"), "&Exit", self.main_window)
+        exit_action = QAction(QIcon("exit.png"), tr("&Exit"), self.main_window)
         exit_action.setShortcut("Ctrl+Q")
-        exit_action.setStatusTip("Exit application")
+        exit_action.setStatusTip(tr("Exit application"))
         exit_action.triggered.connect(qApp.quit)
 
         if self.menu_bar:
-            file_menu = self.menu_bar.addMenu("&File")
+            file_menu = self.menu_bar.addMenu(tr("&File"))
             if file_menu:
                 file_menu.addAction(open_action)
-                self.recent_menu = file_menu.addMenu("&Open Recent")
+                self.recent_menu = file_menu.addMenu(tr("&Open Recent"))
                 self.rebuild_recent_menu()
                 file_menu.addAction(save_action)
                 file_menu.addAction(compare_action)
+                self.add_language_menu(file_menu)
                 file_menu.addAction(exit_action)
+            self.open_action = open_action
+            self.compare_action = compare_action
+            self.save_action = save_action
+            self.exit_action = exit_action
             return file_menu
         return None
+
+    def add_language_menu(self, file_menu: QMenu) -> None:
+        """Adds the File → Language submenu; language names stay native (#142)"""
+        self.language_menu = file_menu.addMenu(tr("&Language"))
+        if self.language_menu:
+            en_action = QAction("English", self.main_window)
+            en_action.setCheckable(True)
+            en_action.triggered.connect(lambda: self.apply_language("en"))
+            ru_action = QAction("Русский", self.main_window)
+            ru_action.setCheckable(True)
+            ru_action.triggered.connect(lambda: self.apply_language("ru"))
+            self.language_menu.addAction(en_action)
+            self.language_menu.addAction(ru_action)
+            self.lang_en_action = en_action
+            self.lang_ru_action = ru_action
+            self.sync_language_actions()
+
+    def sync_language_actions(self) -> None:
+        """Keeps the Language menu checkmarks in sync with the active language"""
+        current = localization.current_language()
+        if self.lang_en_action is not None:
+            self.lang_en_action.setChecked(current == "en")
+        if self.lang_ru_action is not None:
+            self.lang_ru_action.setChecked(current == "ru")
+
+    def apply_language(self, lang: str) -> None:
+        """Switches the UI language from the menu or a loaded configuration
+        and stores the choice in default_values (issue #142)"""
+        if localization.current_language() != lang:
+            localization.set_language(lang)
+            self.main_window.variables.default_values.language = lang
+            ui = self.main_window.configuration.ui_elements
+            ui.labels.retranslate()
+            ui.buttons.retranslate()
+            ui.line_edits.retranslate()
+            ui.retranslate()
+            # The advanced settings window is a singleton created at startup,
+            # so it needs an explicit retranslation too (issue #142 review).
+            advanced = self.main_window.advanced_settings
+            advanced.setWindowTitle(tr("Advanced settings"))
+            advanced.main_ui.retranslate()
+            self.retranslate_ui()
+        self.sync_language_actions()
+
+    def retranslate_ui(self) -> None:
+        """Re-sets menu texts after a language switch (issue #142)"""
+        if self.open_action is not None:
+            self.open_action.setText(tr("&Open"))
+            self.open_action.setStatusTip(tr("Open custom file with cmp_properties"))
+        if self.compare_action is not None:
+            self.compare_action.setText(tr("&Compare"))
+            self.compare_action.setStatusTip(tr("Run comparing"))
+        if self.save_action is not None:
+            self.save_action.setText(tr("&Save"))
+            self.save_action.setStatusTip(tr("Save current configuration to file"))
+        if self.exit_action is not None:
+            self.exit_action.setText(tr("&Exit"))
+            self.exit_action.setStatusTip(tr("Exit application"))
+        if self.menu is not None:
+            self.menu.setTitle(tr("&File"))
+        if self.recent_menu is not None:
+            self.recent_menu.setTitle(tr("&Open Recent"))
+        if self.language_menu is not None:
+            self.language_menu.setTitle(tr("&Language"))
+        self.rebuild_recent_menu()
+        self.sync_language_actions()
 
     @staticmethod
     def get_state(checkbox: Any | None) -> bool:
@@ -168,7 +248,9 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
                 self.main_window.variables.logger.error(
                     "Configuration file could not be written: %s", err
                 )
-                QMessageBox.warning(self, "db_comparator", "Configuration file could not be saved")
+                QMessageBox.warning(
+                    self, "db_comparator", tr("Configuration file could not be saved")
+                )
                 return
             logger.info(f"Configuration successfully saved to {file_name}")
 
@@ -188,6 +270,7 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
     def apply_config_file(self) -> None:
         """Refreshes widgets from internal values and checks both connections"""
         self.main_window.configuration.load_from_internal()
+        self.apply_language(self.main_window.variables.default_values.language)
         common = self.logic
         common.check_host(True, self.main_window.variables.sql_variables.prod)
         common.check_host(False, self.main_window.variables.sql_variables.test)
@@ -204,7 +287,7 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
         self.recent_menu.clear()
         paths = self.recent_configs.paths()
         if not paths:
-            empty = QAction("&No recent configs", self.main_window)
+            empty = QAction(tr("&No recent configs"), self.main_window)
             empty.setEnabled(False)
             self.recent_menu.addAction(empty)
             return
@@ -217,7 +300,7 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
         """Loads the configuration selected in the dialog; returns its path
         on success, empty string when nothing was loaded"""
         file_name = QFileDialog.getOpenFileName(
-            self, "Open file", f"{os.getcwd()}/resources/properties/"
+            self, tr("Open file"), f"{os.getcwd()}/resources/properties/"
         )[0]
         if self.open_file_path(file_name):
             return file_name
@@ -240,7 +323,7 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
                     file_name,
                     err.args[1] if err.args else err,
                 )
-                QMessageBox.warning(self, "db_comparator", "Configuration file not found")
+                QMessageBox.warning(self, "db_comparator", tr("Configuration file not found"))
             else:
                 self.main_window.variables.logger.warning(
                     "File not found, or, probably, " "you just pressed cancel. Warn: " "%s",
@@ -251,13 +334,13 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
             self.main_window.variables.logger.error(
                 "Configuration file %s has invalid format: %s", file_name, err
             )
-            QMessageBox.warning(self, "db_comparator", "Configuration file has invalid format")
+            QMessageBox.warning(self, "db_comparator", tr("Configuration file has invalid format"))
             return False
         except OSError as err:
             self.main_window.variables.logger.error(
                 "Configuration file %s could not be read: %s", file_name, err
             )
-            QMessageBox.warning(self, "db_comparator", "Configuration file could not be read")
+            QMessageBox.warning(self, "db_comparator", tr("Configuration file could not be read"))
             return False
         return True
 

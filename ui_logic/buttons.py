@@ -6,6 +6,7 @@ from PyQt5.QtCore import Qt
 from PyQt5.QtWidgets import QApplication, QDialog, QMessageBox, QStatusBar, QLineEdit, QComboBox
 from sqlalchemy.engine import Engine
 
+from configuration.localization import tr
 from configuration.ui_config import UIElements
 from configuration.variables import Variables
 from custom_ui_elements.advanced_settings import AdvancedSettingsItem
@@ -65,7 +66,7 @@ class ButtonsLogic:
         self.main_ui.labels.test.base.hide()
         self.main_ui.line_edits.test.base.hide()
         self.main_ui.buttons.btn_set_configuration.setEnabled(False)
-        self.status_bar.showMessage("Prod disconnected, test disconnected")
+        self.status_bar.showMessage(tr("Prod disconnected, test disconnected"))
 
     def advanced(self) -> None:
         """Method works after pressing advanced button in main window"""
@@ -147,7 +148,7 @@ class ButtonsLogic:
             self.change_bar_message(is_prod, False, sql_instance)
             QMessageBox.warning(
                 QMessageBox(),
-                "Warning",
+                tr("Warning"),
                 f"Connection to {sql_instance.credentials.host} " f"failed\n\n{err}",
                 QMessageBox.Ok,
                 QMessageBox.Ok,
@@ -193,7 +194,7 @@ class ButtonsLogic:
     ) -> None:
         """Method implements changing of message, displayed in status bar"""
         host_db = f"{sql_instance.credentials.host}:{sql_instance.credentials.base}"
-        status = "connected" if value else "disconnected"
+        status = tr("connected") if value else tr("disconnected")
         message = compose_status_message(
             self.status_bar.currentMessage(), host_db, status, stage_type
         )

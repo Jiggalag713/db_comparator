@@ -6,6 +6,7 @@ from typing import List, Any, Dict
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QStandardItem, QStandardItemModel
 from PyQt5.QtWidgets import QListView, QGridLayout, QPushButton, QDialog
+from configuration.localization import tr
 
 
 class ClickableItemsView(QDialog):
@@ -29,9 +30,9 @@ class ClickableItemsView(QDialog):
 
         btn_ok: QPushButton = QPushButton("OK", self)
         btn_ok.clicked.connect(self.ok_pressed)
-        btn_cancel: QPushButton = QPushButton("Cancel", self)
+        btn_cancel: QPushButton = QPushButton(tr("Cancel"), self)
         btn_cancel.clicked.connect(self.cancel_pressed)
-        btn_clear_all: QPushButton = QPushButton("Clear all", self)
+        btn_clear_all: QPushButton = QPushButton(tr("Clear all"), self)
         btn_clear_all.clicked.connect(self.clear_all)
 
         self.view: QListView = QListView()
