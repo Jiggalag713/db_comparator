@@ -84,6 +84,89 @@ def test_get_engine_postgres_connect_args_readonly(monkeypatch):
     assert captured["kwargs"]["connect_args"] == {"options": "-c default_transaction_read_only=on"}
 
 
+def test_get_engine_mysql_tls_connect_args(monkeypatch):
+    """MySQL ssl_ca enables certificate verification; connect_timeout is int (issue #127)"""
+    captured: dict = {}
+
+    def fake_create_engine(_url, **kwargs):
+        """Records create_engine kwargs instead of building a real engine."""
+        captured["kwargs"] = kwargs
+        return MagicMock()
+
+    monkeypatch.setattr(sql_helper, "create_engine", fake_create_engine)
+    credentials = SqlCredentials(
+        host="h",
+        port="3306",
+        user="u",
+        password="p",
+        base="db",
+        ssl_ca="/ca.pem",
+        connect_timeout="7",
+    )
+    make_helper(credentials).get_engine()
+    assert captured["kwargs"]["connect_args"] == {
+        "init_command": "SET SESSION TRANSACTION READ ONLY",
+        "ssl_ca": "/ca.pem",
+        "ssl_verify_cert": True,
+        "connect_timeout": 7,
+    }
+
+
+def test_get_engine_postgres_tls_connect_args(monkeypatch):
+    """Postgres sslmode/sslrootcert/connect_timeout pass as libpq names (issue #127)"""
+    captured: dict = {}
+
+    def fake_create_engine(_url, **kwargs):
+        """Records create_engine kwargs instead of building a real engine."""
+        captured["kwargs"] = kwargs
+        return MagicMock()
+
+    monkeypatch.setattr(sql_helper, "create_engine", fake_create_engine)
+    credentials = SqlCredentials(
+        engine="postgres",
+        host="h",
+        port="5432",
+        user="u",
+        password="p",
+        base="db",
+        sslmode="require",
+        sslrootcert="/ca.pem",
+        connect_timeout=10,
+    )
+    make_helper(credentials).get_engine()
+    assert captured["kwargs"]["connect_args"] == {
+        "options": "-c default_transaction_read_only=on",
+        "sslmode": "require",
+        "sslrootcert": "/ca.pem",
+        "connect_timeout": 10,
+    }
+
+
+def test_connect_timeout_value(caplog):
+    """connect_timeout parses ints and digit strings; invalid values are ignored (#127)"""
+    assert sql_helper.connect_timeout_value(SqlCredentials()) is None
+    assert sql_helper.connect_timeout_value(SqlCredentials(connect_timeout="15")) == 15
+    assert sql_helper.connect_timeout_value(SqlCredentials(connect_timeout=10)) == 10
+    assert sql_helper.connect_timeout_value(SqlCredentials(connect_timeout=0)) is None
+    assert sql_helper.connect_timeout_value(SqlCredentials(connect_timeout=-3)) is None
+    with caplog.at_level(logging.WARNING, logger="test_sql_helper"):
+        assert (
+            sql_helper.connect_timeout_value(SqlCredentials(connect_timeout="soon"), LOGGER) is None
+        )
+    assert "connect_timeout" in caplog.text
+
+
+def test_get_engine_sqlite_ignores_tls(tmp_path):
+    """sqlite engine builds fine even when TLS keys are present (issue #127)"""
+    db_path = str(tmp_path / "x.db")
+    Path(db_path).touch()
+    credentials = SqlCredentials(
+        base=db_path, engine="sqlite", ssl_ca="/ca.pem", connect_timeout="5"
+    )
+    engine = make_helper(credentials).get_engine()
+    assert isinstance(engine, Engine)
+
+
 def test_get_engine_sqlite_file(tmp_path):
     """sqlite engine needs only the base file path; empty port must not kill it (#110)"""
     db_path = str(tmp_path / "x.db")

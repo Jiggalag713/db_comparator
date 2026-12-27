@@ -27,6 +27,47 @@ def _readonly_sqlite_connect(dbapi_connection, _connection_record) -> None:
         cursor.close()
 
 
+def connect_timeout_value(credentials, logger=None) -> int | None:
+    """Parses the optional connect_timeout into a positive int, None otherwise (issue #127).
+
+    The option only shortens the connect wait, so an invalid value is
+    ignored with a warning instead of disabling the comparison."""
+    raw = getattr(credentials, "connect_timeout", "")
+    if raw is None or raw == "":
+        return None
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        if raw > 0:
+            return raw
+    elif isinstance(raw, str) and raw.isdigit() and int(raw) > 0:
+        return int(raw)
+    if logger is not None:
+        logger.warning(f"Ignoring invalid connect_timeout value: {raw!r}")
+    return None
+
+
+def tls_connect_args(credentials, dialect: str, logger=None) -> dict:
+    """Builds optional TLS and connect-timeout connect_args (issue #127).
+
+    Postgres accepts libpq names (sslmode, sslrootcert); MySQL (PyMySQL)
+    verifies the server certificate against ssl_ca when one is provided.
+    Keys are optional: credentials without them produce an empty dict,
+    so existing configs keep working unchanged."""
+    args: dict = {}
+    if dialect.startswith("postgresql"):
+        if getattr(credentials, "sslmode", ""):
+            args["sslmode"] = credentials.sslmode
+        if getattr(credentials, "sslrootcert", ""):
+            args["sslrootcert"] = credentials.sslrootcert
+    elif dialect.startswith("mysql"):
+        if getattr(credentials, "ssl_ca", ""):
+            args["ssl_ca"] = credentials.ssl_ca
+            args["ssl_verify_cert"] = True
+    timeout = connect_timeout_value(credentials, logger)
+    if timeout is not None:
+        args["connect_timeout"] = timeout
+    return args
+
+
 class SqlAlchemyHelper:
     """Class implements work with SQL"""
 
@@ -75,7 +116,10 @@ class SqlAlchemyHelper:
                     port=port,
                     database=self.credentials.base,
                 ),
-                connect_args=_READONLY_CONNECT_ARGS.get(dialect, {}),
+                connect_args={
+                    **_READONLY_CONNECT_ARGS.get(dialect, {}),
+                    **tls_connect_args(self.credentials, dialect, self.logger),
+                },
             )
         if all(
             [
@@ -97,7 +141,10 @@ class SqlAlchemyHelper:
                     host=self.credentials.host,
                     port=port,
                 ),
-                connect_args=_READONLY_CONNECT_ARGS.get(dialect, {}),
+                connect_args={
+                    **_READONLY_CONNECT_ARGS.get(dialect, {}),
+                    **tls_connect_args(self.credentials, dialect, self.logger),
+                },
             )
         self.logger.debug("There is no some connection parameters, engine is not generated...")
         self.logger.debug(
@@ -202,8 +249,11 @@ class SqlAlchemyHelper:
 
 
 @dataclass
-class SqlCredentials:
-    """Class intended for storing SQL credentials"""
+class SqlCredentials:  # pylint: disable=too-many-instance-attributes
+    """Class intended for storing SQL credentials
+
+    A plain configuration holder: one attribute per optional connection
+    option (TLS keys, connect_timeout) keeps config keys self-describing."""
 
     host: str = ""
     port: str | int = ""
@@ -211,6 +261,12 @@ class SqlCredentials:
     password: str = ""
     base: str = ""
     engine: str = "mysql"
+    # Optional TLS and connect-timeout options (issue #127); empty values
+    # keep the connection strings exactly as they were before the feature.
+    sslmode: str = ""
+    sslrootcert: str = ""
+    ssl_ca: str = ""
+    connect_timeout: str | int = ""
 
 
 DIALECTS: Dict[str, str] = {

@@ -218,6 +218,68 @@ def test_attach_string_postgres():
     assert "user='u'" in attach
     assert "password='p\\'q'" in attach
     assert "dbname='db'" in attach
+    assert "sslmode" not in attach
+
+
+def test_attach_string_mysql_tls():
+    """mysql ssl_ca appends duckdb URI attributes with verify_ca (issue #127)"""
+    credentials = SimpleNamespace(
+        engine="mysql",
+        host="h",
+        port=3306,
+        user="u",
+        password="p",
+        base="db",
+        ssl_ca="/ca dir/server.pem",
+        connect_timeout="7",
+    )
+    attach = df_compare_helper.attach_string(credentials)
+    # connect_timeout is not rendered: the duckdb mysql extension has no
+    # connect-timeout URI attribute (SQLAlchemy engines apply it instead)
+    assert attach.endswith("?ssl-mode=verify_ca&ssl-ca=%2Fca%20dir%2Fserver.pem")
+    assert "connect-timeout" not in attach
+
+
+def test_attach_string_mysql_no_tls_keeps_plain_uri():
+    """Without TLS keys the URI stays exactly as before (issue #127)"""
+    credentials = SimpleNamespace(
+        engine="mysql", host="h", port=3306, user="u", password="p", base="db"
+    )
+    attach = df_compare_helper.attach_string(credentials)
+    assert attach == "mysql://u:p@h:3306/db"
+
+
+def test_attach_string_postgres_tls():
+    """Postgres sslmode/sslrootcert/connect_timeout join the libpq conninfo (issue #127)"""
+    credentials = SimpleNamespace(
+        engine="postgres",
+        host="h",
+        port=5432,
+        user="u",
+        password="p",
+        base="db",
+        sslmode="require",
+        sslrootcert="/ca.pem",
+        connect_timeout=10,
+    )
+    attach = df_compare_helper.attach_string(credentials)
+    assert "sslmode='require'" in attach
+    assert "sslrootcert='/ca.pem'" in attach
+    assert "connect_timeout='10'" in attach
+
+
+def test_attach_string_invalid_connect_timeout_skipped():
+    """A non-digit connect_timeout is ignored in ATTACH strings (issue #127)"""
+    credentials = SimpleNamespace(
+        engine="postgres",
+        host="h",
+        port=5432,
+        user="u",
+        password="p",
+        base="db",
+        connect_timeout="soon",
+    )
+    assert "connect_timeout" not in df_compare_helper.attach_string(credentials)
 
 
 def test_attach_string_unknown_engine():

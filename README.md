@@ -110,6 +110,41 @@ The e2e CI jobs prove this: `tests/integration/verify_readonly.py` attaches
 the fixture sqlite, mysql and postgres databases and fails the job unless
 every write attempt is rejected by the database itself.
 
+### TLS and connection timeouts
+
+Optional config keys per instance (`prod.*` / `test.*`). They are only
+rendered into the connection strings when set, so existing configs keep
+working unchanged:
+
+| Key | Engines | Meaning |
+| --- | --- | --- |
+| `sslmode` | postgres | libpq SSL mode: `disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full` |
+| `sslrootcert` | postgres | path to the trusted CA certificate file |
+| `ssl_ca` | mysql | path to the CA certificate file; enabling it turns on server certificate verification |
+| `connect_timeout` | mysql, postgres | connection timeout in seconds (integer); invalid values are ignored with a warning. Applies to the SQLAlchemy engines and to the postgres ATTACH string; the duckdb mysql extension has no connect-timeout option |
+
+Example:
+
+```json
+{
+  "prod.engine": "postgres",
+  "prod.host": "db.corp.example",
+  "prod.sslmode": "verify-full",
+  "prod.sslrootcert": "C:/certs/corp-ca.pem",
+  "prod.connect_timeout": 10,
+  "test.engine": "mysql",
+  "test.host": "mysql.corp.example",
+  "test.ssl_ca": "C:/certs/corp-ca.pem",
+  "test.connect_timeout": "10"
+}
+```
+
+The parameters reach both connection stacks: SQLAlchemy engines receive
+them as driver `connect_args` (PyMySQL also sets `ssl_verify_cert`), and
+DuckDB `ATTACH` strings carry libpq parameters (`sslmode='...'`,
+`sslrootcert='...'`, `connect_timeout='...'`) for postgres and URI
+attributes (`ssl-mode=verify_ca&ssl-ca=...&connect-timeout=...`) for mysql.
+
 ### Keeping passwords out of config files
 
 Passwords never need to be stored as plaintext in a JSON config:

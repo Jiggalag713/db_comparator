@@ -38,6 +38,10 @@ def test_prod_host_properties_to_json(variables):
         "prod.password": raw.get("prod.password"),
         "prod.base": raw.get("prod.base"),
         "prod.engine": raw.get("prod.engine"),
+        "prod.sslmode": raw.get("prod.sslmode"),
+        "prod.sslrootcert": raw.get("prod.sslrootcert"),
+        "prod.ssl_ca": raw.get("prod.ssl_ca"),
+        "prod.connect_timeout": raw.get("prod.connect_timeout"),
     }
     assert actual == expected, get_error_text(actual, expected)
 
@@ -53,6 +57,10 @@ def test_test_host_properties_to_json(variables):
         "test.password": raw.get("test.password"),
         "test.base": raw.get("test.base"),
         "test.engine": raw.get("test.engine"),
+        "test.sslmode": raw.get("test.sslmode"),
+        "test.sslrootcert": raw.get("test.sslrootcert"),
+        "test.ssl_ca": raw.get("test.ssl_ca"),
+        "test.connect_timeout": raw.get("test.connect_timeout"),
     }
     assert actual == expected, get_error_text(actual, expected)
 
@@ -137,6 +145,23 @@ def test_keys_round_trip(fresh_variables):
     assert restored.default_values.keys == {"orders": ["order_id"], "default": ["id"]}
     config_serialization.deserialize_config(restored, {"keys": "nope"})
     assert restored.default_values.keys == {"orders": ["order_id"], "default": ["id"]}
+
+
+def test_tls_credentials_round_trip(fresh_variables):
+    """TLS options survive save→deserialize→save on both instances (#127)"""
+    fresh_variables.sql_variables.prod.credentials.sslmode = "require"
+    fresh_variables.sql_variables.prod.credentials.sslrootcert = "C:/ca/prod.pem"
+    fresh_variables.sql_variables.prod.credentials.connect_timeout = 10
+    fresh_variables.sql_variables.test.credentials.ssl_ca = "C:/ca/test.pem"
+    saved = config_serialization.save_configuration(fresh_variables)
+    restored = fresh_variables.__class__()
+    config_serialization.deserialize_config(restored, saved)
+    actual = config_serialization.save_configuration(restored)
+    assert actual == saved, get_error_text(actual, saved)
+    assert restored.sql_variables.prod.credentials.sslmode == "require"
+    assert restored.sql_variables.prod.credentials.sslrootcert == "C:/ca/prod.pem"
+    assert restored.sql_variables.prod.credentials.connect_timeout == 10
+    assert restored.sql_variables.test.credentials.ssl_ca == "C:/ca/test.pem"
 
 
 def test_report_template_round_trip(fresh_variables):
