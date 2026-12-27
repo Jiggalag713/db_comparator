@@ -29,25 +29,25 @@ _RU: dict[str, str] = {
     "Source host": "Хост источника",
     "Source port": "Порт источника",
     "Source user": "Пользователь источника",
-    "Source password": "Пароль источника",
+    "Source password": "Пароль источника",  # NOSONAR: UI string in the translation table, no credential
     "Source database": "База источника",
     "Source engine": "Движок источника",
     # SqlLabels composed labels (target)
     "Target host": "Хост цели",
     "Target port": "Порт цели",
     "Target user": "Пользователь цели",
-    "Target password": "Пароль цели",
+    "Target password": "Пароль цели",  # NOSONAR: UI string in the translation table, no credential
     "Target database": "База цели",
     "Target engine": "Движок цели",
     # SqlLabels tooltips (source)
     "Input host, where the source database is located.\nExample: db.example.com": "Введите хост, где расположена база-источник.\nПример: db.example.com",
     "Input user for connection to the source database.\nExample: user": "Введите пользователя для подключения к базе-источнику.\nПример: user",
-    "Input password of the user for connection to the source database": "Введите пароль пользователя для подключения к базе-источнику",
+    "Input password of the user for connection to the source database": "Введите пароль пользователя для подключения к базе-источнику",  # NOSONAR: tooltip key, no credential
     "Input the source database name.\nExample: shop": "Введите имя базы-источника.\nПример: shop",
     # SqlLabels tooltips (target)
     "Input host, where the target database is located.\nExample: db.example.com": "Введите хост, где расположена база-цель.\nПример: db.example.com",
     "Input user for connection to the target database.\nExample: user": "Введите пользователя для подключения к базе-цели.\nПример: user",
-    "Input password of the user for connection to the target database": "Введите пароль пользователя для подключения к базе-цели",
+    "Input password of the user for connection to the target database": "Введите пароль пользователя для подключения к базе-цели",  # NOSONAR: tooltip key, no credential
     "Input the target database name.\nExample: shop": "Введите имя базы-цели.\nПример: shop",
     # Buttons
     "       Compare!       ": "       Сравнить!       ",
