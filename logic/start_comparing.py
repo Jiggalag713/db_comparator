@@ -324,11 +324,22 @@ def make_csv_exporter(variables):
 
 
 def _as_int(value):
-    """Coerces a config constant to int; missing or unparseable values give None"""
+    """Coerces a config constant to int; missing or unparseable values give None.
+
+    Float-like strings are accepted when they are whole ('1.0' -> 1) and
+    rejected otherwise ('1.5' -> None), so a fractional batch size never
+    silently disables the setting."""
+    if value is None:
+        return None
     try:
-        return int(value) if value is not None else None
+        return int(value)
+    except (TypeError, ValueError):
+        pass
+    try:
+        parsed = float(value)
     except (TypeError, ValueError):
         return None
+    return int(parsed) if parsed.is_integer() else None
 
 
 def check_table_data(table, tables, variables, progress_window, errors) -> int:

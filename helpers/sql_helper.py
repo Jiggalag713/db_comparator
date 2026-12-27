@@ -2,6 +2,7 @@
 
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 from typing import List, Dict
 import sqlalchemy
 from sqlalchemy import create_engine, exc, text
@@ -93,6 +94,14 @@ class SqlAlchemyHelper:
         if not self.credentials.base:
             self.logger.error(
                 "SQLite engine requires base to hold the database file path, "
+                "engine is not generated..."
+            )
+            return None
+        if not Path(self.credentials.base).is_file():
+            # sqlite would silently create an empty database on connect, so
+            # a typo in the path would produce a fake 'identical' comparison.
+            self.logger.error(
+                f"SQLite database file {self.credentials.base} does not exist, "
                 "engine is not generated..."
             )
             return None

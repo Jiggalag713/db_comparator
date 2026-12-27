@@ -8,6 +8,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 from logic.start_comparing import (
+    _as_int,
     build_index_rows,
     check_table_data,
     check_table_metadata,
@@ -536,3 +537,13 @@ def test_data_constants_coerced_from_config_strings(tmp_path):
     assert not summary["errors"]
     assert kwargs_record["batch_size"] == 2
     assert kwargs_record["timeout_seconds"] == 10000 * 60
+
+
+def test_as_int_accepts_float_strings():
+    """_as_int coerces whole float strings and rejects fractional ones (#110 review)"""
+    assert _as_int("2") == 2
+    assert _as_int("1.0") == 1
+    assert _as_int(3) == 3
+    assert _as_int(None) is None
+    assert _as_int("1.5") is None
+    assert _as_int("abc") is None

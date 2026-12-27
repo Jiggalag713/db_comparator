@@ -113,6 +113,7 @@ jobs:
     # scenario needs only duckdb and SQLAlchemy on top of the standard library.
     - name: Install dependencies
       run: |
+        # Versions pinned to poetry.lock (update together with dependencies)
         pip install --only-binary :all: duckdb==1.5.6 SQLAlchemy==2.0.51 jinja2==3.1.6
     - name: Create sqlite fixtures and config
       run: |
