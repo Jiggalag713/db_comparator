@@ -24,4 +24,8 @@ RUN useradd --create-home appuser && \
 
 USER appuser
 
-CMD ["python3", "headless.py", "--config", "./resources/properties/integration_tests"]
+# Headless CLI as the image entrypoint (issue #112): `docker run image
+# --config /db_comparator/config.json` just works, extra args override
+# the CMD. The compose services keep the default config arguments.
+ENTRYPOINT ["python3", "headless.py"]
+CMD ["--config", "./resources/properties/integration_tests"]
