@@ -231,9 +231,10 @@ def _sqlite_trigger_parts(sql: str) -> tuple[str, str, str]:
         begin = body.upper().find("BEGIN")
         if begin >= 0:
             statement = body[begin + len("BEGIN") :].strip()
-            # Drop the trigger-closing END (and trailing semicolon); nested
-            # BEGIN...END blocks inside the body keep their inner ENDs.
-            statement = re.sub(r"\bEND\s*;?\s*$", "", statement, flags=re.IGNORECASE).strip()
+            # Drop the trigger-closing END and any trailing semicolons or
+            # whitespace; nested BEGIN...END blocks inside the body keep
+            # their inner ENDs. Single char class: no backtracking (S8786).
+            statement = re.sub(r"\bEND[;\s]*$", "", statement, flags=re.IGNORECASE).strip()
     return timing, event, statement
 
 
