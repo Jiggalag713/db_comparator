@@ -6,6 +6,8 @@
 
 Application for comparing MySQL and PostgreSQL databases and viewing differences.
 
+Release history and notable changes are documented in [CHANGELOG.md](CHANGELOG.md).
+
 - Schema comparison via `information_schema` (configurable column set).
 - Data comparison via [duckdb](https://duckdb.org) — symmetric row diff (`EXCEPT`-based, `NULL`-safe, spill-to-disk for large tables).
 - HTML report per table (Jinja2, autoescaped) + `summary.json` with per-table diff row counts.
