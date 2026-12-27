@@ -147,6 +147,7 @@ _RU: dict[str, str] = {
     "If amount of different records more than this threshold, another unique \n records will not be stored in result file": "Если число различных записей больше этого порога, прочие уникальные \n записи не будут сохранены в файл результатов",
     "&File": "&Файл",
     "&Open Recent": "&Открыть недавние",
+    "&Language": "&Язык",
 }
 
 

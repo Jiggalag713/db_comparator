@@ -80,6 +80,9 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
         self.compare_action: QAction | None = None
         self.save_action: QAction | None = None
         self.exit_action: QAction | None = None
+        self.language_menu: QMenu | Any | None = None
+        self.lang_en_action: QAction | None = None
+        self.lang_ru_action: QAction | None = None
         self.menu: QMenu | Any | None = self.get_menu()
         self.add_connects(table_calculation)
 
@@ -144,6 +147,7 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
                 self.rebuild_recent_menu()
                 file_menu.addAction(save_action)
                 file_menu.addAction(compare_action)
+                self.add_language_menu(file_menu)
                 file_menu.addAction(exit_action)
             self.open_action = open_action
             self.compare_action = compare_action
@@ -151,6 +155,49 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
             self.exit_action = exit_action
             return file_menu
         return None
+
+    def add_language_menu(self, file_menu: QMenu) -> None:
+        """Adds the File → Language submenu; language names stay native (#142)"""
+        self.language_menu = file_menu.addMenu(tr("&Language"))
+        if self.language_menu:
+            en_action = QAction("English", self.main_window)
+            en_action.setCheckable(True)
+            en_action.triggered.connect(lambda: self.apply_language("en"))
+            ru_action = QAction("Русский", self.main_window)
+            ru_action.setCheckable(True)
+            ru_action.triggered.connect(lambda: self.apply_language("ru"))
+            self.language_menu.addAction(en_action)
+            self.language_menu.addAction(ru_action)
+            self.lang_en_action = en_action
+            self.lang_ru_action = ru_action
+            self.sync_language_actions()
+
+    def sync_language_actions(self) -> None:
+        """Keeps the Language menu checkmarks in sync with the active language"""
+        current = localization.current_language()
+        if self.lang_en_action is not None:
+            self.lang_en_action.setChecked(current == "en")
+        if self.lang_ru_action is not None:
+            self.lang_ru_action.setChecked(current == "ru")
+
+    def apply_language(self, lang: str) -> None:
+        """Switches the UI language from the menu or a loaded configuration
+        and stores the choice in default_values (issue #142)"""
+        if localization.current_language() != lang:
+            localization.set_language(lang)
+            self.main_window.variables.default_values.language = lang
+            ui = self.main_window.configuration.ui_elements
+            ui.labels.retranslate()
+            ui.buttons.retranslate()
+            ui.line_edits.retranslate()
+            ui.retranslate()
+            # The advanced settings window is a singleton created at startup,
+            # so it needs an explicit retranslation too (issue #142 review).
+            advanced = self.main_window.advanced_settings
+            advanced.setWindowTitle(tr("Advanced settings"))
+            advanced.main_ui.retranslate()
+            self.retranslate_ui()
+        self.sync_language_actions()
 
     def retranslate_ui(self) -> None:
         """Re-sets menu texts after a language switch (issue #142)"""
@@ -171,6 +218,7 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
         if self.recent_menu is not None:
             self.recent_menu.setTitle(tr("&Open Recent"))
         self.rebuild_recent_menu()
+        self.sync_language_actions()
 
     @staticmethod
     def get_state(checkbox: Any | None) -> bool:
@@ -220,20 +268,7 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
     def apply_config_file(self) -> None:
         """Refreshes widgets from internal values and checks both connections"""
         self.main_window.configuration.load_from_internal()
-        lang = self.main_window.variables.default_values.language
-        if localization.current_language() != lang:
-            localization.set_language(lang)
-            ui = self.main_window.configuration.ui_elements
-            ui.labels.retranslate()
-            ui.buttons.retranslate()
-            ui.line_edits.retranslate()
-            ui.retranslate()
-            self.retranslate_ui()
-            # The advanced settings window is a singleton created at startup,
-            # so it needs an explicit retranslation too (issue #142 review).
-            advanced = self.main_window.advanced_settings
-            advanced.setWindowTitle(tr("Advanced settings"))
-            advanced.main_ui.retranslate()
+        self.apply_language(self.main_window.variables.default_values.language)
         common = self.logic
         common.check_host(True, self.main_window.variables.sql_variables.prod)
         common.check_host(False, self.main_window.variables.sql_variables.test)

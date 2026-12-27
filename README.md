@@ -278,6 +278,9 @@ tooltips) is localized through the `language` config key:
 ```
 
 - supported values are `en` (English, the default) and `ru` (Russian);
+- the language can be switched at runtime via **File → Language**
+  (English / Русский); the choice is stored in the configuration and is
+  saved into config files with **File → Save**;
 - an absent or unknown value keeps English, so pre-#142 configs run
   unchanged;
 - on a fresh start the UI is English; the language saved in a configuration
