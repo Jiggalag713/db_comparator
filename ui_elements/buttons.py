@@ -11,8 +11,8 @@ class Buttons:  # pylint: disable=too-few-public-methods
         self.btn_set_configuration.setEnabled(False)
         self.btn_clear_all = QPushButton("Clear all")
         self.btn_advanced = QPushButton("Advanced")
-        self.btn_check_prod = QPushButton("Check prod")
-        self.btn_check_test = QPushButton("Check test")
+        self.btn_check_prod = QPushButton("Check source")
+        self.btn_check_test = QPushButton("Check target")
         self.set_tooltips()
 
     def set_tooltips(self) -> None:
