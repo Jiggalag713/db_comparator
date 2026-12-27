@@ -4,8 +4,13 @@ import csv
 
 import logging
 import os
+from pathlib import Path
+
+import pytest
 
 from helpers.helper import (
+    REPORT_TEMPLATE,
+    load_report_template,
     safe_file_stem,
     write_index_report,
     write_inventory_report,
@@ -255,3 +260,50 @@ def test_write_index_report_schema_not_checked(tmp_path):
     assert "Schema checking</th><td>disabled</td>" in content
     assert '<a href="data/second.html">data</a>' in content
     assert 'href="metadata/' not in content
+
+
+def test_write_to_file_uses_custom_template(tmp_path):
+    """A preloaded custom template replaces the built-in one (issue #111)"""
+    template_path = tmp_path / "custom.tpl"
+    template_path.write_text("<p>{{ table }}:{{ rows|length }}</p>", encoding="utf-8")
+    template = load_report_template(str(template_path), LOGGER)
+    result_file = write_to_file((["id"], [(1,)]), "t", f"{tmp_path}{os.sep}", LOGGER, template)
+    assert result_file is not None
+    content = Path(result_file).read_text(encoding="utf-8")
+    assert content == "<p>t:1</p>"
+
+
+def test_load_report_template_builtin_fallback():
+    """Empty and None paths return the built-in template"""
+    assert load_report_template(None, LOGGER) is REPORT_TEMPLATE
+    assert load_report_template("", LOGGER) is REPORT_TEMPLATE
+
+
+def test_load_report_template_missing_file(tmp_path):
+    """A missing template file raises a clear ValueError"""
+    with pytest.raises(ValueError, match="could not be read"):
+        load_report_template(str(tmp_path / "missing.tpl"), LOGGER)
+
+
+def test_load_report_template_invalid_syntax(tmp_path):
+    """A template with broken jinja2 syntax raises a clear ValueError"""
+    bad = tmp_path / "bad.tpl"
+    bad.write_text("{% if %}", encoding="utf-8")
+    with pytest.raises(ValueError, match="syntax"):
+        load_report_template(str(bad), LOGGER)
+
+
+def test_load_report_template_undefined_variable(tmp_path):
+    """A typo in a template variable name raises a clear ValueError (#111 review)"""
+    typo = tmp_path / "typo.tpl"
+    typo.write_text("<p>{{ tablee }}</p>", encoding="utf-8")
+    with pytest.raises(ValueError, match="undefined variable"):
+        load_report_template(str(typo), LOGGER)
+
+
+def test_load_report_template_not_utf8(tmp_path):
+    """A non-UTF-8 template file raises a clear ValueError"""
+    binary = tmp_path / "binary.tpl"
+    binary.write_bytes(b"\xff\xfe\x00binary")
+    with pytest.raises(ValueError, match="UTF-8"):
+        load_report_template(str(binary), LOGGER)

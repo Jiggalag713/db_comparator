@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import quote
 
 from helpers.helper import (
+    load_report_template,
     safe_file_stem,
     write_index_report,
     write_inventory_report,
@@ -177,6 +178,25 @@ def start(variables, progress_window=None) -> dict:
     check_schema = variables.default_values.checks_customization.get("check_schema")
     fail_fast = variables.default_values.checks_customization.get("fail_fast")
     errors: dict = {}
+    try:
+        variables.default_values.report_template_rendered = load_report_template(
+            getattr(variables.default_values, "report_template", None), logger
+        )
+    except ValueError as err:
+        logger.error("Comparing aborted: %s", err)
+        errors["report_template"] = str(err)
+        return {
+            "tables": {
+                table: {"schema_diff_rows": None, "data_diff_rows": None} for table in tables
+            },
+            "errors": errors,
+            "inventory": {
+                "missing_in_prod": [],
+                "missing_in_test": [],
+                "skipped_with_reason": {},
+                "structure_drift": {},
+            },
+        }
     if check_schema:
         metadata_comparing_time, schema_counts, schema_errors = check_tables_metadata(
             variables, tables, progress_window, fail_fast
@@ -404,9 +424,33 @@ def process_table(
         logger.exception("Comparing of table %s failed", table)
         failure = f"{type(err).__name__}: {err}"
         result = ([], [])
-    report_path = write_to_file(result, table, directory, logger)
+    report_path = write_to_file(
+        result,
+        table,
+        directory,
+        logger,
+        getattr(variables.default_values, "report_template_rendered", None),
+    )
     if csv_writer is not None:
         csv_writer(result, table)
+    completed = _report_table_progress(
+        progress_window, tables, table, failure, report_path, progress_setter, label_setter
+    )
+    logger.info(f"Checked table {table}, {completed}% of total tables")
+    return len(result[1]), failure
+
+
+def _report_table_progress(
+    progress_window,
+    tables,
+    table,
+    failure,
+    report_path,
+    progress_setter,
+    label_setter,
+) -> int:
+    """Updates the progress window for one table; returns the percent done."""
+    # pylint: disable=too-many-arguments,too-many-positional-arguments
     completed = completed_percent(tables, table)
     if progress_window is not None:
         progress_setter(completed)
@@ -417,8 +461,7 @@ def process_table(
         )
         if report_path is not None:
             publish_result_link(progress_window, report_path)
-    logger.info(f"Checked table {table}, {completed}% of total tables")
-    return len(result[1]), failure
+    return completed
 
 
 def completed_percent(tables, table) -> int:
