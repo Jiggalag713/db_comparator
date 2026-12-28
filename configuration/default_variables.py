@@ -25,6 +25,8 @@ class DefaultValues:  # pylint: disable=too-many-instance-attributes
             "table_timeout": 5,
             "strings_amount": 1000,
             "workers": 1,
+            # Max rows written to one CSV export; 0 = unlimited (issue #132)
+            "csv_max_rows": 0,
         }
         self.schema_columns: List[str] = []
         self.language = "en"

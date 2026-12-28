@@ -91,6 +91,7 @@ def variables_to_json(variables: Variables) -> Dict:
                 "strings_amount": default_values.constants.get("strings_amount"),
                 "table_timeout": default_values.constants.get("table_timeout"),
                 "workers": default_values.constants.get("workers"),
+                "csv_max_rows": default_values.constants.get("csv_max_rows"),
                 "schema_columns": default_values.selected_schema_columns,
                 "keys": default_values.keys,
                 "watermarks": default_values.watermarks,
@@ -124,6 +125,7 @@ CONSTANT_KEYS = frozenset(
         "strings_amount",
         "table_timeout",
         "workers",
+        "csv_max_rows",
     }
 )
 TABLE_KEYS = frozenset({"included", "excluded", "included_tables", "excluded_tables"})

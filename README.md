@@ -102,6 +102,14 @@ Negative numbers and `+`-prefixed strings are written unchanged; note that
 the apostrophe is an Excel UI convention — tools like pandas see it as part
 of the value.
 
+The `csv_max_rows` constant caps the CSV size on giant diffs (issue #132):
+when a table has more differing rows than the limit, only the first
+`csv_max_rows` rows are written and the file ends with a marker row
+(`Truncated: showing first N of M differing rows`), the same note appears
+next to the csv link on the summary page and as the `csv_truncated` flag in
+`summary.json` — `data_diff_rows` always keeps the true diff size. The
+default `0` (or an absent/invalid value) keeps the export unlimited.
+
 The configuration file is a JSON with `prod.*` and `test.*` sections
 (`host`, `port`, `user`, `password`, `base`) plus comparison settings.
 See example configs in `resources/properties/integration_tests`
