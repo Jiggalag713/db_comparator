@@ -5,8 +5,7 @@ import getpass
 import json
 import sys
 from pathlib import Path
-from xml.etree.ElementTree import Element, SubElement
-from xml.etree.ElementTree import ElementTree
+from xml.etree.ElementTree import Element, SubElement, ElementTree
 
 from configuration.variables import Variables
 from logic.start_comparing import start, write_summary
@@ -102,12 +101,20 @@ def resolve_exit_code(args, summary) -> int:
     return 0
 
 
+def _xml_safe(value) -> str:
+    """Strips control characters ElementTree cannot put into well-formed
+    XML, so the report stays parseable for CI systems (issue #134)"""
+    return "".join(char for char in str(value) if char in "\t\n\r" or ord(char) >= 0x20)
+
+
 def _table_testcase(table, counts, errors, kind, key):
     """Builds one table testcase: failure on differences or a per-table
-    error, skipped when the check did not run (issue #134)"""
-    case = Element("testcase", {"name": kind, "classname": f"db_comparator.{table}"})
+    error, skipped when the check did not run (issue #134).
+    The summary errors do not distinguish which check failed, so a
+    per-table error fails both the schema and the data testcase."""
+    case = Element("testcase", {"name": kind, "classname": f"db_comparator.{_xml_safe(table)}"})
     if table in errors:
-        SubElement(case, "failure", {"message": str(errors[table])})
+        SubElement(case, "failure", {"message": _xml_safe(errors[table])})
     elif counts.get(key) is None:
         SubElement(case, "skipped")
     elif counts.get(key):
@@ -119,34 +126,68 @@ def _table_testcase(table, counts, errors, kind, key):
 
 def _leftover_suite(root, tables, errors):
     """Adds one `db_comparator` testsuite with a failed testcase per error
-    that is not bound to a compared table (run-level failures, issue #134)"""
+    that is not bound to a compared table (run-level failures, issue #134).
+    Returns the (tests, failures) contributed to the totals."""
     leftover = {name: message for name, message in errors.items() if name not in tables}
     if not leftover:
-        return
+        return 0, 0
     suite = SubElement(
         root,
         "testsuite",
         {"name": "db_comparator", "tests": str(len(leftover)), "failures": str(len(leftover))},
     )
     for name in sorted(leftover):
-        case = SubElement(suite, "testcase", {"name": str(name)})
-        SubElement(case, "failure", {"message": str(leftover[name])})
+        case = SubElement(suite, "testcase", {"name": _xml_safe(name)})
+        SubElement(case, "failure", {"message": _xml_safe(leftover[name])})
+    return len(leftover), len(leftover)
 
 
-def write_junit_report(summary, junit_path, logger) -> None:
+def _inventory_suite(root, summary):
+    """Adds a `db_comparator.inventory` testsuite when the summary carries
+    the inventory: each missing-tables list becomes a testcase that fails
+    on the tables absent on one side (issue #134). Returns the
+    (tests, failures) contributed to the totals."""
+    inventory = summary.get("inventory")
+    if not inventory:
+        return 0, 0
+    suite = SubElement(
+        root,
+        "testsuite",
+        {"name": "db_comparator.inventory", "tests": "2", "failures": "0"},
+    )
+    failures = 0
+    for kind in ("missing_in_prod", "missing_in_test"):
+        missing = inventory.get(kind) or []
+        case = SubElement(suite, "testcase", {"name": kind, "classname": "db_comparator.inventory"})
+        if missing:
+            failures += 1
+            SubElement(
+                case,
+                "failure",
+                {"message": _xml_safe(f"Tables {kind.replace('_', ' ')}: {', '.join(missing)}")},
+            )
+    suite.set("failures", str(failures))
+    return 2, failures
+
+
+def write_junit_report(summary, junit_path, logger) -> None:  # pylint: disable=too-many-locals
     """Writes a JUnit XML report for CI dashboards (issue #134).
 
     Every compared table becomes a testsuite with two testcases (schema,
     data): differences and per-table errors are reported as failures,
-    checks that did not run as skipped. Errors not bound to a table
-    (connection, configuration, per-table errors for tables that never
-    entered the summary) become failures of a single `db_comparator`
-    testsuite. A write failure is logged and does not affect the run."""
+    checks that did not run as skipped. Missing-table inventories and
+    errors not bound to a table (connection, configuration, per-table
+    errors for tables that never entered the summary) become failures of
+    `db_comparator.inventory` and `db_comparator` suites. A write failure
+    is logged and does not affect the run."""
     if not junit_path:
+        if junit_path == "":
+            logger.warning("Empty --junit-out path, JUnit XML report is not written")
         return
     tables = summary.get("tables") or {}
     errors = summary.get("errors") or {}
     root = Element("testsuites", {"name": "db_comparator"})
+    total_tests = total_failures = 0
     for table in sorted(tables):
         counts = tables.get(table) or {}
         cases = [
@@ -157,11 +198,20 @@ def write_junit_report(summary, junit_path, logger) -> None:
         suite = SubElement(
             root,
             "testsuite",
-            {"name": table, "tests": str(len(cases)), "failures": str(failures)},
+            {"name": _xml_safe(table), "tests": str(len(cases)), "failures": str(failures)},
         )
         for case in cases:
             suite.append(case)
-    _leftover_suite(root, tables, errors)
+        total_tests += len(cases)
+        total_failures += failures
+    suite_tests, suite_failures = _leftover_suite(root, tables, errors)
+    total_tests += suite_tests
+    total_failures += suite_failures
+    suite_tests, suite_failures = _inventory_suite(root, summary)
+    total_tests += suite_tests
+    total_failures += suite_failures
+    root.set("tests", str(total_tests))
+    root.set("failures", str(total_failures))
     try:
         ElementTree(root).write(junit_path, encoding="utf-8", xml_declaration=True)
         logger.info("JUnit XML report saved to %s", junit_path)
@@ -185,7 +235,8 @@ def main() -> int:
     console_logger = common_variables.system_config.logger
 
     def persist(summary_to_store) -> None:
-        """Writes summary.json and, when requested, the JUnit XML report"""
+        """Writes summary.json and, when requested, the JUnit XML
+        report (issue #134)"""
         write_summary(common_variables, summary_to_store)
         write_junit_report(summary_to_store, args.junit_out, console_logger)
 

@@ -374,6 +374,10 @@ def test_junit_report_failures_and_skipped(tmp_path):
         xml_element(root, "testsuite[@name='broken']"), "testcase[@name='data']"
     )
     assert xml_element(broken_data, "failure").get("message") == "duckdb.Error: attach failed"
+    assert diff_suite.get("tests") == "2"
+    assert diff_suite.get("failures") == "1"
+    assert root.get("tests") == "4"
+    assert root.get("failures") == "3"
 
 
 def test_junit_report_run_level_errors(tmp_path):
@@ -404,6 +408,56 @@ def test_junit_report_leftover_error_becomes_failure(tmp_path):
     assert xml_element(case, "failure").get("message") == "TimeoutError: too slow"
 
 
+def test_junit_report_empty_summary_is_valid(tmp_path):
+    """An empty summary produces a valid report with zero totals (#134)"""
+    path = tmp_path / "junit.xml"
+    headless.write_junit_report({"tables": {}, "errors": {}}, str(path), LOGGER)
+    root = ElementTree.parse(path).getroot()
+    assert root.tag == "testsuites"
+    assert root.get("tests") == "0"
+    assert root.get("failures") == "0"
+    assert root.find("testsuite") is None
+
+
+def test_junit_report_inventory_missing_tables(tmp_path):
+    """Tables absent on one side fail the inventory testcases (#134)"""
+    path = tmp_path / "junit.xml"
+    summary = {
+        "tables": {"first": {"schema_diff_rows": 0, "data_diff_rows": 0}},
+        "errors": {},
+        "inventory": {"missing_in_prod": ["ghost"], "missing_in_test": []},
+    }
+    headless.write_junit_report(summary, str(path), LOGGER)
+    root = ElementTree.parse(path).getroot()
+    suite = xml_element(root, "testsuite[@name='db_comparator.inventory']")
+    assert suite.get("tests") == "2"
+    assert suite.get("failures") == "1"
+    failed = xml_element(suite, "testcase[@name='missing_in_prod']")
+    assert "ghost" in xml_element(failed, "failure").get("message")
+    passing = xml_element(suite, "testcase[@name='missing_in_test']")
+    assert passing.find("failure") is None
+    assert root.get("failures") == "1"
+
+
+def test_junit_report_strips_control_characters(tmp_path):
+    """Control characters in names and messages cannot corrupt the XML (#134)"""
+    path = tmp_path / "junit.xml"
+    summary = {
+        "tables": {"bad\x01name": {"schema_diff_rows": 0, "data_diff_rows": 1}},
+        "errors": {"note\x02": "boom\x03"},
+    }
+    headless.write_junit_report(summary, str(path), LOGGER)
+    root = ElementTree.parse(path).getroot()
+    suite = xml_element(root, "testsuite")
+    assert suite.get("name") == "badname"
+    case = xml_element(suite, "testcase[@name='data']")
+    assert xml_element(case, "failure").get("message") == "data check failed: 1 differing rows"
+    leftover = xml_element(root, "testsuite[@name='db_comparator']")
+    run_case = xml_element(leftover, "testcase")
+    assert run_case.get("name") == "note"
+    assert xml_element(run_case, "failure").get("message") == "boom"
+
+
 def test_junit_report_write_failure_logged(tmp_path, caplog):
     """Unwritable junit path is logged, not raised"""
     with caplog.at_level(logging.ERROR):
@@ -411,9 +465,12 @@ def test_junit_report_write_failure_logged(tmp_path, caplog):
     assert "Could not write JUnit XML report" in caplog.text
 
 
-def test_junit_report_skipped_without_flag():
-    """Empty junit_path writes nothing"""
+def test_junit_report_skipped_without_flag(caplog):
+    """Empty junit_path writes nothing; an explicit empty path warns"""
     headless.write_junit_report({"tables": {}, "errors": {}}, None, LOGGER)
+    with caplog.at_level(logging.WARNING):
+        headless.write_junit_report({"tables": {}, "errors": {}}, "", LOGGER)
+    assert "Empty --junit-out path" in caplog.text
 
 
 def test_main_writes_junit_report(tmp_path, monkeypatch):
