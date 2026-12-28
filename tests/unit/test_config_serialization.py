@@ -241,6 +241,7 @@ def test_language_defaults_on_legacy_config(fresh_variables):
     """Configs saved before #142 lack the language key; default 'en' survives"""
     config_serialization.deserialize_config(fresh_variables, {})
     assert fresh_variables.default_values.language == "en"
+    assert config_serialization.deserialize_config(fresh_variables, {}) == []
 
 
 def test_language_invalid_value_ignored(fresh_variables):
@@ -263,6 +264,25 @@ def test_unknown_keys_reported_and_logged(fresh_variables, caplog):
     assert fresh_variables.default_values.checks_customization.get("check_schema") is True
 
 
+def test_schema_columns_extra_is_unknown_and_not_applied(fresh_variables):
+    """Only the exact schema_columns key is recognized; look-alikes are
+    reported as unknown and must not overwrite the stored columns (#133)"""
+    fresh_variables.default_values.selected_schema_columns = ["COLUMN_NAME"]
+    unknown = config_serialization.deserialize_config(
+        fresh_variables, {"schema_columns_extra": ["X"]}
+    )
+    assert unknown == ["schema_columns_extra"]
+    assert fresh_variables.default_values.selected_schema_columns == ["COLUMN_NAME"]
+
+
+def test_config_of_only_unknown_keys_applies_nothing(fresh_variables):
+    """A config with no recognized keys reports them and applies nothing (#133)"""
+    before = config_serialization.save_configuration(fresh_variables)
+    unknown = config_serialization.deserialize_config(fresh_variables, {"unknown_only": 1})
+    assert unknown == ["unknown_only"]
+    assert config_serialization.save_configuration(fresh_variables) == before
+
+
 def test_every_known_key_family_is_recognized(fresh_variables):
     """A config using every documented key family produces no unknown keys (#133)"""
     config = {
@@ -283,6 +303,12 @@ def test_every_known_key_family_is_recognized(fresh_variables):
         "excluded_columns": ["c.col"],
         "prod.host": "h1",
         "test.port": 5432,
+        # legacy constants (#103) and TLS keys must be recognized too
+        "depth_report_check": 7,
+        "retry_attempts": 5,
+        "strings_amount": 1000,
+        "prod.sslmode": "require",
+        "test.connect_timeout": 10,
     }
     assert config_serialization.deserialize_config(fresh_variables, config) == []
     assert fresh_variables.sql_variables.prod.credentials.host == "h1"
@@ -294,11 +320,19 @@ def test_readme_config_reference_covers_keys():
     text = readme.read_text(encoding="utf-8")
     marker = "### Configuration reference"
     assert marker in text, "README must contain a Configuration reference section"
-    section = text.split(marker, 1)[1].split("\n## ", 1)[0]
+    section = text.split(marker, 1)[1].split("\n### ", 1)[0]
     for key in (
         "prod.host",
+        "prod.port",
+        "prod.user",
+        "prod.base",
         "prod.engine",
+        "prod.sslmode",
+        "prod.sslrootcert",
+        "prod.ssl_ca",
         "test.connect_timeout",
+        "included",
+        "excluded",
         "included_tables",
         "excluded_tables",
         "excluded_columns",

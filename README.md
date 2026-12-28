@@ -124,29 +124,29 @@ Connection settings (both `prod.*` and `test.*`):
 
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `prod.host` / `test.host` | string | empty | server host; for SQLite — path to the database file |
+| `prod.host` / `test.host` | string | empty | server host |
 | `prod.port` / `test.port` | integer | engine default | server port |
 | `prod.user` / `test.user` | string | empty | login; can be kept out of the file (see below) |
 | `prod.password` / `test.password` | string | empty | password; can be kept out of the file (see below) |
-| `prod.base` / `test.base` | string | empty | database name |
+| `prod.base` / `test.base` | string | empty | database name; for SQLite — path to the database file |
 | `prod.engine` / `test.engine` | string | empty | `mysql`, `postgres` or `sqlite` |
 | `prod.sslmode` / `test.sslmode` | string | empty | **postgres only**: `disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full` |
 | `prod.sslrootcert` / `test.sslrootcert` | string | empty | **postgres only**: path to the CA certificate |
 | `prod.ssl_ca` / `test.ssl_ca` | string | empty | **mysql only**: path to the CA certificate |
-| `prod.connect_timeout` / `test.connect_timeout` | integer | engine default | **postgres/mysql**: connection timeout, seconds |
+| `prod.connect_timeout` / `test.connect_timeout` | integer | engine default | **postgres/mysql**: connection timeout, seconds (not applied by the mysql ATTACH data path) |
 
 Comparison settings:
 
 | Key | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `included` / `included_tables` | object `{"table": ["col", ...]}` | `{}` | tables to compare, values are per-table excluded columns; a plain list of names is also accepted |
+| `included` / `included_tables` | object `{"table": ["col", ...]}` | `{}` | keys are the tables to compare (only keys are read; values mirror the reflected column list saved by **File → Save**); a plain list of names is also accepted |
 | `excluded` / `excluded_tables` | object | `{}` | tables to skip; same formats as `included` |
 | `excluded_columns` | list | `[]` | columns excluded from data comparison everywhere |
 | `check_schema` | bool | `true` | compare table schemas (columns, types) |
 | `check_indexes` | bool | `true` | compare indexes (part of the schema check) |
 | `check_constraints` | bool | `true` | compare PK/UNIQUE/FOREIGN KEY constraints (part of the schema check) |
 | `check_triggers` | bool | `true` | compare triggers (part of the schema check) |
-| `check_views` | bool | `true` | compare views |
+| `check_views` | bool | `true` | compare views (part of the schema check) |
 | `check_reports` | bool | `true` | compare report tables |
 | `check_entities` | bool | `true` | compare entities and others |
 | `fail_fast` | bool | `false` | stop after the first error |

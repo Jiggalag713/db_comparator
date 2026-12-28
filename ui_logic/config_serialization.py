@@ -190,7 +190,7 @@ def apply_default_value(variables, key, value) -> None:
         default_values.constants.update({key: value})
     elif key == "logging_level":
         apply_logging_level(variables, value)
-    elif "schema_columns" in key:
+    elif key == "schema_columns":
         default_values.selected_schema_columns = value
     elif key == "keys" and isinstance(value, dict):
         default_values.keys = value
@@ -214,7 +214,7 @@ def known_config_key(key: str) -> bool:
         or key in CONSTANT_KEYS
         or key in TABLE_KEYS
         or key in SINGLE_VALUE_KEYS
-        or "schema_columns" in key
+        or key == "schema_columns"
         or is_credential_key(key)
     )
 
