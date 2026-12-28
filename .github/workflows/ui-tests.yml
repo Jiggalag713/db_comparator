@@ -38,14 +38,14 @@ jobs:
         set -o pipefail
         # UI scope is generated from .github/ui-modules.txt (single source of
         # truth, shared with the unit job's omit list).
-        # 70 = scoped ui-job CI measurement 75.59% (PR #119) minus 5pp margin.
+        # 82 = scoped ui-job CI measurement 85.18% (PR #151) minus ~3pp margin.
         cov_flags=$(grep -Ev '^[[:space:]]*(#|$)' .github/ui-modules.txt \
           | tr -d '\r' \
           | sed -e 's|/\*$||' -e 's|\.py$||' -e 's|/|.|g' -e 's|^[[:space:]]*||' -e 's|^|--cov=|' \
           | tr '\n' ' ')
         poetry run python -m pytest tests/ui -vv \
           $cov_flags \
-          --cov-report=term --cov-report=xml --cov-fail-under=70 \
+          --cov-report=term --cov-report=xml --cov-fail-under=82 \
           | tee coverage_ui.log
 
     - name: Publish UI coverage summary
