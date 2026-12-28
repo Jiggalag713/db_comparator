@@ -138,6 +138,7 @@ _RU: dict[str, str] = {
     "Warning": "Внимание",
     "Could not load schema columns, see logs": "Не удалось загрузить колонки схемы, смотрите логи",
     "Open file": "Открыть файл",
+    "Unknown configuration keys are ignored": "Неизвестные ключи конфигурации проигнорированы",
     "How much records should be compared in one iteration.\nParameter may affects performance.": "Сколько записей сравнивается за одну итерацию.\nПараметр может влиять на производительность.",
     "How many days in past will be compared in case of \ncomparing reports": "Сколько дней в прошлом будет сравниваться при \nсравнении отчётов",
     "Columns, which will be compared during schema comparing": "Колонки, которые будут сравниваться при проверке схемы",

@@ -1,5 +1,7 @@
 """Module contains tests for config_serialization"""
 
+import logging
+from pathlib import Path
 from types import SimpleNamespace
 
 from pytest_helper import customization_checks, get_error_text, result_dict
@@ -239,9 +241,121 @@ def test_language_defaults_on_legacy_config(fresh_variables):
     """Configs saved before #142 lack the language key; default 'en' survives"""
     config_serialization.deserialize_config(fresh_variables, {})
     assert fresh_variables.default_values.language == "en"
+    assert config_serialization.deserialize_config(fresh_variables, {}) == []
 
 
 def test_language_invalid_value_ignored(fresh_variables):
     """Unsupported language values are ignored, default 'en' stays (#142)"""
     config_serialization.deserialize_config(fresh_variables, {"language": "de"})
     assert fresh_variables.default_values.language == "en"
+
+
+def test_unknown_keys_reported_and_logged(fresh_variables, caplog):
+    """Typo'd top-level keys are ignored, returned and warned about (#133)"""
+    with caplog.at_level(logging.WARNING):
+        unknown = config_serialization.deserialize_config(
+            fresh_variables, {"check_schema": True, "comparing_stepp": 5, "prodf.host": "x"}
+        )
+    assert unknown == ["comparing_stepp", "prodf.host"]
+    assert any("Unknown configuration keys are ignored" in message for message in caplog.messages)
+    assert "comparing_stepp" in caplog.text
+    # known keys are not reported
+    assert "check_schema" not in unknown
+    assert fresh_variables.default_values.checks_customization.get("check_schema") is True
+
+
+def test_schema_columns_extra_is_unknown_and_not_applied(fresh_variables):
+    """Only the exact schema_columns key is recognized; look-alikes are
+    reported as unknown and must not overwrite the stored columns (#133)"""
+    fresh_variables.default_values.selected_schema_columns = ["COLUMN_NAME"]
+    unknown = config_serialization.deserialize_config(
+        fresh_variables, {"schema_columns_extra": ["X"]}
+    )
+    assert unknown == ["schema_columns_extra"]
+    assert fresh_variables.default_values.selected_schema_columns == ["COLUMN_NAME"]
+
+
+def test_config_of_only_unknown_keys_applies_nothing(fresh_variables):
+    """A config with no recognized keys reports them and applies nothing (#133)"""
+    before = config_serialization.save_configuration(fresh_variables)
+    unknown = config_serialization.deserialize_config(fresh_variables, {"unknown_only": 1})
+    assert unknown == ["unknown_only"]
+    assert config_serialization.save_configuration(fresh_variables) == before
+
+
+def test_every_known_key_family_is_recognized(fresh_variables):
+    """A config using every documented key family produces no unknown keys (#133)"""
+    config = {
+        "check_schema": True,
+        "export_csv": False,
+        "workers": 2,
+        "csv_max_rows": 10,
+        "logging_level": "INFO",
+        "schema_columns": ["COLUMN_NAME"],
+        "keys": {"default": ["id"]},
+        "watermarks": {"default": "id"},
+        "checksums": {"default": True},
+        "language": "en",
+        "report_template": "r.html",
+        "report_check_type": "detailed",
+        "included_tables": {"a": []},
+        "excluded_tables": {"b": []},
+        "excluded_columns": ["c.col"],
+        "prod.host": "h1",
+        "test.port": 5432,
+        # legacy constants (#103) and TLS keys must be recognized too
+        "depth_report_check": 7,
+        "retry_attempts": 5,
+        "strings_amount": 1000,
+        "prod.sslmode": "require",
+        "test.connect_timeout": 10,
+    }
+    assert config_serialization.deserialize_config(fresh_variables, config) == []
+    assert fresh_variables.sql_variables.prod.credentials.host == "h1"
+
+
+def test_readme_config_reference_covers_keys():
+    """The README Configuration reference section names every known key (#133)"""
+    readme = Path(__file__).resolve().parents[2] / "README.md"
+    text = readme.read_text(encoding="utf-8")
+    marker = "### Configuration reference"
+    assert marker in text, "README must contain a Configuration reference section"
+    section = text.split(marker, 1)[1].split("\n### ", 1)[0]
+    for key in (
+        "prod.host",
+        "prod.port",
+        "prod.user",
+        "prod.base",
+        "prod.engine",
+        "prod.sslmode",
+        "prod.sslrootcert",
+        "prod.ssl_ca",
+        "test.connect_timeout",
+        "included",
+        "excluded",
+        "included_tables",
+        "excluded_tables",
+        "excluded_columns",
+        "check_schema",
+        "fail_fast",
+        "check_reports",
+        "check_entities",
+        "export_csv",
+        "check_indexes",
+        "check_constraints",
+        "check_triggers",
+        "check_views",
+        "report_check_type",
+        "comparing_step",
+        "table_timeout",
+        "workers",
+        "csv_max_rows",
+        "schema_columns",
+        "keys",
+        "watermarks",
+        "checksums",
+        "language",
+        "report_template",
+        "logging_level",
+    ):
+        assert key in section, f"README Configuration reference misses {key}"
