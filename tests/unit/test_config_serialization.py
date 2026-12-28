@@ -86,6 +86,8 @@ def test_variables_to_json(variables):
             "workers": raw.get("workers"),
             "schema_columns": raw.get("schema_columns"),
             "keys": raw.get("keys"),
+            "watermarks": raw.get("watermarks"),
+            "checksums": raw.get("checksums"),
             "language": raw.get("language"),
             "report_template": raw.get("report_template"),
         }

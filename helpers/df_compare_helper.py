@@ -1,7 +1,9 @@
 """Comparison helpers: schema diff via SQLAlchemy, data diff via DuckDB."""
 
+import math
 import re
 import time
+from collections.abc import Callable
 from urllib.parse import quote
 
 import duckdb
@@ -20,6 +22,13 @@ ATTACH_TYPES = {"mysql": "mysql", "postgres": "postgres", "sqlite": "sqlite"}
 CHANGE_MISSING_IN_TEST = "missing in test"
 CHANGE_MISSING_IN_PROD = "missing in prod"
 CHANGE_UPDATED = "updated"
+
+# Checksum mode (issue #131): the more rows a table has, the more hash
+# buckets the checksum pass splits it into; a full comparison then runs
+# only over the buckets that differ.
+BUCKET_MIN = 4
+BUCKET_MAX = 64
+ROWS_PER_BUCKET = 250_000
 
 
 def validate_identifier(identifier: str) -> str:
@@ -100,20 +109,26 @@ def attach_string(credentials) -> str:
     raise ValueError(f"Unsupported engine: {engine!r}, supported: {sorted(ATTACH_TYPES)}")
 
 
-def build_diff_query(table: str, columns: list[str]) -> str:
+def build_diff_query(
+    table: str, columns: list[str], condition_of: Callable[[str | None], str] | None = None
+) -> str:
     """Build the symmetric difference query between prod and test tables.
 
     EXCEPT ALL keeps duplicate multiplicity, so rows present a different
-    number of times on each side are reported."""
+    number of times on each side are reported. An optional condition
+    builder (issue #131 watermark filter) restricts rows on both sides;
+    it receives None as the alias because these branches have none."""
     selected = ", ".join(_quote_identifier(column) for column in columns)
     prod_table = f"{PROD_REF}.{_quote_identifier(table)}"
     test_table = f"{TEST_REF}.{_quote_identifier(table)}"
+    condition = condition_of(None) if condition_of else None
+    where = f" WHERE {condition}" if condition else ""
     return (
-        f"(SELECT {selected} FROM {prod_table} "
-        f"EXCEPT ALL SELECT {selected} FROM {test_table}) "
+        f"(SELECT {selected} FROM {prod_table}{where} "
+        f"EXCEPT ALL SELECT {selected} FROM {test_table}{where}) "
         f"UNION ALL "
-        f"(SELECT {selected} FROM {test_table} "
-        f"EXCEPT ALL SELECT {selected} FROM {prod_table})"
+        f"(SELECT {selected} FROM {test_table}{where} "
+        f"EXCEPT ALL SELECT {selected} FROM {prod_table}{where})"
     )
 
 
@@ -130,7 +145,12 @@ class ComparisonCancelled(RuntimeError):
     """Raised when the user requested cancellation mid-comparison (issue #107)."""
 
 
-def build_pk_diff_query(table: str, columns: list[str], key_columns: list[str]) -> str:
+def build_pk_diff_query(
+    table: str,
+    columns: list[str],
+    key_columns: list[str],
+    condition_of: Callable[[str | None], str] | None = None,
+) -> str:
     """Build the classified diff query for tables compared by key columns.
 
     Returns one row per difference prefixed with its change type:
@@ -138,7 +158,10 @@ def build_pk_diff_query(table: str, columns: list[str], key_columns: list[str]) 
     only in test) or 'updated' (present in both, non-key columns differ).
     IS NOT DISTINCT FROM keeps NULL keys and NULL values comparable;
     duplicate key values fan out matched pairs, so keys are expected to
-    be unique."""
+    be unique. An optional condition builder (issue #131 watermark filter
+    or checksum bucket restriction) restricts the scanned rows of every
+    branch; it receives the branch alias ('p' or 't') so the condition
+    can qualify column names unambiguously."""
     keys_join = " AND ".join(
         f"p.{_quote_identifier(key)} IS NOT DISTINCT FROM t.{_quote_identifier(key)}"
         for key in key_columns
@@ -147,15 +170,22 @@ def build_pk_diff_query(table: str, columns: list[str], key_columns: list[str]) 
     test_table = f"{TEST_REF}.{_quote_identifier(table)}"
     prod_selected = ", ".join(f"p.{_quote_identifier(column)}" for column in columns)
     test_selected = ", ".join(f"t.{_quote_identifier(column)}" for column in columns)
+
+    def branch_condition(alias: str) -> str:
+        """Renders the condition prefix of one branch"""
+        return f" {condition_of(alias)} AND" if condition_of else ""
+
     missing_in_test = (
         f"SELECT {_sql_string(CHANGE_MISSING_IN_TEST)} AS change, {prod_selected} "
         f"FROM {prod_table} p "
-        f"WHERE NOT EXISTS (SELECT 1 FROM {test_table} t WHERE {keys_join})"
+        f"WHERE{branch_condition('p')} NOT EXISTS "
+        f"(SELECT 1 FROM {test_table} t WHERE {keys_join})"
     )
     missing_in_prod = (
         f"SELECT {_sql_string(CHANGE_MISSING_IN_PROD)} AS change, {test_selected} "
         f"FROM {test_table} t "
-        f"WHERE NOT EXISTS (SELECT 1 FROM {prod_table} p WHERE {keys_join})"
+        f"WHERE{branch_condition('t')} NOT EXISTS "
+        f"(SELECT 1 FROM {prod_table} p WHERE {keys_join})"
     )
     branches = [missing_in_test, missing_in_prod]
     non_key_columns = [column for column in columns if column not in key_columns]
@@ -166,7 +196,8 @@ def build_pk_diff_query(table: str, columns: list[str], key_columns: list[str]) 
         )
         branches.append(
             f"SELECT {_sql_string(CHANGE_UPDATED)} AS change, {prod_selected} "
-            f"FROM {prod_table} p JOIN {test_table} t ON {keys_join} WHERE {differ}"
+            f"FROM {prod_table} p JOIN {test_table} t ON {keys_join} "
+            f"WHERE{branch_condition('p')} {differ}"
         )
     return " UNION ALL ".join(f"({branch})" for branch in branches)
 
@@ -262,6 +293,16 @@ def _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_canc
     return rows
 
 
+def _deadline_from_timeout(timeout_seconds) -> float | None:
+    """Converts a config timeout into a monotonic deadline; invalid or
+    non-positive values disable the deadline (checked between batches)."""
+    try:
+        timeout_value = float(timeout_seconds) if timeout_seconds else 0
+    except (TypeError, ValueError):
+        timeout_value = 0
+    return time.monotonic() + timeout_value if timeout_value > 0 else None
+
+
 def get_pk_tables_diff(
     prod_credentials,
     test_credentials,
@@ -292,15 +333,239 @@ def get_pk_tables_diff(
     try:
         if _skip_on_missing_columns(connection, table, columns, logger):
             return []
-        # table_timeout arrives from the config as a string ('10000');
-        # non-numeric or non-positive values simply disable the deadline.
-        try:
-            timeout_value = float(timeout_seconds) if timeout_seconds else 0
-        except (TypeError, ValueError):
-            timeout_value = 0
-        deadline = time.monotonic() + timeout_value if timeout_value > 0 else None
+        deadline = _deadline_from_timeout(timeout_seconds)
         cursor = connection.execute(build_pk_diff_query(table, columns, key_columns))
         return _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_cancelled)
+    finally:
+        connection.close()
+
+
+def _watermark_literal(value) -> str:
+    """Renders a stored watermark mark as an SQL literal (issue #131).
+
+    Numbers are rendered as-is; everything else is quoted as an SQL string.
+    Date/time marks are stored as their string representation by
+    incremental_helper.update_mark, so the quoted literal still compares
+    correctly against timestamp columns."""
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return _sql_string(str(value))
+
+
+def watermark_condition(wm_column: str, stored_mark):
+    """Builds the watermark filter applied to both sides of a diff (#131).
+
+    Returns a condition builder receiving the branch alias so column
+    names stay unambiguous inside JOIN branches."""
+    validate_identifier(wm_column)
+    quoted = _quote_identifier(wm_column)
+    literal = _watermark_literal(stored_mark)
+
+    def condition(alias: str | None) -> str:
+        prefix = f"{alias}." if alias else ""
+        return f"{prefix}{quoted} > {literal}"
+
+    return condition
+
+
+def bucket_condition(key_columns: list[str], ranges: int, buckets: list[int]):
+    """Builds the hash-bucket restriction for the checksum mode (#131).
+
+    Returns a condition builder receiving the branch alias, same contract
+    as watermark_condition."""
+    keys = ", ".join(_quote_identifier(key) for key in key_columns)
+    selected = ", ".join(str(int(bucket)) for bucket in buckets)
+
+    def condition(alias: str | None) -> str:
+        prefix = f"{alias}." if alias else ""
+        return f"(hash({prefix}{keys}) % {int(ranges)}) IN ({selected})"
+
+    return condition
+
+
+def checksum_ranges(row_count: int) -> int:
+    """Splits row_count rows into 4..64 checksum buckets (#131)"""
+    needed = math.ceil(row_count / ROWS_PER_BUCKET)
+    return min(BUCKET_MAX, max(BUCKET_MIN, needed))
+
+
+def get_differing_buckets(  # pylint: disable=too-many-locals
+    prod_credentials,
+    test_credentials,
+    table: str,
+    columns: list[str],
+    key_columns: list[str],
+    logger,
+) -> tuple[list[int], int]:
+    """Checksum pass of the incremental mode (#131).
+
+    Computes per-bucket row counts and hash sums for both sides inside one
+    DuckDB connection and returns the bucket numbers whose aggregates
+    differ, together with the bucket count that was used. An empty result
+    means both sides are byte-equal per bucket, so a full comparison can
+    be skipped entirely."""
+    # pylint: disable=too-many-arguments,too-many-positional-arguments
+    validate_identifier(table)
+    for column in columns:
+        validate_identifier(column)
+    for key in key_columns:
+        validate_identifier(key)
+    logger.debug("DuckDB checksum pass for table %s", table)
+    connection = _attach_databases(prod_credentials, test_credentials)
+    try:
+        if _skip_on_missing_columns(connection, table, columns, logger):
+            return [], 0
+        row_count = connection.execute(
+            f"SELECT count(*) FROM {PROD_REF}.{_quote_identifier(table)}"
+        ).fetchone()
+        ranges = checksum_ranges(int(row_count[0]) if row_count else 0)
+        hashed_keys = ", ".join(_quote_identifier(key) for key in key_columns)
+        hashed_columns = ", ".join(_quote_identifier(column) for column in columns)
+        aggregate = (
+            "SELECT (hash({keys}) % {ranges}) AS bucket, count(*) AS cnt, "
+            "sum(hash({cols})) AS chk FROM {ref}.{table} GROUP BY 1"
+        )
+        prod_side = aggregate.format(
+            keys=hashed_keys,
+            ranges=ranges,
+            cols=hashed_columns,
+            ref=PROD_REF,
+            table=_quote_identifier(table),
+        )
+        test_side = aggregate.format(
+            keys=hashed_keys,
+            ranges=ranges,
+            cols=hashed_columns,
+            ref=TEST_REF,
+            table=_quote_identifier(table),
+        )
+        buckets = connection.execute(
+            f"WITH p AS ({prod_side}), t AS ({test_side}) "
+            "SELECT coalesce(p.bucket, t.bucket) FROM p "
+            "FULL OUTER JOIN t ON p.bucket = t.bucket "
+            "WHERE p.cnt IS DISTINCT FROM t.cnt OR p.chk IS DISTINCT FROM t.chk"
+        ).fetchall()
+        return [int(bucket[0]) for bucket in buckets], ranges
+    finally:
+        connection.close()
+
+
+def get_incremental_diff(  # pylint: disable=too-many-locals
+    prod_credentials,
+    test_credentials,
+    table: str,
+    columns: list[str],
+    key_columns: list[str],
+    wm_column: str,
+    stored_mark,
+    logger,
+    batch_size=None,
+    timeout_seconds=None,
+    is_cancelled=None,
+) -> tuple[list[tuple], object]:
+    """Watermark pass of the incremental mode (#131).
+
+    Runs the regular diff (classified when key columns are configured,
+    plain EXCEPT ALL otherwise) restricted to rows with
+    wm_column > stored_mark on both sides, and returns the diff rows
+    together with the fresh watermark (max of the watermark column in
+    prod) to store for the next run. Accuracy trade-off, documented in
+    the README: only the rows inside the watermark window are visible,
+    so UPDATEs/DELETEs of older rows are missed while the mark does not
+    move backwards."""
+    # pylint: disable=too-many-arguments,too-many-positional-arguments
+    validate_identifier(table)
+    for column in columns:
+        validate_identifier(column)
+    for key in key_columns:
+        validate_identifier(key)
+    validate_identifier(wm_column)
+    logger.debug("DuckDB watermark data diff for table %s", table)
+    condition_of = watermark_condition(wm_column, stored_mark)
+    connection = _attach_databases(prod_credentials, test_credentials)
+    try:
+        if _skip_on_missing_columns(connection, table, columns, logger):
+            return [], stored_mark
+        deadline = _deadline_from_timeout(timeout_seconds)
+        if key_columns:
+            query = build_pk_diff_query(table, columns, key_columns, condition_of)
+        else:
+            query = build_diff_query(table, columns, condition_of)
+        cursor = connection.execute(query)
+        rows = _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_cancelled)
+        mark_row = connection.execute(
+            f"SELECT max({_quote_identifier(wm_column)}) "
+            f"FROM {PROD_REF}.{_quote_identifier(table)}"
+        ).fetchone()
+        new_mark = mark_row[0] if mark_row else None
+        return rows, new_mark
+    finally:
+        connection.close()
+
+
+def get_bucket_diff(  # pylint: disable=too-many-locals
+    prod_credentials,
+    test_credentials,
+    table: str,
+    columns: list[str],
+    key_columns: list[str],
+    ranges: int,
+    buckets: list[int],
+    logger,
+    batch_size=None,
+    timeout_seconds=None,
+    is_cancelled=None,
+) -> list[tuple]:
+    """Full classified comparison restricted to the differing checksum
+    buckets of the incremental mode (#131)."""
+    # pylint: disable=too-many-arguments,too-many-positional-arguments
+    validate_identifier(table)
+    for column in columns:
+        validate_identifier(column)
+    for key in key_columns:
+        validate_identifier(key)
+    logger.debug("DuckDB bucket-restricted data diff for table %s", table)
+    condition_of = bucket_condition(key_columns, ranges, buckets)
+    connection = _attach_databases(prod_credentials, test_credentials)
+    try:
+        if _skip_on_missing_columns(connection, table, columns, logger):
+            return []
+        deadline = _deadline_from_timeout(timeout_seconds)
+        cursor = connection.execute(build_pk_diff_query(table, columns, key_columns, condition_of))
+        return _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_cancelled)
+    finally:
+        connection.close()
+
+
+def max_watermark(credentials, table: str, wm_column: str):
+    """Returns the current max of the watermark column in prod (#131).
+
+    Used to advance the stored mark after non-watermark comparisons.
+    Errors are sanitized exactly like the diff attach errors, so
+    connection strings never leak into logs."""
+    validate_identifier(table)
+    validate_identifier(wm_column)
+    engine = normalize_engine(getattr(credentials, "engine", "mysql"))
+    if engine not in ATTACH_TYPES:
+        raise ValueError(f"Unsupported engine: {engine!r}, supported: {sorted(ATTACH_TYPES)}")
+    connection = duckdb.connect()
+    try:
+        connection.execute(
+            f"ATTACH {_sql_string(attach_string(credentials))} AS {PROD_REF} "
+            f"(TYPE {ATTACH_TYPES[engine]}, READ_ONLY)"
+        )
+    except Exception as error:
+        connection.close()
+        error.args = (
+            sanitize_message(str(error), (expand_password(getattr(credentials, "password", "")),)),
+        )
+        raise
+    try:
+        row = connection.execute(
+            f"SELECT max({_quote_identifier(wm_column)}) "
+            f"FROM {PROD_REF}.{_quote_identifier(table)}"
+        ).fetchone()
+        return row[0] if row else None
     finally:
         connection.close()
 

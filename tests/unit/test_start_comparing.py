@@ -73,6 +73,8 @@ def make_variables(result_dir, result, tables=None):
             selected_schema_columns=["column_name"],
             checks_customization={"check_schema": True, "fail_fast": False, "export_csv": False},
             keys={},
+            watermarks={},
+            checksums={},
             constants={"comparing_step": None, "table_timeout": None},
         ),
         sql_variables=SimpleNamespace(
@@ -90,6 +92,7 @@ def make_variables(result_dir, result, tables=None):
         ),
         system_config=SimpleNamespace(
             directories=SimpleNamespace(
+                service_dir=f"{result_dir}{os.sep}",
                 metadata_dir=f"{result_dir}{os.sep}",
                 data_dir=f"{result_dir}{os.sep}",
                 result_dir=f"{result_dir}{os.sep}",

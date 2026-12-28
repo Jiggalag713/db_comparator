@@ -93,6 +93,8 @@ def variables_to_json(variables: Variables) -> Dict:
                 "workers": default_values.constants.get("workers"),
                 "schema_columns": default_values.selected_schema_columns,
                 "keys": default_values.keys,
+                "watermarks": default_values.watermarks,
+                "checksums": default_values.checksums,
                 "language": default_values.language,
                 "report_template": default_values.report_template,
             }
@@ -178,6 +180,10 @@ def apply_default_value(variables, key, value) -> None:
         default_values.selected_schema_columns = value
     elif key == "keys" and isinstance(value, dict):
         default_values.keys = value
+    elif key == "watermarks" and isinstance(value, dict):
+        default_values.watermarks = value
+    elif key == "checksums" and isinstance(value, dict):
+        default_values.checksums = value
     elif key == "language" and value in ("en", "ru"):
         default_values.language = value
     elif key == "report_template" and isinstance(value, str):
