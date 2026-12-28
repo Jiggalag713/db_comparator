@@ -198,7 +198,9 @@ def write_table_csv(result, table, result_dir, logger, max_rows=0) -> tuple[str 
     diff is larger, only the first max_rows rows are written and the file
     ends with a truncation marker row.
     Returns (written path, or None when there are no differing rows,
-    True when the export was truncated)."""
+    True when the export was truncated). Production callers derive the
+    truncation flags from diff counts; the returned bool is consumed by
+    tests only."""
     columns, rows = result
     if not rows:
         return None, False
@@ -213,7 +215,13 @@ def write_table_csv(result, table, result_dir, logger, max_rows=0) -> tuple[str 
                 ["NULL" if value is None else escape_csv_formula(value) for value in row]
             )
         if truncated:
-            writer.writerow([f"Truncated: showing first {limit} of {len(rows)} differing rows"])
+            writer.writerow(
+                [
+                    escape_csv_formula(
+                        f"Truncated: showing first {limit} of {len(rows)} differing rows"
+                    )
+                ]
+            )
             logger.warning(
                 f"CSV export for {table} truncated to {limit} of {len(rows)} differing rows"
             )

@@ -230,7 +230,11 @@ def start(variables, progress_window=None) -> dict:  # pylint: disable=too-many-
     views_diff_rows is the database-level views comparison count, None when
     schema checking or the views check is disabled (issue #129).
     With fail_fast enabled (issue #103) the run stops after the first
-    failing table: not-yet-processed tables get None counts and no error."""
+    failing table: not-yet-processed tables get None counts and no error.
+    With csv_max_rows set and export_csv enabled (issue #132), a table entry
+    additionally carries 'csv_truncated': True when its CSV export was
+    capped (the key is absent otherwise); data_diff_rows keeps the true
+    diff size."""
     logger: logging.Logger = variables.sql_variables.logger
     tables = variables.sql_variables.tables.get_compare()
     check_schema = variables.default_values.checks_customization.get("check_schema")
@@ -554,7 +558,9 @@ def make_csv_exporter(variables):
     limit = csv_limit(variables)
 
     def export_csv_writer(result, current_table):
-        """Writes the CSV export of the diff rows"""
+        """Writes the CSV export of the diff rows; the truncated flag
+        returned by write_table_csv is deliberately unused here — the
+        index and summary flags are derived from diff counts"""
         write_table_csv(result, current_table, data_dir, logger, limit)
 
     return export_csv_writer

@@ -14,6 +14,7 @@ from logic.start_comparing import (
     _ParallelProgress,
     _as_int,
     build_index_rows,
+    build_tables_summary,
     check_table_data,
     check_table_metadata,
     check_tables_data,
@@ -467,6 +468,12 @@ def test_csv_limit_constant_parsing(tmp_path):
     assert csv_limit(variables) == 0
     constants["csv_max_rows"] = -3
     assert csv_limit(variables) == 0
+    # Inherited _as_int edge: int() truncates raw floats/bools without raising,
+    # so 1.5 and True silently become limit 1 (string "1.5" would be 0).
+    constants["csv_max_rows"] = 1.5
+    assert csv_limit(variables) == 1
+    constants["csv_max_rows"] = True
+    assert csv_limit(variables) == 1
 
 
 def test_build_index_rows_truncation_flag():
@@ -479,6 +486,12 @@ def test_build_index_rows_truncation_flag():
     assert unlimited[0]["csv_truncated"] is False
     no_export = build_index_rows(["b"], {}, {"b": 5}, {}, csv_limit_value=2)
     assert no_export[0]["csv_truncated"] is False
+    # Within the limit (and with no diff at all) the key must be absent, so
+    # summary.json keeps its original shape for untruncated runs.
+    below = build_tables_summary(["a"], {"a": 0}, {"a": 2}, export_csv=True, limit=2)
+    assert "csv_truncated" not in below["a"]
+    empty = build_tables_summary(["a"], {"a": 0}, {"a": 0}, export_csv=True, limit=2)
+    assert "csv_truncated" not in empty["a"]
 
 
 def test_start_csv_truncation_marked_in_summary_and_index(tmp_path):
