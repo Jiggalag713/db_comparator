@@ -10,7 +10,7 @@ import duckdb
 from sqlalchemy import text
 
 from helpers.credentials import expand_password, sanitize_message
-from helpers.sql_helper import connect_timeout_value, normalize_engine
+from helpers.sql_helper import connect_timeout_value, normalize_engine, validated_pg_schema
 
 IDENTIFIER_PATTERN = r"^[^\x00\r\n`]+$"
 
@@ -117,7 +117,8 @@ def _diff_schema(credentials) -> str:
     mysql/sqlite: '' — two-part names as before."""
     if normalize_engine(getattr(credentials, "engine", "mysql")) != "postgres":
         return ""
-    return getattr(credentials, "schema", "") or "public"
+    schema = validated_pg_schema(getattr(credentials, "schema", ""))
+    return schema or "public"
 
 
 def _table_ref(ref: str, schema: str, table: str) -> str:
@@ -437,32 +438,31 @@ def get_differing_buckets(  # pylint: disable=too-many-locals
         validate_identifier(key)
     logger.debug("DuckDB checksum pass for table %s", table)
     connection = _attach_databases(prod_credentials, test_credentials)
+    schema = _diff_schema(prod_credentials)
     try:
-        if _skip_on_missing_columns(connection, table, columns, logger):
+        if _skip_on_missing_columns(connection, table, columns, logger, schema=schema):
             return [], 0
         row_count = connection.execute(
-            f"SELECT count(*) FROM {PROD_REF}.{_quote_identifier(table)}"
+            f"SELECT count(*) FROM {_table_ref(PROD_REF, schema, table)}"
         ).fetchone()
         ranges = checksum_ranges(int(row_count[0]) if row_count else 0)
         hashed_keys = ", ".join(_quote_identifier(key) for key in key_columns)
         hashed_columns = ", ".join(_quote_identifier(column) for column in columns)
         aggregate = (
             "SELECT (hash({keys}) % {ranges}) AS bucket, count(*) AS cnt, "
-            "sum(hash({cols})) AS chk FROM {ref}.{table} GROUP BY 1"
+            "sum(hash({cols})) AS chk FROM {table} GROUP BY 1"
         )
         prod_side = aggregate.format(
             keys=hashed_keys,
             ranges=ranges,
             cols=hashed_columns,
-            ref=PROD_REF,
-            table=_quote_identifier(table),
+            table=_table_ref(PROD_REF, schema, table),
         )
         test_side = aggregate.format(
             keys=hashed_keys,
             ranges=ranges,
             cols=hashed_columns,
-            ref=TEST_REF,
-            table=_quote_identifier(table),
+            table=_table_ref(TEST_REF, schema, table),
         )
         buckets = connection.execute(
             f"WITH p AS ({prod_side}), t AS ({test_side}) "
@@ -508,19 +508,20 @@ def get_incremental_diff(  # pylint: disable=too-many-locals
     logger.debug("DuckDB watermark data diff for table %s", table)
     condition_of = watermark_condition(wm_column, stored_mark)
     connection = _attach_databases(prod_credentials, test_credentials)
+    schema = _diff_schema(prod_credentials)
     try:
-        if _skip_on_missing_columns(connection, table, columns, logger):
+        if _skip_on_missing_columns(connection, table, columns, logger, schema=schema):
             return [], stored_mark
         deadline = _deadline_from_timeout(timeout_seconds)
         if key_columns:
-            query = build_pk_diff_query(table, columns, key_columns, condition_of)
+            query = build_pk_diff_query(table, columns, key_columns, condition_of, schema=schema)
         else:
-            query = build_diff_query(table, columns, condition_of)
+            query = build_diff_query(table, columns, condition_of, schema=schema)
         cursor = connection.execute(query)
         rows = _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_cancelled)
         mark_row = connection.execute(
             f"SELECT max({_quote_identifier(wm_column)}) "
-            f"FROM {PROD_REF}.{_quote_identifier(table)}"
+            f"FROM {_table_ref(PROD_REF, schema, table)}"
         ).fetchone()
         new_mark = mark_row[0] if mark_row else None
         return rows, new_mark
@@ -552,11 +553,14 @@ def get_bucket_diff(  # pylint: disable=too-many-locals
     logger.debug("DuckDB bucket-restricted data diff for table %s", table)
     condition_of = bucket_condition(key_columns, ranges, buckets)
     connection = _attach_databases(prod_credentials, test_credentials)
+    schema = _diff_schema(prod_credentials)
     try:
-        if _skip_on_missing_columns(connection, table, columns, logger):
+        if _skip_on_missing_columns(connection, table, columns, logger, schema=schema):
             return []
         deadline = _deadline_from_timeout(timeout_seconds)
-        cursor = connection.execute(build_pk_diff_query(table, columns, key_columns, condition_of))
+        cursor = connection.execute(
+            build_pk_diff_query(table, columns, key_columns, condition_of, schema=schema)
+        )
         return _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_cancelled)
     finally:
         connection.close()

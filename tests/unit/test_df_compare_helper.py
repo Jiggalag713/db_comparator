@@ -810,6 +810,94 @@ def test_get_pk_tables_diff_skips_missing_columns(monkeypatch, caplog):
     assert any("do not exist in the test table" in record.getMessage() for record in caplog.records)
 
 
+class QueuedResult:
+    """Result stub with both fetchone and fetchall."""
+
+    def __init__(self, rows):
+        self._rows = rows
+
+    def fetchone(self):
+        """Return the first row or None."""
+        return self._rows[0] if self._rows else None
+
+    def fetchall(self):
+        """Return all rows."""
+        return self._rows
+
+
+class QueuedConnection:
+    """DuckDB connection stub returning queued results per execute call."""
+
+    def __init__(self, results):
+        self.results = list(results)
+        self.queries = []
+
+    def execute(self, query, _params=None):
+        """Capture the query and pop the next queued result."""
+        self.queries.append(query)
+        return self.results.pop(0)
+
+    def close(self):
+        """No-op close."""
+
+
+def test_get_differing_buckets_threads_schema(monkeypatch):
+    """Checksum pass uses three-part names for a non-public schema (#135)"""
+    connection = QueuedConnection(
+        [QueuedResult([("id",), ("value",)]), QueuedResult([(2,)]), QueuedResult([])]
+    )
+    monkeypatch.setattr(df_compare_helper, "_attach_databases", lambda _prod, _test: connection)
+    prod = SimpleNamespace(engine="postgres", schema="analytics")
+    buckets, _ranges = df_compare_helper.get_differing_buckets(
+        prod, prod, "t1", ["id", "value"], ["id"], LOGGER
+    )
+    assert buckets == []
+    assert 'prod_ref."analytics"."t1"' in connection.queries[1]
+    assert 'prod_ref."analytics"."t1"' in connection.queries[2]
+    assert 'test_ref."analytics"."t1"' in connection.queries[2]
+
+
+def test_get_differing_buckets_defaults_to_public(monkeypatch):
+    """Without pg_schema the checksum pass keeps the public schema (#135)"""
+    connection = QueuedConnection(
+        [QueuedResult([("id",), ("value",)]), QueuedResult([(2,)]), QueuedResult([])]
+    )
+    monkeypatch.setattr(df_compare_helper, "_attach_databases", lambda _prod, _test: connection)
+    prod = SimpleNamespace(engine="postgres")
+    df_compare_helper.get_differing_buckets(prod, prod, "t1", ["id", "value"], ["id"], LOGGER)
+    assert 'prod_ref."public"."t1"' in connection.queries[1]
+
+
+def test_get_incremental_diff_threads_schema(monkeypatch):
+    """Watermark diff and fresh-mark queries use the configured schema (#135)"""
+    connection = QueuedConnection(
+        [QueuedResult([("id",), ("value",)]), QueuedResult([]), QueuedResult([(7,)])]
+    )
+    monkeypatch.setattr(df_compare_helper, "_attach_databases", lambda _prod, _test: connection)
+    prod = SimpleNamespace(engine="postgres", schema="analytics")
+    rows, mark = df_compare_helper.get_incremental_diff(
+        prod, prod, "t1", ["id", "value"], [], "id", 0, LOGGER
+    )
+    assert not rows
+    assert mark == 7
+    assert 'prod_ref."analytics"."t1"' in connection.queries[1]
+    assert 'test_ref."analytics"."t1"' in connection.queries[1]
+    assert 'prod_ref."analytics"."t1"' in connection.queries[2]
+
+
+def test_get_bucket_diff_threads_schema(monkeypatch):
+    """Bucket-restricted diff query uses the configured schema (#135)"""
+    connection = QueuedConnection([QueuedResult([("id",), ("value",)]), QueuedResult([])])
+    monkeypatch.setattr(df_compare_helper, "_attach_databases", lambda _prod, _test: connection)
+    prod = SimpleNamespace(engine="postgres", schema="analytics")
+    rows = df_compare_helper.get_bucket_diff(
+        prod, prod, "t1", ["id", "value"], ["id"], 4, [1], LOGGER
+    )
+    assert not rows
+    assert 'prod_ref."analytics"."t1"' in connection.queries[1]
+    assert 'test_ref."analytics"."t1"' in connection.queries[1]
+
+
 def test_attach_string_sqlite():
     """sqlite ATTACH string is the raw database file path (#110)"""
     credentials = SimpleNamespace(engine="sqlite", base="C:/data/db.sqlite")

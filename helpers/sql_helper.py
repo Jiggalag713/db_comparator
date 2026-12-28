@@ -288,15 +288,22 @@ class SqlCredentials:  # pylint: disable=too-many-instance-attributes
 
 
 def validated_pg_schema(value, logger=None) -> str:
-    """Returns the schema name when value is a plain identifier, else an
-    empty string with a warning (issue #135): spaces and dashes would
-    break the libpq options GUC string and the quoted three-part names."""
+    """Returns the schema name when value is a lowercase plain identifier,
+    else an empty string with a warning (issue #135): spaces and dashes
+    would break the libpq options GUC string and the quoted three-part
+    names, and a mixed-case name would be lowercased by the GUC parser
+    while the quoted data-path names would keep the case."""
     schema = str(value or "").strip()
-    if schema and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", schema):
+    if schema and not re.fullmatch(r"[a-z_][a-z0-9_$]*", schema):
         if logger:
             logger.warning(
-                "pg_schema %r is not a plain identifier, falling back to 'public'", schema
+                "pg_schema %r is not a lowercase plain identifier, falling back to 'public'",
+                schema,
             )
+        return ""
+    if len(schema) > 63:  # PostgreSQL truncates identifiers to NAMEDATALEN - 1
+        if logger:
+            logger.warning("pg_schema %r is longer than 63 characters, falling back to 'public'")
         return ""
     return schema
 

@@ -15,6 +15,7 @@ from typing import Callable
 from sqlalchemy import text
 
 from helpers.df_compare_helper import _row_sort_key, validate_identifier
+from helpers.sql_helper import validated_pg_schema
 
 INDEX_COLUMNS = ["INDEX_NAME", "UNIQUE", "COLUMN_NAME", "SEQ_NO"]
 CONSTRAINT_COLUMNS = [
@@ -283,9 +284,10 @@ _FETCHERS = {
 
 
 def _schema_of(instance) -> str:
-    """Schema for postgres metadata queries (#135): the shared pg_schema
-    value or 'public'"""
-    return getattr(instance.credentials, "schema", "") or "public"
+    """Schema for postgres metadata queries (#135): the validated shared
+    pg_schema value or 'public'"""
+    schema = validated_pg_schema(getattr(instance.credentials, "schema", ""))
+    return schema or "public"
 
 
 def _fetch_kind_rows(instance, kind: str, table: str) -> list[tuple]:

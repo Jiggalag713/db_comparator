@@ -110,14 +110,17 @@ def test_get_engine_postgres_search_path_connect_args(monkeypatch):
 
 
 def test_validated_pg_schema(caplog):
-    """Only plain identifiers pass; invalid values warn and fall back to public"""
+    """Only lowercase plain identifiers pass; invalid values warn and fall back"""
     assert sql_helper.validated_pg_schema("analytics") == "analytics"
     assert sql_helper.validated_pg_schema("my_schema") == "my_schema"
     assert sql_helper.validated_pg_schema("") == ""
     with caplog.at_level(logging.WARNING):
         assert sql_helper.validated_pg_schema("1bad", LOGGER) == ""
         assert sql_helper.validated_pg_schema("with space", LOGGER) == ""
-    assert "not a plain identifier" in caplog.text
+        assert sql_helper.validated_pg_schema("MySchema", LOGGER) == ""
+        assert sql_helper.validated_pg_schema("a" * 70, LOGGER) == ""
+    assert "not a lowercase plain identifier" in caplog.text
+    assert "longer than 63 characters" in caplog.text
 
 
 def test_schema_search_path():
