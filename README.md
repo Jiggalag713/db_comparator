@@ -90,6 +90,15 @@ per-table errors), `2` — differences found when `--fail-on-diff` is set
 (any table with schema/data diff rows or tables missing on either side).
 The flag is opt-in, so existing consumers of `exit 0` are not affected.
 
+JUnit XML for CI dashboards: pass `--junit-out <file>` to also write the
+run as a JUnit XML report. Every compared table becomes a testsuite with
+`schema` and `data` testcases — differences and per-table errors are
+reported as failures, checks that did not run (schema comparing disabled)
+as skipped. Run-level failures (connection, configuration) become failures
+of a single `db_comparator` testsuite, so CI dashboards show the failing
+tables. The report is written even when the run aborts early, and a write
+failure is logged without changing the exit code.
+
 CSV export: pass `--export-csv` (or enable the `Export CSV` checkbox in the
 GUI) to write `<result_dir>/data/<table>.csv` for every table with differing
 rows, next to its HTML report. Files are utf-8-sig (Excel opens them without

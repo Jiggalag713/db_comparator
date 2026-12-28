@@ -5,6 +5,8 @@ import getpass
 import json
 import sys
 from pathlib import Path
+from xml.etree.ElementTree import Element, SubElement
+from xml.etree.ElementTree import ElementTree
 
 from configuration.variables import Variables
 from logic.start_comparing import start, write_summary
@@ -33,6 +35,13 @@ def get_args() -> argparse.Namespace:
         "--ask-password",
         action="store_true",
         help="Prompt for database passwords instead of using config values",
+    )
+    parser.add_argument(
+        "--junit-out",
+        type=str,
+        default=None,
+        metavar="FILE",
+        help="Write a JUnit XML report for CI dashboards to FILE",
     )
     return parser.parse_args()
 
@@ -93,6 +102,73 @@ def resolve_exit_code(args, summary) -> int:
     return 0
 
 
+def _table_testcase(table, counts, errors, kind, key):
+    """Builds one table testcase: failure on differences or a per-table
+    error, skipped when the check did not run (issue #134)"""
+    case = Element("testcase", {"name": kind, "classname": f"db_comparator.{table}"})
+    if table in errors:
+        SubElement(case, "failure", {"message": str(errors[table])})
+    elif counts.get(key) is None:
+        SubElement(case, "skipped")
+    elif counts.get(key):
+        SubElement(
+            case, "failure", {"message": f"{kind} check failed: {counts[key]} differing rows"}
+        )
+    return case
+
+
+def _leftover_suite(root, tables, errors):
+    """Adds one `db_comparator` testsuite with a failed testcase per error
+    that is not bound to a compared table (run-level failures, issue #134)"""
+    leftover = {name: message for name, message in errors.items() if name not in tables}
+    if not leftover:
+        return
+    suite = SubElement(
+        root,
+        "testsuite",
+        {"name": "db_comparator", "tests": str(len(leftover)), "failures": str(len(leftover))},
+    )
+    for name in sorted(leftover):
+        case = SubElement(suite, "testcase", {"name": str(name)})
+        SubElement(case, "failure", {"message": str(leftover[name])})
+
+
+def write_junit_report(summary, junit_path, logger) -> None:
+    """Writes a JUnit XML report for CI dashboards (issue #134).
+
+    Every compared table becomes a testsuite with two testcases (schema,
+    data): differences and per-table errors are reported as failures,
+    checks that did not run as skipped. Errors not bound to a table
+    (connection, configuration, per-table errors for tables that never
+    entered the summary) become failures of a single `db_comparator`
+    testsuite. A write failure is logged and does not affect the run."""
+    if not junit_path:
+        return
+    tables = summary.get("tables") or {}
+    errors = summary.get("errors") or {}
+    root = Element("testsuites", {"name": "db_comparator"})
+    for table in sorted(tables):
+        counts = tables.get(table) or {}
+        cases = [
+            _table_testcase(table, counts, errors, kind, key)
+            for kind, key in (("schema", "schema_diff_rows"), ("data", "data_diff_rows"))
+        ]
+        failures = sum(1 for case in cases if case.find("failure") is not None)
+        suite = SubElement(
+            root,
+            "testsuite",
+            {"name": table, "tests": str(len(cases)), "failures": str(failures)},
+        )
+        for case in cases:
+            suite.append(case)
+    _leftover_suite(root, tables, errors)
+    try:
+        ElementTree(root).write(junit_path, encoding="utf-8", xml_declaration=True)
+        logger.info("JUnit XML report saved to %s", junit_path)
+    except OSError as err:
+        logger.error("Could not write JUnit XML report %s: %s", junit_path, err)
+
+
 def main() -> int:
     """Runs headless comparing: loads config, checks connections and starts.
     Returns process exit code: 0 when the run succeeded (identical databases,
@@ -107,6 +183,12 @@ def main() -> int:
         print(f"Could not create result directories: {err}", file=sys.stderr)
         return 1
     console_logger = common_variables.system_config.logger
+
+    def persist(summary_to_store) -> None:
+        """Writes summary.json and, when requested, the JUnit XML report"""
+        write_summary(common_variables, summary_to_store)
+        write_junit_report(summary_to_store, args.junit_out, console_logger)
+
     open_file(args.config, common_variables, console_logger)
     if args.export_csv:
         common_variables.default_values.checks_customization.update({"export_csv": True})
@@ -122,8 +204,7 @@ def main() -> int:
         common_variables.sql_variables.test.warming_up()
     except Exception as err:  # pylint: disable=broad-exception-caught
         console_logger.exception("Connection check failed, comparing aborted...")
-        write_summary(
-            common_variables,
+        persist(
             {"tables": {}, "errors": {"connection": f"{type(err).__name__}: {err}"}},
         )
         return 1
@@ -135,7 +216,7 @@ def main() -> int:
             "check connection settings and included/excluded lists..."
         )
         console_logger.error(message)
-        write_summary(common_variables, {"tables": {}, "errors": {"compare_list": message}})
+        persist({"tables": {}, "errors": {"compare_list": message}})
         return 1
     if not common_variables.sql_variables.tables.all:
         message = (
@@ -143,10 +224,10 @@ def main() -> int:
             "comparing aborted..."
         )
         console_logger.error(message)
-        write_summary(common_variables, {"tables": {}, "errors": {"reflection": message}})
+        persist({"tables": {}, "errors": {"reflection": message}})
         return 1
     summary = start(common_variables)
-    write_summary(common_variables, summary)
+    persist(summary)
     if summary.get("errors"):
         console_logger.error(
             "Comparing finished with errors for tables: %s", ", ".join(sorted(summary["errors"]))
