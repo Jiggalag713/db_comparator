@@ -343,8 +343,9 @@ def get_pk_tables_diff(
 def _watermark_literal(value) -> str:
     """Renders a stored watermark mark as an SQL literal (issue #131).
 
-    Numbers are rendered as-is; everything else (dates arrive ISO-formatted,
-    strings as-is) is quoted as an SQL string, which still compares
+    Numbers are rendered as-is; everything else is quoted as an SQL string.
+    Date/time marks are stored as their string representation by
+    incremental_helper.update_mark, so the quoted literal still compares
     correctly against timestamp columns."""
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return str(value)

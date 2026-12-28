@@ -40,8 +40,13 @@ def load_marks(path: str, logger: Any = None) -> Dict[str, Any]:
 
 
 def update_mark(path: str, table: str, value: Optional[Any], logger: Any = None) -> None:
-    """Stores the mark for one table atomically; None value is skipped"""
-    if value is None:
+    """Stores the mark for one table atomically; None value is skipped (#131).
+
+    Marks must survive a JSON round-trip: values JSON cannot represent
+    natively (e.g. datetime from max() over a timestamp watermark column)
+    are serialized via str, and the ISO string later compares correctly
+    against timestamp columns. A failed write removes the temporary file."""
+    if not path or value is None:
         return
     with _LOCK:
         marks = load_marks(path, logger)
@@ -50,6 +55,10 @@ def update_mark(path: str, table: str, value: Optional[Any], logger: Any = None)
         if directory:
             os.makedirs(directory, exist_ok=True)
         temporary = f"{path}.tmp"
-        with open(temporary, "w", encoding="utf-8") as file:
-            json.dump(marks, file, ensure_ascii=False, indent=2)
-        os.replace(temporary, path)
+        try:
+            with open(temporary, "w", encoding="utf-8") as file:
+                json.dump(marks, file, ensure_ascii=False, indent=2, default=str)
+            os.replace(temporary, path)
+        finally:
+            if os.path.isfile(temporary):
+                os.remove(temporary)

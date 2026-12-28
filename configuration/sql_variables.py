@@ -163,7 +163,14 @@ class SqlVariables:
                 is_cancelled=is_cancelled,
             )
             return rows, new_mark
-        if self._checksum_enabled(table, checksums) and key_columns:
+        checksums_enabled = self._checksum_enabled(table, checksums)
+        if checksums_enabled and not key_columns:
+            self.logger.warning(
+                "Checksums of table %s are enabled, but no key columns are "
+                "configured, full comparison is used...",
+                table,
+            )
+        if checksums_enabled and key_columns:
             buckets, ranges = df_compare_helper.get_differing_buckets(
                 self.prod.credentials,
                 self.test.credentials,

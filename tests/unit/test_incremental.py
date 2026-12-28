@@ -1,8 +1,10 @@
 """Tests for the incremental comparison modes (issue #131)"""
 
 import logging
+import os
 import sqlite3
 import threading
+from datetime import datetime
 from types import SimpleNamespace
 
 import duckdb
@@ -25,6 +27,21 @@ def test_marks_round_trip(tmp_path):
         "first": 10,
         "second": "2026-01-01",
     }
+
+
+def test_marks_datetime_serialized_as_string(tmp_path):
+    """A datetime mark (max over a timestamp watermark column) is stored
+    as its string representation, not a TypeError (#131 review)"""
+    path = str(tmp_path / "marks.json")
+    incremental_helper.update_mark(path, "t1", datetime(2026, 3, 5, 12, 0), LOGGER)
+    assert incremental_helper.load_marks(path, LOGGER) == {"t1": "2026-03-05 12:00:00"}
+    assert not os.path.isfile(f"{path}.tmp")
+
+
+def test_marks_empty_path_is_noop():
+    """update_mark with an empty path does nothing instead of raising"""
+    incremental_helper.update_mark("", "t1", 5, LOGGER)
+    assert incremental_helper.load_marks("", LOGGER) == {}
 
 
 def test_marks_corrupt_file_yields_empty(tmp_path):
@@ -170,8 +187,9 @@ def test_compare_data_checksum_equal_skips_full(tmp_path, monkeypatch):
     assert not rows
 
 
-def test_compare_data_checksum_needs_keys(tmp_path, monkeypatch):
-    """Checksum mode without key columns falls back to the full diff"""
+def test_compare_data_checksum_needs_keys(tmp_path, monkeypatch, caplog):
+    """Checksum mode without key columns falls back to the full diff
+    with a warning (#131 review)"""
     sql_variables = make_sql_variables()
     marks_path = str(tmp_path / "marks.json")
 
@@ -184,13 +202,92 @@ def test_compare_data_checksum_needs_keys(tmp_path, monkeypatch):
         "get_tables_diff",
         lambda *_args, **_kwargs: [(1, "a")],
     )
-    columns, rows = sql_variables.compare_data(
+    with caplog.at_level(logging.WARNING):
+        columns, rows = sql_variables.compare_data(
+            "t1",
+            checksums={"default": True},
+            marks_path=marks_path,
+        )
+    assert columns == ["id", "value"]
+    assert rows == [(1, "a")]
+    assert any("no key columns are configured" in message for message in caplog.messages)
+
+
+def test_compare_data_watermark_wins_over_checksum(tmp_path, monkeypatch):
+    """A stored mark routes the table into the watermark mode even when
+    checksums are enabled for it"""
+    sql_variables = make_sql_variables()
+    marks_path = str(tmp_path / "marks.json")
+    incremental_helper.update_mark(marks_path, "t1", 5, LOGGER)
+
+    def fail_buckets(*_args, **_kwargs):
+        raise AssertionError("watermark mode must win over checksums")
+
+    monkeypatch.setattr(df_compare_helper, "get_differing_buckets", fail_buckets)
+    monkeypatch.setattr(
+        df_compare_helper,
+        "get_incremental_diff",
+        lambda *_args, **_kwargs: ([("missing in test", 7, "x")], 6),
+    )
+    _columns, rows = sql_variables.compare_data(
         "t1",
+        keys={"default": ["id"]},
+        watermarks={"default": "id"},
         checksums={"default": True},
         marks_path=marks_path,
     )
-    assert columns == ["id", "value"]
-    assert rows == [(1, "a")]
+    assert rows == [("missing in test", 7, "x")]
+    assert incremental_helper.load_marks(marks_path, LOGGER) == {"t1": 6}
+
+
+def test_compare_data_checksum_used_without_mark(tmp_path, monkeypatch):
+    """Without a stored mark the checksum mode runs even with watermarks set"""
+
+    sql_variables = make_sql_variables()
+    marks_path = str(tmp_path / "marks.json")
+
+    def fail_incremental(*_args, **_kwargs):
+        raise AssertionError("checksum mode must run while no mark is stored")
+
+    monkeypatch.setattr(df_compare_helper, "get_incremental_diff", fail_incremental)
+    monkeypatch.setattr(df_compare_helper, "get_differing_buckets", lambda *_a, **_k: ([1], 4))
+    monkeypatch.setattr(
+        df_compare_helper,
+        "get_bucket_diff",
+        lambda *_args, **_kwargs: [("updated", 3, "b")],
+    )
+    _columns, rows = sql_variables.compare_data(
+        "t1",
+        keys={"default": ["id"]},
+        watermarks={"default": "id"},
+        checksums={"default": True},
+        marks_path=marks_path,
+    )
+    assert rows == [("updated", 3, "b")]
+
+
+def test_compare_data_drift_skip_keeps_mark(tmp_path, monkeypatch):
+    """The schema-drift skip returns the stored mark unchanged, so the
+    mark file is not advanced by a failed run (#131 review)"""
+    sql_variables = make_sql_variables()
+    marks_path = str(tmp_path / "marks.json")
+    incremental_helper.update_mark(marks_path, "t1", 5, LOGGER)
+    monkeypatch.setattr(df_compare_helper, "get_incremental_diff", lambda *_a, **_k: ([], 5))
+    _columns, rows = sql_variables.compare_data(
+        "t1",
+        keys={"default": ["id"]},
+        watermarks={"default": "id"},
+        marks_path=marks_path,
+    )
+    assert not rows
+    assert incremental_helper.load_marks(marks_path, LOGGER) == {"t1": 5}
+
+
+def test_watermark_condition_escapes_injected_mark():
+    """A string mark with a quote cannot break out of the SQL literal"""
+    condition = df_compare_helper.watermark_condition("id", "5' OR '1'='1")
+    assert condition(None) == "\"id\" > '5'' OR ''1''=''1'"
+    assert condition("p") == "p.\"id\" > '5'' OR ''1''=''1'"
 
 
 def test_compare_data_first_run_updates_mark(tmp_path, monkeypatch):
