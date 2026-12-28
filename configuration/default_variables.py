@@ -30,6 +30,8 @@ class DefaultValues:  # pylint: disable=too-many-instance-attributes
         self.language = "en"
         self.mode = "detailed"
         self.keys: dict = {}
+        self.watermarks: dict = {}
+        self.checksums: dict = {}
         # Path to a custom jinja2 report template (issue #111); the loaded
         # Template is stored next to it by start() after validation.
         self.report_template: str | None = None

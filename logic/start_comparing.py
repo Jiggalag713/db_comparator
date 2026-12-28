@@ -20,6 +20,7 @@ from helpers.helper import (
     write_to_file,
     write_views_report,
 )
+from helpers import incremental_helper
 
 
 def write_summary(variables, summary) -> str:
@@ -566,6 +567,11 @@ def check_table_data(  # pylint: disable=too-many-arguments,too-many-positional-
             batch_size=_as_int(default_values.constants.get("comparing_step")),
             timeout_seconds=(_as_int(default_values.constants.get("table_timeout")) or 0) * 60,
             cancel_event=getattr(variables, "cancel_event", None),
+            watermarks=default_values.watermarks,
+            checksums=default_values.checksums,
+            marks_path=incremental_helper.marks_path(
+                variables.system_config.directories.service_dir
+            ),
         )
 
     count, error = process_table(

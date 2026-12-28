@@ -223,6 +223,47 @@ compare several tables at once:
   no-pool engine (a fresh read-only connection per checkout) to stay
   thread-safe.
 
+### Incremental comparison of very large tables
+
+Two optional modes (issue #131) skip work for tables whose old rows did
+not change. Both are configured per table with a `default` fallback,
+mirroring the `keys` option:
+
+```json
+{
+  "keys": {"orders": ["order_id"], "default": ["id"]},
+  "watermarks": {"orders": "updated_at", "default": "id"},
+  "checksums": {"orders": true, "default": false}
+}
+```
+
+**Watermark mode.** A watermark column (a monotonically growing key or
+date, e.g. `updated_at` or an autoincrement `id`) plus a stored mark
+compare only rows with `column > mark` on both sides; the fresh maximum
+is stored after every run in `watermark_marks.json` inside the
+application service directory (`C:\comparator\` / `/comparator/`). The
+first run of a table compares fully (there is no mark yet). Accuracy
+trade-off, documented deliberately: rows inside the watermark window
+are visible, so `UPDATE`s and `DELETE`s of older rows are missed while
+the mark does not move backwards — use watermark mode for append-only
+tables or maintain the watermark column on updates. A corrupt or
+missing marks file degrades to full comparisons.
+
+**Checksum mode.** Before the full comparison both sides are aggregated
+into 4..64 hash buckets (by the configured key columns; the more rows,
+the more buckets). Buckets whose row counts and hash sums are equal on
+both sides are proven identical, and the full classified comparison
+runs only over the differing buckets. A table whose buckets all match
+is skipped entirely, so a repeated run on an unchanged table finishes
+orders of magnitude faster with no accuracy loss. Checksum mode
+requires key columns for the table; without them it falls back to the
+full comparison. Hashes are computed inside one DuckDB session, so the
+result does not depend on cross-database hash portability.
+
+A table can use both options: watermark mode takes priority once a mark
+is stored, checksum mode otherwise. Marks are updated under a lock, so
+parallel workers (#130) can share the file safely.
+
 ### Custom report templates
 
 The HTML report of every differing table is rendered with a built-in jinja2

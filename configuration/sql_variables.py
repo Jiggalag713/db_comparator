@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import List, Dict
 from dataclasses import dataclass, field
 
-from helpers import df_compare_helper, schema_objects
+from helpers import df_compare_helper, incremental_helper, schema_objects
 from helpers.sql_helper import SqlAlchemyHelper, SqlCredentials
 
 
@@ -57,7 +57,7 @@ class SqlVariables:
         once per run, not per table."""
         return schema_objects.get_views_diff(self.prod, self.test, self.logger)
 
-    def compare_data(
+    def compare_data(  # pylint: disable=too-many-locals
         self,
         table: str,
         excluded_columns=None,
@@ -65,6 +65,9 @@ class SqlVariables:
         batch_size=None,
         timeout_seconds=None,
         cancel_event=None,
+        watermarks=None,
+        checksums=None,
+        marks_path=None,
     ) -> tuple[list, list]:
         # Key-based diff options (batch size, timeout, cancellation) are
         # threaded from the engine caller; extra parameters are deliberate.
@@ -73,7 +76,11 @@ class SqlVariables:
         Columns from excluded_columns are not taken into account.
         When key columns are configured for the table (keys, issue #107),
         rows are classified by change type instead of the plain EXCEPT ALL.
-        Returns (columns, difference rows)."""
+        Incremental modes (issue #131): a table with a watermark column
+        and a stored mark compares only rows newer than the mark; a table
+        with checksums enabled and key columns first compares hash-bucket
+        aggregates and runs the full comparison only over differing
+        buckets. Returns (columns, difference rows)."""
         start_time = datetime.now(timezone.utc)
         self.logger.info(f"Table {table} processing started now...")
         if self.prod.engine is None or self.test.engine is None:
@@ -92,26 +99,169 @@ class SqlVariables:
             )
             return [], []
         key_columns = self.resolve_key_columns(table, columns, keys)
+        wm_column = self.resolve_watermark_column(table, columns, watermarks)
+        stored_mark = self._stored_watermark(table, marks_path) if wm_column else None
+        is_cancelled = cancel_event.is_set if cancel_event is not None else None
+        rows, mark_hint = self._compare_data_rows(
+            table,
+            columns,
+            key_columns,
+            wm_column,
+            stored_mark,
+            checksums,
+            batch_size,
+            timeout_seconds,
+            is_cancelled,
+        )
         if key_columns:
-            rows = df_compare_helper.get_pk_tables_diff(
+            columns = ["Change"] + columns
+        if wm_column is not None:
+            incremental_helper.update_mark(
+                marks_path,
+                table,
+                mark_hint if mark_hint is not None else self._max_watermark(table, wm_column),
+                self.logger,
+            )
+        data_comparing_time = datetime.now(timezone.utc) - start_time
+        self.logger.info(f"Table {table} checked, comparing finished in {data_comparing_time}")
+        return columns, rows
+
+    def _compare_data_rows(
+        self,
+        table: str,
+        columns: list,
+        key_columns: list | None,
+        wm_column: str | None,
+        stored_mark,
+        checksums,
+        batch_size,
+        timeout_seconds,
+        is_cancelled,
+    ) -> tuple:
+        # All diff options are threaded into one of the three modes below;
+        # extra parameters are deliberate.
+        # pylint: disable=too-many-arguments,too-many-positional-arguments
+        """Selects the comparison mode for one table (issue #131).
+
+        Watermark mode (mark stored) wins over the checksum mode; the
+        checksum mode requires key columns and falls back to the full
+        comparison otherwise. Returns (rows, mark hint): the watermark
+        mode returns the fresh mark it already fetched, other modes
+        return None and the caller fetches the mark separately."""
+        if wm_column is not None and stored_mark is not None:
+            rows, new_mark = df_compare_helper.get_incremental_diff(
+                self.prod.credentials,
+                self.test.credentials,
+                table,
+                columns,
+                key_columns or [],
+                wm_column,
+                stored_mark,
+                self.logger,
+                batch_size=batch_size,
+                timeout_seconds=timeout_seconds,
+                is_cancelled=is_cancelled,
+            )
+            return rows, new_mark
+        if self._checksum_enabled(table, checksums) and key_columns:
+            buckets, ranges = df_compare_helper.get_differing_buckets(
                 self.prod.credentials,
                 self.test.credentials,
                 table,
                 columns,
                 key_columns,
                 self.logger,
-                batch_size=batch_size,
-                timeout_seconds=timeout_seconds,
-                is_cancelled=cancel_event.is_set if cancel_event is not None else None,
             )
-            columns = ["Change"] + columns
-        else:
-            rows = df_compare_helper.get_tables_diff(
+            if not buckets:
+                self.logger.info(
+                    "Checksums of table %s are equal, full comparison is skipped...", table
+                )
+                return [], None
+            return (
+                df_compare_helper.get_bucket_diff(
+                    self.prod.credentials,
+                    self.test.credentials,
+                    table,
+                    columns,
+                    key_columns,
+                    ranges,
+                    buckets,
+                    self.logger,
+                    batch_size=batch_size,
+                    timeout_seconds=timeout_seconds,
+                    is_cancelled=is_cancelled,
+                ),
+                None,
+            )
+        if key_columns:
+            return (
+                df_compare_helper.get_pk_tables_diff(
+                    self.prod.credentials,
+                    self.test.credentials,
+                    table,
+                    columns,
+                    key_columns,
+                    self.logger,
+                    batch_size=batch_size,
+                    timeout_seconds=timeout_seconds,
+                    is_cancelled=is_cancelled,
+                ),
+                None,
+            )
+        return (
+            df_compare_helper.get_tables_diff(
                 self.prod.credentials, self.test.credentials, table, columns, self.logger
+            ),
+            None,
+        )
+
+    def _stored_watermark(self, table: str, marks_path):
+        """Loads the stored watermark mark of the table (#131)"""
+        if not marks_path:
+            return None
+        return incremental_helper.load_marks(marks_path, self.logger).get(table)
+
+    def _max_watermark(self, table: str, wm_column: str):
+        """Fetches the current watermark value from prod for mark update (#131)"""
+        try:
+            return df_compare_helper.max_watermark(self.prod.credentials, table, wm_column)
+        except Exception as err:  # pylint: disable=broad-exception-caught
+            self.logger.warning("Could not fetch watermark of table %s: %s", table, err)
+            return None
+
+    def _checksum_enabled(self, table: str, checksums) -> bool:
+        """Checksum mode switch per table; the 'default' entry applies
+        unless the table has its own (issue #131)"""
+        if not isinstance(checksums, dict):
+            return False
+        configured = checksums.get(table)
+        if configured is None:
+            configured = checksums.get("default")
+        return configured is True
+
+    def resolve_watermark_column(self, table: str, columns: list, watermarks) -> str | None:
+        """Resolves the watermark column for the incremental comparison (#131).
+
+        watermarks maps a table name to its watermark column; the 'default'
+        entry applies to every table unless the table has its own. The
+        column must be comparable, otherwise the table falls back to the
+        full comparison with a warning."""
+        if not isinstance(watermarks, dict):
+            return None
+        configured = watermarks.get(table)
+        if configured is None:
+            configured = watermarks.get("default")
+        if not isinstance(configured, str) or not configured:
+            return None
+        if configured not in columns:
+            self.logger.warning(
+                "Watermark column %s is not comparable for table %s, "
+                "the table is compared fully...",
+                configured,
+                table,
             )
-        data_comparing_time = datetime.now(timezone.utc) - start_time
-        self.logger.info(f"Table {table} checked, comparing finished in {data_comparing_time}")
-        return columns, rows
+            return None
+        return configured
 
     def resolve_key_columns(self, table: str, columns: list, keys) -> list | None:
         """Resolves key columns for the key-based comparison (issue #107).
