@@ -1,6 +1,7 @@
 """Module contains implementation of class, intended to work with SQL"""
 
 import logging
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Dict
@@ -80,6 +81,19 @@ class SqlAlchemyHelper:
         self.databases: List[str] = self.get_databases()
         self.tables = self.get_tables()
 
+    def _connect_args(self, dialect: str) -> dict:
+        """Merges read-only defaults, TLS options and the pg_schema
+        search_path (issue #135) into one connect_args dict"""
+        connect_args = {
+            **_READONLY_CONNECT_ARGS.get(dialect, {}),
+            **tls_connect_args(self.credentials, dialect, self.logger),
+        }
+        search_path = schema_search_path(self.credentials, self.logger)
+        if dialect == "postgresql+psycopg" and search_path:
+            existing = connect_args.get("options", "")
+            connect_args["options"] = f"{existing} -c search_path={search_path}".strip()
+        return connect_args
+
     def get_engine(self) -> sqlalchemy.engine.Engine | None:
         """Method returns engine or None"""
         engine_name = normalize_engine(getattr(self.credentials, "engine", "mysql")) or "mysql"
@@ -117,10 +131,7 @@ class SqlAlchemyHelper:
                     port=port,
                     database=self.credentials.base,
                 ),
-                connect_args={
-                    **_READONLY_CONNECT_ARGS.get(dialect, {}),
-                    **tls_connect_args(self.credentials, dialect, self.logger),
-                },
+                connect_args=self._connect_args(dialect),
             )
         if all(
             [
@@ -142,10 +153,7 @@ class SqlAlchemyHelper:
                     host=self.credentials.host,
                     port=port,
                 ),
-                connect_args={
-                    **_READONLY_CONNECT_ARGS.get(dialect, {}),
-                    **tls_connect_args(self.credentials, dialect, self.logger),
-                },
+                connect_args=self._connect_args(dialect),
             )
         self.logger.debug("There is no some connection parameters, engine is not generated...")
         self.logger.debug(
@@ -274,6 +282,32 @@ class SqlCredentials:  # pylint: disable=too-many-instance-attributes
     sslrootcert: str = ""
     ssl_ca: str = ""
     connect_timeout: str | int = ""
+    # Shared pg_schema constant (issue #135) mirrored onto both sides;
+    # empty value keeps the default 'public' schema behavior.
+    schema: str = ""
+
+
+def validated_pg_schema(value, logger=None) -> str:
+    """Returns the schema name when value is a plain identifier, else an
+    empty string with a warning (issue #135): spaces and dashes would
+    break the libpq options GUC string and the quoted three-part names."""
+    schema = str(value or "").strip()
+    if schema and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", schema):
+        if logger:
+            logger.warning(
+                "pg_schema %r is not a plain identifier, falling back to 'public'", schema
+            )
+        return ""
+    return schema
+
+
+def schema_search_path(credentials, logger=None) -> str:
+    """Validated '<schema>,public' search_path for the credentials (#135).
+
+    Returns an empty string when no schema is configured (default public
+    behavior) or when the value is not a plain identifier."""
+    schema = validated_pg_schema(getattr(credentials, "schema", ""), logger)
+    return f"{schema},public" if schema else ""
 
 
 DIALECTS: Dict[str, str] = {

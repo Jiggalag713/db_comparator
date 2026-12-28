@@ -93,6 +93,17 @@ alter table index_divergence
 insert into divergence_ref values (1), (2);
 insert into index_divergence values (1, 1), (2, 2);
 
+/*non-public schema (issue #135): compared via the shared pg_schema constant*/
+
+create schema analytics;
+
+create table analytics.hidden_items (
+    id int,
+    name varchar(10)
+);
+
+insert into analytics.hidden_items values (1, 'one'), (2, 'two');
+
 /* ---------------- test ---------------- */
 
 \c test
@@ -153,3 +164,14 @@ create table index_divergence (
 );
 
 insert into index_divergence values (1, 1), (2, 2);
+
+/*non-public schema (issue #135): one differing record against prod*/
+
+create schema analytics;
+
+create table analytics.hidden_items (
+    id int,
+    name varchar(10)
+);
+
+insert into analytics.hidden_items values (1, 'one'), (2, 'three');

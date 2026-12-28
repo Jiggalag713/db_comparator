@@ -1,0 +1,23 @@
+{
+    "prod.engine": "postgres",
+    "prod.host": "postgres",
+    "prod.user": "postgres",
+    "prod.password": "test1",
+    "prod.port": "5432",
+    "prod.base": "prod",
+    "test.engine": "postgres",
+    "test.host": "postgres",
+    "test.user": "postgres",
+    "test.password": "test1",
+    "test.port": "5432",
+    "test.base": "test",
+    "included": {
+        "hidden_items": [
+            "id",
+            "name"
+        ]
+    },
+    "excluded": {},
+    "logging_level": 10,
+    "pg_schema": "analytics"
+}

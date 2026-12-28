@@ -84,6 +84,48 @@ def test_get_engine_postgres_connect_args_readonly(monkeypatch):
     assert captured["kwargs"]["connect_args"] == {"options": "-c default_transaction_read_only=on"}
 
 
+def test_get_engine_postgres_search_path_connect_args(monkeypatch):
+    """A non-public pg schema extends libpq options with search_path (issue #135)"""
+    captured: dict = {}
+
+    def fake_create_engine(_url, **kwargs):
+        """Records create_engine kwargs instead of building a real engine."""
+        captured["kwargs"] = kwargs
+        return MagicMock()
+
+    monkeypatch.setattr(sql_helper, "create_engine", fake_create_engine)
+    credentials = SqlCredentials(
+        engine="postgres",
+        host="h",
+        port="5432",
+        user="u",
+        password="p",
+        base="db",
+        schema="analytics",
+    )
+    make_helper(credentials).get_engine()
+    assert captured["kwargs"]["connect_args"] == {
+        "options": "-c default_transaction_read_only=on -c search_path=analytics,public"
+    }
+
+
+def test_validated_pg_schema(caplog):
+    """Only plain identifiers pass; invalid values warn and fall back to public"""
+    assert sql_helper.validated_pg_schema("analytics") == "analytics"
+    assert sql_helper.validated_pg_schema("my_schema") == "my_schema"
+    assert sql_helper.validated_pg_schema("") == ""
+    with caplog.at_level(logging.WARNING):
+        assert sql_helper.validated_pg_schema("1bad", LOGGER) == ""
+        assert sql_helper.validated_pg_schema("with space", LOGGER) == ""
+    assert "not a plain identifier" in caplog.text
+
+
+def test_schema_search_path():
+    """search_path is schema-first with public fallback; empty without schema"""
+    assert sql_helper.schema_search_path(SqlCredentials(schema="analytics")) == "analytics,public"
+    assert sql_helper.schema_search_path(SqlCredentials()) == ""
+
+
 def test_get_engine_mysql_tls_connect_args(monkeypatch):
     """MySQL ssl_ca enables certificate verification; connect_timeout is int (issue #127)"""
     captured: dict = {}

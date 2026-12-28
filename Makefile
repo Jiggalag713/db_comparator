@@ -10,7 +10,9 @@ run-it-tests:
 	$(MAKE) verify-results && \
 	$(MAKE) prepare-test-data-postgres && \
 	$(MAKE) run-comparator-postgres && \
-	$(MAKE) verify-results-postgres || status=$$?; \
+	$(MAKE) verify-results-postgres && \
+	$(MAKE) run-comparator-postgres-schema && \
+	$(MAKE) verify-results-postgres-schema || status=$$?; \
 	exit $$status
 
 build-comparator:
@@ -75,3 +77,9 @@ run-comparator-postgres:
 
 verify-results-postgres:
 	poetry run python tests/integration/verify_results.py --expected tests/resources/expected/integration_tests_postgres_summary.json --results-dir it-results
+
+run-comparator-postgres-schema:
+	mkdir -p it-results && chmod 0777 it-results && docker compose run --rm comparator --config ./resources/properties/integration_tests_postgres_schema
+
+verify-results-postgres-schema:
+	poetry run python tests/integration/verify_results.py --expected tests/resources/expected/integration_tests_postgres_schema_summary.json --results-dir it-results

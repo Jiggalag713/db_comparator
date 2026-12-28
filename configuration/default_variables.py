@@ -18,7 +18,7 @@ class DefaultValues:  # pylint: disable=too-many-instance-attributes
             "check_triggers": True,
             "check_views": True,
         }
-        self.constants = {
+        self.constants: dict = {
             "comparing_step": 10000,
             "depth_report_check": 7,
             "retry_attempts": 5,
@@ -27,6 +27,8 @@ class DefaultValues:  # pylint: disable=too-many-instance-attributes
             "workers": 1,
             # Max rows written to one CSV export; 0 = unlimited (issue #132)
             "csv_max_rows": 0,
+            # Non-public PostgreSQL schema for both sides; '' = 'public' (issue #135)
+            "pg_schema": "",
         }
         self.schema_columns: List[str] = []
         self.language = "en"

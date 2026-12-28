@@ -191,6 +191,13 @@ def test_build_diff_query_structure():
     assert "UNION ALL" in query
 
 
+def test_build_diff_query_schema_three_part():
+    """A non-empty schema makes both table refs three-part (issue #135)."""
+    query = df_compare_helper.build_diff_query("t1", ["a"], schema="analytics")
+    assert 'prod_ref."analytics"."t1"' in query
+    assert 'test_ref."analytics"."t1"' in query
+
+
 def test_attach_string_mysql():
     """MySQL credentials must become a percent-encoded connection URI."""
     credentials = SimpleNamespace(
@@ -363,9 +370,7 @@ def test_get_tables_diff_returns_rows(monkeypatch):
 
     fake_connection.execute = execute  # type: ignore[method-assign]
     monkeypatch.setattr(duckdb, "connect", lambda: fake_connection)
-    monkeypatch.setattr(
-        df_compare_helper, "compute_diff", lambda _connection, _table, _columns: [(1, "d")]
-    )
+    monkeypatch.setattr(df_compare_helper, "compute_diff", lambda *_args: [(1, "d")])
     prod = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
     test = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
     assert df_compare_helper.get_tables_diff(prod, test, "t1", ["a"], LOGGER) == [(1, "d")]
@@ -384,7 +389,7 @@ def test_get_tables_diff_attaches_read_only(monkeypatch):
 
     fake_connection.execute = execute  # type: ignore[method-assign]
     monkeypatch.setattr(duckdb, "connect", lambda: fake_connection)
-    monkeypatch.setattr(df_compare_helper, "compute_diff", lambda _connection, _table, _columns: [])
+    monkeypatch.setattr(df_compare_helper, "compute_diff", lambda *_args: [])
     prod = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
     test = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
     df_compare_helper.get_tables_diff(prod, test, "t1", ["a"], LOGGER)
@@ -490,7 +495,7 @@ def test_get_table_schema_dataframe_engine_none():
 
 
 def test_get_table_schema_dataframe_postgres_query():
-    """Postgres metadata query must filter by catalog and public schema."""
+    """Postgres metadata query filters by catalog and the bound schema."""
     connection = FakeConnection(FakeResult(["column_name"], []))
     engine = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"), connect=lambda: connection)
     names, rows = df_compare_helper.get_table_schema_dataframe(
@@ -499,9 +504,25 @@ def test_get_table_schema_dataframe_postgres_query():
     assert names == ["column_name"]
     assert not rows
     sql = str(connection.captured_query)
-    assert "table_catalog=:table_schema" in sql
-    assert "table_schema='public'" in sql
-    assert connection.captured_params == {"table_schema": "mydb", "table_name": "users"}
+    assert "table_catalog=:table_catalog" in sql
+    assert "table_schema=:pg_schema" in sql
+    assert connection.captured_params == {
+        "table_catalog": "mydb",
+        "pg_schema": "public",
+        "table_name": "users",
+    }
+
+
+def test_get_table_schema_dataframe_custom_schema():
+    """A custom schema is bound instead of the public default (issue #135)."""
+    connection = FakeConnection(FakeResult(["column_name"], []))
+    engine = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"), connect=lambda: connection)
+    df_compare_helper.get_table_schema_dataframe(
+        "mydb", "users", engine, ["column_name"], schema="analytics"
+    )
+    params = connection.captured_params
+    assert params is not None
+    assert params["pg_schema"] == "analytics"
 
 
 def test_get_table_schema_dataframe_mysql_query():
@@ -554,7 +575,7 @@ def test_get_schema_diff_uses_diffable_columns(monkeypatch):
     """get_schema_diff passes filtered columns to the metadata query (E6)"""
     captured = {}
 
-    def fake_get_schema(_instance_type, _table, _engine, columns):
+    def fake_get_schema(_instance_type, _table, _engine, columns, _schema="public"):
         captured["columns"] = columns
         return ["column_name"], [("a",)]
 
@@ -588,6 +609,13 @@ def test_build_pk_diff_query_all_keys_skips_updated():
     query = df_compare_helper.build_pk_diff_query("t1", ["id"], ["id"])
     assert query.count("UNION ALL") == 1
     assert "updated" not in query
+
+
+def test_build_pk_diff_query_schema_three_part():
+    """A non-empty schema makes both PK table refs three-part (issue #135)"""
+    query = df_compare_helper.build_pk_diff_query("t1", ["id"], ["id"], schema="analytics")
+    assert 'prod_ref."analytics"."t1"' in query
+    assert 'test_ref."analytics"."t1"' in query
 
 
 def test_compute_pk_diff_classification():
