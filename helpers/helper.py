@@ -188,26 +188,38 @@ def escape_csv_formula(value):
     return value
 
 
-def write_table_csv(result, table, result_dir, logger) -> str | None:
+def write_table_csv(result, table, result_dir, logger, max_rows=0) -> tuple[str | None, bool]:
     """Writes differing rows of one table to a utf-8-sig CSV next to the
     HTML report (issue #104): the file opens in Excel without manual
     encoding settings, None values become the literal NULL, and cell
     values starting with '=' are prefixed with an apostrophe so Excel
     does not execute them as formulas.
-    Returns the written path, or None when there are no differing rows."""
+    A positive max_rows caps the exported data rows (issue #132): when the
+    diff is larger, only the first max_rows rows are written and the file
+    ends with a truncation marker row.
+    Returns (written path, or None when there are no differing rows,
+    True when the export was truncated)."""
     columns, rows = result
     if not rows:
-        return None
+        return None, False
+    limit = max_rows if max_rows and max_rows > 0 else 0
+    truncated = 0 < limit < len(rows)
     csv_file = f"{result_dir}{safe_file_stem(table)}.csv"
     with open(csv_file, "w", encoding="utf-8-sig", newline="") as file:
         writer = csv.writer(file)
         writer.writerow(columns)
-        for row in rows:
+        for row in (rows[:limit] if limit else rows):
             writer.writerow(
                 ["NULL" if value is None else escape_csv_formula(value) for value in row]
             )
-        logger.info(f"CSV export for {table} saved to {csv_file}")
-    return csv_file
+        if truncated:
+            writer.writerow([f"Truncated: showing first {limit} of {len(rows)} differing rows"])
+            logger.warning(
+                f"CSV export for {table} truncated to {limit} of {len(rows)} differing rows"
+            )
+        else:
+            logger.info(f"CSV export for {table} saved to {csv_file}")
+    return csv_file, truncated
 
 
 INVENTORY_TEMPLATE = Environment(autoescape=True).from_string(
@@ -319,6 +331,7 @@ INDEX_TEMPLATE = Environment(autoescape=True).from_string(
     "{% if row.schema_link and row.data_link %}, {% endif %}"
     '{% if row.data_link %}<a href="{{ row.data_link }}">data</a>{% endif %}'
     '{% if row.csv_link %}, <a href="{{ row.csv_link }}">csv</a>{% endif %}'
+    '{% if row.csv_truncated %} <span class="missing">(truncated)</span>{% endif %}'
     "{% if not (row.schema_link or row.data_link) %}&mdash;{% endif %}"
     "</td></tr>\n"
     "{% endfor %}"

@@ -68,8 +68,9 @@ def test_write_table_csv(tmp_path):
     """CSV export is utf-8-sig (Excel-ready), NULL literal for None (#104)"""
     result_dir = f"{tmp_path}{os.sep}"
     result = (["a", "b"], [(1, None), ("x, y", 2)])
-    written = write_table_csv(result, "first", result_dir, LOGGER)
+    written, truncated = write_table_csv(result, "first", result_dir, LOGGER)
     assert written == f"{result_dir}first.csv"
+    assert truncated is False
     raw = (tmp_path / "first.csv").read_bytes()
     assert raw.startswith(b"\xef\xbb\xbf")
     with open(tmp_path / "first.csv", "r", encoding="utf-8-sig", newline="") as file:
@@ -85,8 +86,9 @@ def test_write_table_csv_escapes_formulas(tmp_path):
         ["a", "b", "c"],
         [("=SUM(A1:B1)", '=HYPERLINK("http://x")', -123.45), ("+79123456789", "=cmd|'x'!A1", None)],
     )
-    written = write_table_csv(result, "tricky", result_dir, LOGGER)
+    written, truncated = write_table_csv(result, "tricky", result_dir, LOGGER)
     assert written == f"{result_dir}tricky.csv"
+    assert truncated is False
     with open(tmp_path / "tricky.csv", "r", encoding="utf-8-sig", newline="") as file:
         parsed = list(csv.reader(file))
     assert parsed == [
@@ -99,9 +101,47 @@ def test_write_table_csv_escapes_formulas(tmp_path):
 def test_write_table_csv_no_rows(tmp_path):
     """No differing rows means no CSV file and None returned"""
     result_dir = f"{tmp_path}{os.sep}"
-    written = write_table_csv(([], []), "first", result_dir, LOGGER)
+    written, truncated = write_table_csv(([], []), "first", result_dir, LOGGER)
     assert written is None
+    assert truncated is False
     assert not (tmp_path / "first.csv").exists()
+
+
+def test_write_table_csv_truncates(tmp_path):
+    """A positive max_rows caps the data rows and appends a marker row (#132)"""
+    result_dir = f"{tmp_path}{os.sep}"
+    result = (["a"], [(1,), (2,), (3,), (4,), (5,)])
+    written, truncated = write_table_csv(result, "big", result_dir, LOGGER, max_rows=2)
+    assert written == f"{result_dir}big.csv"
+    assert truncated is True
+    with open(tmp_path / "big.csv", "r", encoding="utf-8-sig", newline="") as file:
+        parsed = list(csv.reader(file))
+    assert parsed == [["a"], ["1"], ["2"], ["Truncated: showing first 2 of 5 differing rows"]]
+
+
+def test_write_table_csv_limit_not_reached(tmp_path):
+    """Diff rows within the limit are written fully without a marker (#132)"""
+    result_dir = f"{tmp_path}{os.sep}"
+    result = (["a"], [(1,), (2,)])
+    written, truncated = write_table_csv(result, "small", result_dir, LOGGER, max_rows=2)
+    assert written == f"{result_dir}small.csv"
+    assert truncated is False
+    with open(tmp_path / "small.csv", "r", encoding="utf-8-sig", newline="") as file:
+        parsed = list(csv.reader(file))
+    assert parsed == [["a"], ["1"], ["2"]]
+
+
+def test_write_table_csv_zero_limit_is_unlimited(tmp_path):
+    """max_rows of 0 (or negative/None) keeps the unlimited behavior (#132)"""
+    result_dir = f"{tmp_path}{os.sep}"
+    result = (["a"], [(1,), (2,), (3,)])
+    for limit in (0, -1, None):
+        written, truncated = write_table_csv(result, "t", result_dir, LOGGER, max_rows=limit)
+        assert written == f"{result_dir}t.csv"
+        assert truncated is False
+        with open(tmp_path / "t.csv", "r", encoding="utf-8-sig", newline="") as file:
+            parsed = list(csv.reader(file))
+        assert parsed == [["a"], ["1"], ["2"], ["3"]]
 
 
 def test_write_inventory_report_sections(tmp_path):

@@ -1,5 +1,6 @@
 """Module contains tests for start_comparing"""
 
+import csv
 import json
 import logging
 import os
@@ -18,6 +19,7 @@ from logic.start_comparing import (
     check_tables_data,
     check_tables_metadata,
     completed_percent,
+    csv_limit,
     resolve_workers,
     start,
     table_status,
@@ -451,6 +453,49 @@ def test_start_no_csv_when_disabled(tmp_path):
     assert not (tmp_path / "first.csv").exists()
     content = (tmp_path / "index.html").read_text(encoding="utf-8")
     assert "first.csv" not in content
+
+
+def test_csv_limit_constant_parsing(tmp_path):
+    """csv_max_rows accepts ints and whole-float strings; invalid/0 -> unlimited (#132)"""
+    variables = make_variables(tmp_path, (["column_name"], [["value"]]))
+    constants = variables.default_values.constants
+    constants["csv_max_rows"] = 25
+    assert csv_limit(variables) == 25
+    constants["csv_max_rows"] = "40"
+    assert csv_limit(variables) == 40
+    constants["csv_max_rows"] = "abc"
+    assert csv_limit(variables) == 0
+    constants["csv_max_rows"] = -3
+    assert csv_limit(variables) == 0
+
+
+def test_build_index_rows_truncation_flag():
+    """csv_truncated fires only when export is on, the limit is positive and
+    the full diff exceeds it (issue #132)"""
+    rows = build_index_rows(["b", "a"], {"a": 1}, {"b": 5}, {}, export_csv=True, csv_limit_value=2)
+    assert rows[1]["csv_truncated"] is True
+    assert rows[0]["csv_truncated"] is False
+    unlimited = build_index_rows(["b"], {}, {"b": 5}, {}, export_csv=True)
+    assert unlimited[0]["csv_truncated"] is False
+    no_export = build_index_rows(["b"], {}, {"b": 5}, {}, csv_limit_value=2)
+    assert no_export[0]["csv_truncated"] is False
+
+
+def test_start_csv_truncation_marked_in_summary_and_index(tmp_path):
+    """Rows beyond csv_max_rows are cut in the CSV; summary and index carry
+    the truncation mark while data_diff_rows keeps the full count (#132)"""
+    result = (["column_name"], [["row1"], ["row2"], ["row3"]])
+    variables = make_variables(tmp_path, result)
+    variables.default_values.checks_customization["export_csv"] = True
+    variables.default_values.constants["csv_max_rows"] = 2
+    summary = start(variables, None)
+    assert summary["tables"]["first"]["csv_truncated"] is True
+    assert summary["tables"]["first"]["data_diff_rows"] == 3
+    content = (tmp_path / "index.html").read_text(encoding="utf-8")
+    assert "(truncated)" in content
+    with open(tmp_path / "first.csv", "r", encoding="utf-8-sig", newline="") as file:
+        parsed = list(csv.reader(file))
+    assert parsed[-1] == ["Truncated: showing first 2 of 3 differing rows"]
 
 
 def test_start_no_fail_fast_compares_everything(tmp_path):
