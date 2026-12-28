@@ -87,6 +87,7 @@ def test_variables_to_json(variables):
             "table_timeout": raw.get("table_timeout"),
             "workers": raw.get("workers"),
             "csv_max_rows": raw.get("csv_max_rows"),
+            "pg_schema": raw.get("pg_schema"),
             "schema_columns": raw.get("schema_columns"),
             "keys": raw.get("keys"),
             "watermarks": raw.get("watermarks"),
@@ -250,6 +251,21 @@ def test_language_invalid_value_ignored(fresh_variables):
     assert fresh_variables.default_values.language == "en"
 
 
+def test_pg_schema_mirrored_to_both_sides(fresh_variables):
+    """The shared pg_schema constant lands on both prod and test credentials (#135)"""
+    config_serialization.deserialize_config(fresh_variables, {"pg_schema": "analytics"})
+    assert fresh_variables.default_values.constants.get("pg_schema") == "analytics"
+    assert fresh_variables.sql_variables.prod.credentials.schema == "analytics"
+    assert fresh_variables.sql_variables.test.credentials.schema == "analytics"
+
+
+def test_pg_schema_invalid_falls_back_to_public(fresh_variables):
+    """An invalid pg_schema is not mirrored; both sides keep the public default (#135)"""
+    config_serialization.deserialize_config(fresh_variables, {"pg_schema": "1bad"})
+    assert fresh_variables.sql_variables.prod.credentials.schema == ""
+    assert fresh_variables.sql_variables.test.credentials.schema == ""
+
+
 def test_unknown_keys_reported_and_logged(fresh_variables, caplog):
     """Typo'd top-level keys are ignored, returned and warned about (#133)"""
     with caplog.at_level(logging.WARNING):
@@ -350,6 +366,7 @@ def test_readme_config_reference_covers_keys():
         "table_timeout",
         "workers",
         "csv_max_rows",
+        "pg_schema",
         "schema_columns",
         "keys",
         "watermarks",

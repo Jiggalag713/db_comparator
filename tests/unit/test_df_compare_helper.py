@@ -191,6 +191,13 @@ def test_build_diff_query_structure():
     assert "UNION ALL" in query
 
 
+def test_build_diff_query_schema_three_part():
+    """A non-empty schema makes both table refs three-part (issue #135)."""
+    query = df_compare_helper.build_diff_query("t1", ["a"], schema="analytics")
+    assert 'prod_ref."analytics"."t1"' in query
+    assert 'test_ref."analytics"."t1"' in query
+
+
 def test_attach_string_mysql():
     """MySQL credentials must become a percent-encoded connection URI."""
     credentials = SimpleNamespace(
@@ -363,9 +370,7 @@ def test_get_tables_diff_returns_rows(monkeypatch):
 
     fake_connection.execute = execute  # type: ignore[method-assign]
     monkeypatch.setattr(duckdb, "connect", lambda: fake_connection)
-    monkeypatch.setattr(
-        df_compare_helper, "compute_diff", lambda _connection, _table, _columns: [(1, "d")]
-    )
+    monkeypatch.setattr(df_compare_helper, "compute_diff", lambda *_args: [(1, "d")])
     prod = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
     test = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
     assert df_compare_helper.get_tables_diff(prod, test, "t1", ["a"], LOGGER) == [(1, "d")]
@@ -384,7 +389,7 @@ def test_get_tables_diff_attaches_read_only(monkeypatch):
 
     fake_connection.execute = execute  # type: ignore[method-assign]
     monkeypatch.setattr(duckdb, "connect", lambda: fake_connection)
-    monkeypatch.setattr(df_compare_helper, "compute_diff", lambda _connection, _table, _columns: [])
+    monkeypatch.setattr(df_compare_helper, "compute_diff", lambda *_args: [])
     prod = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
     test = SimpleNamespace(engine="mysql", host="h", port=1, user="u", password="p", base="db")
     df_compare_helper.get_tables_diff(prod, test, "t1", ["a"], LOGGER)
@@ -490,7 +495,7 @@ def test_get_table_schema_dataframe_engine_none():
 
 
 def test_get_table_schema_dataframe_postgres_query():
-    """Postgres metadata query must filter by catalog and public schema."""
+    """Postgres metadata query filters by catalog and the bound schema."""
     connection = FakeConnection(FakeResult(["column_name"], []))
     engine = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"), connect=lambda: connection)
     names, rows = df_compare_helper.get_table_schema_dataframe(
@@ -499,9 +504,25 @@ def test_get_table_schema_dataframe_postgres_query():
     assert names == ["column_name"]
     assert not rows
     sql = str(connection.captured_query)
-    assert "table_catalog=:table_schema" in sql
-    assert "table_schema='public'" in sql
-    assert connection.captured_params == {"table_schema": "mydb", "table_name": "users"}
+    assert "table_catalog=:table_catalog" in sql
+    assert "table_schema=:pg_schema" in sql
+    assert connection.captured_params == {
+        "table_catalog": "mydb",
+        "pg_schema": "public",
+        "table_name": "users",
+    }
+
+
+def test_get_table_schema_dataframe_custom_schema():
+    """A custom schema is bound instead of the public default (issue #135)."""
+    connection = FakeConnection(FakeResult(["column_name"], []))
+    engine = SimpleNamespace(dialect=SimpleNamespace(name="postgresql"), connect=lambda: connection)
+    df_compare_helper.get_table_schema_dataframe(
+        "mydb", "users", engine, ["column_name"], schema="analytics"
+    )
+    params = connection.captured_params
+    assert params is not None
+    assert params["pg_schema"] == "analytics"
 
 
 def test_get_table_schema_dataframe_mysql_query():
@@ -554,7 +575,7 @@ def test_get_schema_diff_uses_diffable_columns(monkeypatch):
     """get_schema_diff passes filtered columns to the metadata query (E6)"""
     captured = {}
 
-    def fake_get_schema(_instance_type, _table, _engine, columns):
+    def fake_get_schema(_instance_type, _table, _engine, columns, _schema="public"):
         captured["columns"] = columns
         return ["column_name"], [("a",)]
 
@@ -588,6 +609,13 @@ def test_build_pk_diff_query_all_keys_skips_updated():
     query = df_compare_helper.build_pk_diff_query("t1", ["id"], ["id"])
     assert query.count("UNION ALL") == 1
     assert "updated" not in query
+
+
+def test_build_pk_diff_query_schema_three_part():
+    """A non-empty schema makes both PK table refs three-part (issue #135)"""
+    query = df_compare_helper.build_pk_diff_query("t1", ["id"], ["id"], schema="analytics")
+    assert 'prod_ref."analytics"."t1"' in query
+    assert 'test_ref."analytics"."t1"' in query
 
 
 def test_compute_pk_diff_classification():
@@ -780,6 +808,94 @@ def test_get_pk_tables_diff_skips_missing_columns(monkeypatch, caplog):
     assert not rows
     assert connection.closed
     assert any("do not exist in the test table" in record.getMessage() for record in caplog.records)
+
+
+class QueuedResult:
+    """Result stub with both fetchone and fetchall."""
+
+    def __init__(self, rows):
+        self._rows = rows
+
+    def fetchone(self):
+        """Return the first row or None."""
+        return self._rows[0] if self._rows else None
+
+    def fetchall(self):
+        """Return all rows."""
+        return self._rows
+
+
+class QueuedConnection:
+    """DuckDB connection stub returning queued results per execute call."""
+
+    def __init__(self, results):
+        self.results = list(results)
+        self.queries = []
+
+    def execute(self, query, _params=None):
+        """Capture the query and pop the next queued result."""
+        self.queries.append(query)
+        return self.results.pop(0)
+
+    def close(self):
+        """No-op close."""
+
+
+def test_get_differing_buckets_threads_schema(monkeypatch):
+    """Checksum pass uses three-part names for a non-public schema (#135)"""
+    connection = QueuedConnection(
+        [QueuedResult([("id",), ("value",)]), QueuedResult([(2,)]), QueuedResult([])]
+    )
+    monkeypatch.setattr(df_compare_helper, "_attach_databases", lambda _prod, _test: connection)
+    prod = SimpleNamespace(engine="postgres", schema="analytics")
+    buckets, _ranges = df_compare_helper.get_differing_buckets(
+        prod, prod, "t1", ["id", "value"], ["id"], LOGGER
+    )
+    assert buckets == []
+    assert 'prod_ref."analytics"."t1"' in connection.queries[1]
+    assert 'prod_ref."analytics"."t1"' in connection.queries[2]
+    assert 'test_ref."analytics"."t1"' in connection.queries[2]
+
+
+def test_get_differing_buckets_defaults_to_public(monkeypatch):
+    """Without pg_schema the checksum pass keeps the public schema (#135)"""
+    connection = QueuedConnection(
+        [QueuedResult([("id",), ("value",)]), QueuedResult([(2,)]), QueuedResult([])]
+    )
+    monkeypatch.setattr(df_compare_helper, "_attach_databases", lambda _prod, _test: connection)
+    prod = SimpleNamespace(engine="postgres")
+    df_compare_helper.get_differing_buckets(prod, prod, "t1", ["id", "value"], ["id"], LOGGER)
+    assert 'prod_ref."public"."t1"' in connection.queries[1]
+
+
+def test_get_incremental_diff_threads_schema(monkeypatch):
+    """Watermark diff and fresh-mark queries use the configured schema (#135)"""
+    connection = QueuedConnection(
+        [QueuedResult([("id",), ("value",)]), QueuedResult([]), QueuedResult([(7,)])]
+    )
+    monkeypatch.setattr(df_compare_helper, "_attach_databases", lambda _prod, _test: connection)
+    prod = SimpleNamespace(engine="postgres", schema="analytics")
+    rows, mark = df_compare_helper.get_incremental_diff(
+        prod, prod, "t1", ["id", "value"], [], "id", 0, LOGGER
+    )
+    assert not rows
+    assert mark == 7
+    assert 'prod_ref."analytics"."t1"' in connection.queries[1]
+    assert 'test_ref."analytics"."t1"' in connection.queries[1]
+    assert 'prod_ref."analytics"."t1"' in connection.queries[2]
+
+
+def test_get_bucket_diff_threads_schema(monkeypatch):
+    """Bucket-restricted diff query uses the configured schema (#135)"""
+    connection = QueuedConnection([QueuedResult([("id",), ("value",)]), QueuedResult([])])
+    monkeypatch.setattr(df_compare_helper, "_attach_databases", lambda _prod, _test: connection)
+    prod = SimpleNamespace(engine="postgres", schema="analytics")
+    rows = df_compare_helper.get_bucket_diff(
+        prod, prod, "t1", ["id", "value"], ["id"], 4, [1], LOGGER
+    )
+    assert not rows
+    assert 'prod_ref."analytics"."t1"' in connection.queries[1]
+    assert 'test_ref."analytics"."t1"' in connection.queries[1]
 
 
 def test_attach_string_sqlite():

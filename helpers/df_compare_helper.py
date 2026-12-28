@@ -10,7 +10,7 @@ import duckdb
 from sqlalchemy import text
 
 from helpers.credentials import expand_password, sanitize_message
-from helpers.sql_helper import connect_timeout_value, normalize_engine
+from helpers.sql_helper import connect_timeout_value, normalize_engine, validated_pg_schema
 
 IDENTIFIER_PATTERN = r"^[^\x00\r\n`]+$"
 
@@ -109,18 +109,42 @@ def attach_string(credentials) -> str:
     raise ValueError(f"Unsupported engine: {engine!r}, supported: {sorted(ATTACH_TYPES)}")
 
 
+def _diff_schema(credentials) -> str:
+    """Schema qualifier for an attached database in duckdb queries (#135).
+
+    postgres: the shared pg_schema value or 'public' (three-part names,
+    duckdb does not resolve unqualified names via the pg search_path);
+    mysql/sqlite: '' — two-part names as before."""
+    if normalize_engine(getattr(credentials, "engine", "mysql")) != "postgres":
+        return ""
+    schema = validated_pg_schema(getattr(credentials, "schema", ""))
+    return schema or "public"
+
+
+def _table_ref(ref: str, schema: str, table: str) -> str:
+    """Renders a (three-part for postgres, two-part otherwise) attached
+    database reference (issue #135)"""
+    if schema:
+        return f"{ref}.{_quote_identifier(schema)}.{_quote_identifier(table)}"
+    return f"{ref}.{_quote_identifier(table)}"
+
+
 def build_diff_query(
-    table: str, columns: list[str], condition_of: Callable[[str | None], str] | None = None
+    table: str,
+    columns: list[str],
+    condition_of: Callable[[str | None], str] | None = None,
+    schema: str = "",
 ) -> str:
     """Build the symmetric difference query between prod and test tables.
 
     EXCEPT ALL keeps duplicate multiplicity, so rows present a different
     number of times on each side are reported. An optional condition
     builder (issue #131 watermark filter) restricts rows on both sides;
-    it receives None as the alias because these branches have none."""
+    it receives None as the alias because these branches have none.
+    schema qualifies the table for attached postgres databases (#135)."""
     selected = ", ".join(_quote_identifier(column) for column in columns)
-    prod_table = f"{PROD_REF}.{_quote_identifier(table)}"
-    test_table = f"{TEST_REF}.{_quote_identifier(table)}"
+    prod_table = _table_ref(PROD_REF, schema, table)
+    test_table = _table_ref(TEST_REF, schema, table)
     condition = condition_of(None) if condition_of else None
     where = f" WHERE {condition}" if condition else ""
     return (
@@ -132,12 +156,12 @@ def build_diff_query(
     )
 
 
-def compute_diff(connection, table: str, columns: list[str]) -> list[tuple]:
+def compute_diff(connection, table: str, columns: list[str], schema: str = "") -> list[tuple]:
     """Execute the diff query on an already attached DuckDB connection."""
     validate_identifier(table)
     for column in columns:
         validate_identifier(column)
-    rows = connection.execute(build_diff_query(table, columns)).fetchall()
+    rows = connection.execute(build_diff_query(table, columns, schema=schema)).fetchall()
     return list(rows)
 
 
@@ -145,11 +169,12 @@ class ComparisonCancelled(RuntimeError):
     """Raised when the user requested cancellation mid-comparison (issue #107)."""
 
 
-def build_pk_diff_query(
+def build_pk_diff_query(  # pylint: disable=too-many-locals
     table: str,
     columns: list[str],
     key_columns: list[str],
     condition_of: Callable[[str | None], str] | None = None,
+    schema: str = "",
 ) -> str:
     """Build the classified diff query for tables compared by key columns.
 
@@ -166,8 +191,8 @@ def build_pk_diff_query(
         f"p.{_quote_identifier(key)} IS NOT DISTINCT FROM t.{_quote_identifier(key)}"
         for key in key_columns
     )
-    prod_table = f"{PROD_REF}.{_quote_identifier(table)}"
-    test_table = f"{TEST_REF}.{_quote_identifier(table)}"
+    prod_table = _table_ref(PROD_REF, schema, table)
+    test_table = _table_ref(TEST_REF, schema, table)
     prod_selected = ", ".join(f"p.{_quote_identifier(column)}" for column in columns)
     test_selected = ", ".join(f"t.{_quote_identifier(column)}" for column in columns)
 
@@ -254,12 +279,12 @@ def _attach_databases(prod_credentials, test_credentials):
     return connection
 
 
-def _skip_on_missing_columns(connection, table: str, columns: list[str], logger) -> bool:
+def _skip_on_missing_columns(connection, table: str, columns: list[str], logger, schema="") -> bool:
     """Warn and report True when requested columns are absent from the test table.
 
     EXCEPT requires identical column sets on both sides; tables whose
     schemas drifted are covered by the schema report instead."""
-    missing = missing_test_columns(connection, table, columns)
+    missing = missing_test_columns(connection, table, columns, schema)
     if missing:
         logger.warning(
             "Columns %s do not exist in the test table %s, "
@@ -330,11 +355,12 @@ def get_pk_tables_diff(
         validate_identifier(key)
     logger.debug("DuckDB key-based data diff for table %s", table)
     connection = _attach_databases(prod_credentials, test_credentials)
+    schema = _diff_schema(prod_credentials)
     try:
-        if _skip_on_missing_columns(connection, table, columns, logger):
+        if _skip_on_missing_columns(connection, table, columns, logger, schema):
             return []
         deadline = _deadline_from_timeout(timeout_seconds)
-        cursor = connection.execute(build_pk_diff_query(table, columns, key_columns))
+        cursor = connection.execute(build_pk_diff_query(table, columns, key_columns, schema=schema))
         return _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_cancelled)
     finally:
         connection.close()
@@ -412,32 +438,31 @@ def get_differing_buckets(  # pylint: disable=too-many-locals
         validate_identifier(key)
     logger.debug("DuckDB checksum pass for table %s", table)
     connection = _attach_databases(prod_credentials, test_credentials)
+    schema = _diff_schema(prod_credentials)
     try:
-        if _skip_on_missing_columns(connection, table, columns, logger):
+        if _skip_on_missing_columns(connection, table, columns, logger, schema=schema):
             return [], 0
         row_count = connection.execute(
-            f"SELECT count(*) FROM {PROD_REF}.{_quote_identifier(table)}"
+            f"SELECT count(*) FROM {_table_ref(PROD_REF, schema, table)}"
         ).fetchone()
         ranges = checksum_ranges(int(row_count[0]) if row_count else 0)
         hashed_keys = ", ".join(_quote_identifier(key) for key in key_columns)
         hashed_columns = ", ".join(_quote_identifier(column) for column in columns)
         aggregate = (
             "SELECT (hash({keys}) % {ranges}) AS bucket, count(*) AS cnt, "
-            "sum(hash({cols})) AS chk FROM {ref}.{table} GROUP BY 1"
+            "sum(hash({cols})) AS chk FROM {table} GROUP BY 1"
         )
         prod_side = aggregate.format(
             keys=hashed_keys,
             ranges=ranges,
             cols=hashed_columns,
-            ref=PROD_REF,
-            table=_quote_identifier(table),
+            table=_table_ref(PROD_REF, schema, table),
         )
         test_side = aggregate.format(
             keys=hashed_keys,
             ranges=ranges,
             cols=hashed_columns,
-            ref=TEST_REF,
-            table=_quote_identifier(table),
+            table=_table_ref(TEST_REF, schema, table),
         )
         buckets = connection.execute(
             f"WITH p AS ({prod_side}), t AS ({test_side}) "
@@ -483,19 +508,20 @@ def get_incremental_diff(  # pylint: disable=too-many-locals
     logger.debug("DuckDB watermark data diff for table %s", table)
     condition_of = watermark_condition(wm_column, stored_mark)
     connection = _attach_databases(prod_credentials, test_credentials)
+    schema = _diff_schema(prod_credentials)
     try:
-        if _skip_on_missing_columns(connection, table, columns, logger):
+        if _skip_on_missing_columns(connection, table, columns, logger, schema=schema):
             return [], stored_mark
         deadline = _deadline_from_timeout(timeout_seconds)
         if key_columns:
-            query = build_pk_diff_query(table, columns, key_columns, condition_of)
+            query = build_pk_diff_query(table, columns, key_columns, condition_of, schema=schema)
         else:
-            query = build_diff_query(table, columns, condition_of)
+            query = build_diff_query(table, columns, condition_of, schema=schema)
         cursor = connection.execute(query)
         rows = _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_cancelled)
         mark_row = connection.execute(
             f"SELECT max({_quote_identifier(wm_column)}) "
-            f"FROM {PROD_REF}.{_quote_identifier(table)}"
+            f"FROM {_table_ref(PROD_REF, schema, table)}"
         ).fetchone()
         new_mark = mark_row[0] if mark_row else None
         return rows, new_mark
@@ -527,11 +553,14 @@ def get_bucket_diff(  # pylint: disable=too-many-locals
     logger.debug("DuckDB bucket-restricted data diff for table %s", table)
     condition_of = bucket_condition(key_columns, ranges, buckets)
     connection = _attach_databases(prod_credentials, test_credentials)
+    schema = _diff_schema(prod_credentials)
     try:
-        if _skip_on_missing_columns(connection, table, columns, logger):
+        if _skip_on_missing_columns(connection, table, columns, logger, schema=schema):
             return []
         deadline = _deadline_from_timeout(timeout_seconds)
-        cursor = connection.execute(build_pk_diff_query(table, columns, key_columns, condition_of))
+        cursor = connection.execute(
+            build_pk_diff_query(table, columns, key_columns, condition_of, schema=schema)
+        )
         return _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_cancelled)
     finally:
         connection.close()
@@ -563,18 +592,18 @@ def max_watermark(credentials, table: str, wm_column: str):
     try:
         row = connection.execute(
             f"SELECT max({_quote_identifier(wm_column)}) "
-            f"FROM {PROD_REF}.{_quote_identifier(table)}"
+            f"FROM {_table_ref(PROD_REF, _diff_schema(credentials), table)}"
         ).fetchone()
         return row[0] if row else None
     finally:
         connection.close()
 
 
-def missing_test_columns(connection, table: str, columns: list[str]) -> list[str]:
+def missing_test_columns(connection, table: str, columns: list[str], schema: str = "") -> list[str]:
     """Returns requested columns absent from the attached test table."""
     actual = {
         str(row[0]).lower()
-        for row in connection.execute(f"DESCRIBE {TEST_REF}.{_quote_identifier(table)}").fetchall()
+        for row in connection.execute(f"DESCRIBE {_table_ref(TEST_REF, schema, table)}").fetchall()
     }
     return [column for column in columns if str(column).lower() not in actual]
 
@@ -591,10 +620,11 @@ def get_tables_diff(
     of a query error."""
     logger.debug("DuckDB data diff for table %s", table)
     connection = _attach_databases(prod_credentials, test_credentials)
+    schema = _diff_schema(prod_credentials)
     try:
-        if _skip_on_missing_columns(connection, table, columns, logger):
+        if _skip_on_missing_columns(connection, table, columns, logger, schema):
             return []
-        return compute_diff(connection, table, columns)
+        return compute_diff(connection, table, columns, schema)
     finally:
         connection.close()
 
@@ -632,8 +662,14 @@ def _sqlite_schema_rows(table: str, engine, columns: list[str]):
     return names, rows
 
 
-def get_table_schema_dataframe(instance_type: str, table: str, engine, columns: list[str]):
-    """Fetch column metadata rows for one table, return (column names, rows)."""
+def get_table_schema_dataframe(
+    instance_type: str, table: str, engine, columns: list[str], schema: str = "public"
+):
+    """Fetch column metadata rows for one table, return (column names, rows).
+
+    schema is the information_schema.table_schema of the table (#135):
+    the shared pg_schema value or 'public' for postgres; mysql ignores it
+    (its table_schema is the database name)."""
     if engine is None:
         return [], []
     validate_identifier(table)
@@ -645,14 +681,20 @@ def get_table_schema_dataframe(instance_type: str, table: str, engine, columns: 
     selected = ", ".join(column for column in columns)
     if dialect == "postgresql":
         where = (
-            "where table_catalog=:table_schema and table_schema='public' "
+            "where table_catalog=:table_catalog and table_schema=:pg_schema "
             "and table_name=:table_name;"
         )
+        params = {
+            "table_catalog": instance_type,
+            "pg_schema": schema,
+            "table_name": table,
+        }
     else:
         where = "where table_schema=:table_schema and table_name=:table_name;"
+        params = {"table_schema": instance_type, "table_name": table}
     query = text("select " + selected + " from information_schema.columns " + where)
     with engine.connect() as connection:
-        result = connection.execute(query, {"table_schema": instance_type, "table_name": table})
+        result = connection.execute(query, params)
         rows = list(result.fetchall())
         names = list(result.keys())
     return names, rows
@@ -675,10 +717,18 @@ def get_schema_diff(prod_instance, test_instance, table: str, columns: list[str]
     """Compare table metadata between prod and test, return (column names, diff rows)."""
     columns = diffable_columns(columns)
     prod_names, prod_rows = get_table_schema_dataframe(
-        prod_instance.credentials.base, table, prod_instance.engine, columns
+        prod_instance.credentials.base,
+        table,
+        prod_instance.engine,
+        columns,
+        getattr(prod_instance.credentials, "schema", "") or "public",
     )
     test_names, test_rows = get_table_schema_dataframe(
-        test_instance.credentials.base, table, test_instance.engine, columns
+        test_instance.credentials.base,
+        table,
+        test_instance.engine,
+        columns,
+        getattr(test_instance.credentials, "schema", "") or "public",
     )
     if len(prod_names) != len(test_names):
         logger.warning("Schema column lists differ for table %s", table)

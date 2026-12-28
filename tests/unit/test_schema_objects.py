@@ -198,24 +198,36 @@ def test_mysql_indexes_query_shape_and_normalization():
 
 
 def test_postgres_indexes_query_shape():
-    """postgres reads pg_index excluding the primary index, schema fixed to public"""
+    """postgres reads pg_index excluding the primary index, schema is bound"""
     engine = FakeEngine("postgresql", [("idx_ref", "NO", "ref_id", 1)])
     rows = _fetch_kind_rows(make_instance(engine), "indexes", "t")
     assert rows == [("idx_ref", "NO", "ref_id", 1)]
     query = engine.connection.queries[0].lower()
     assert "pg_index" in query
     assert "not ix.indisprimary" in query
-    assert "n.nspname = 'public'" in query
-    assert engine.connection.params[0] == {"table_name": "t"}
+    assert "n.nspname = :pg_schema" in query
+    assert engine.connection.params[0] == {"pg_schema": "public", "table_name": "t"}
+
+
+def test_fetch_kind_rows_custom_schema():
+    """A custom pg schema is bound into the index query (issue #135)"""
+    engine = FakeEngine("postgresql", [])
+    instance = SimpleNamespace(
+        engine=engine, credentials=SimpleNamespace(base="base", schema="analytics")
+    )
+    _fetch_kind_rows(instance, "indexes", "t")
+    assert engine.connection.params[0]["pg_schema"] == "analytics"
 
 
 def test_relational_views_dialect_split():
-    """postgres scopes views by catalog and public schema, mysql by schema"""
+    """postgres scopes views by catalog and bound schema, mysql by schema"""
     engine = FakeEngine("postgresql", [("v1", "select 1")])
     rows = _relational_views("base", engine)
     assert rows == [("v1", "select 1")]
-    assert "table_catalog = :table_schema" in engine.connection.queries[0].lower()
-    assert "table_schema = 'public'" in engine.connection.queries[0].lower()
+    query = engine.connection.queries[0].lower()
+    assert "table_catalog = :table_catalog" in query
+    assert "table_schema = :pg_schema" in query
+    assert engine.connection.params[0]["pg_schema"] == "public"
 
     engine_mysql = FakeEngine("mysql", [("v1", "select 1")])
     _relational_views("base", engine_mysql)

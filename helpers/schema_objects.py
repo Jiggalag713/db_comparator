@@ -10,9 +10,12 @@ table."""
 
 import re
 
+from typing import Callable
+
 from sqlalchemy import text
 
 from helpers.df_compare_helper import _row_sort_key, validate_identifier
+from helpers.sql_helper import validated_pg_schema
 
 INDEX_COLUMNS = ["INDEX_NAME", "UNIQUE", "COLUMN_NAME", "SEQ_NO"]
 CONSTRAINT_COLUMNS = [
@@ -72,8 +75,8 @@ def _mysql_indexes(instance_type: str, table: str, engine):
     )
 
 
-def _postgres_indexes(instance_type: str, table: str, engine):
-    del instance_type  # schema is fixed to 'public' by the columns fetcher convention
+def _postgres_indexes(instance_type: str, table: str, engine, schema: str = "public"):
+    del instance_type  # catalog is irrelevant; the schema binds into the query
     query = (
         "select i.relname, case when ix.indisunique then 'YES' else 'NO' end, "
         "a.attname, k.ord from pg_index ix "
@@ -82,10 +85,13 @@ def _postgres_indexes(instance_type: str, table: str, engine):
         "join pg_namespace n on n.oid = t.relnamespace "
         "cross join lateral unnest(ix.indkey) with ordinality as k(attnum, ord) "
         "join pg_attribute a on a.attrelid = t.oid and a.attnum = k.attnum "
-        "where n.nspname = 'public' and t.relname = :table_name "
+        "where n.nspname = :pg_schema and t.relname = :table_name "
         "and not ix.indisprimary order by i.relname, k.ord"
     )
-    return _rows_for_columns(INDEX_COLUMNS, _fetch(engine, query, {"table_name": table}))
+    return _rows_for_columns(
+        INDEX_COLUMNS,
+        _fetch(engine, query, {"pg_schema": schema, "table_name": table}),
+    )
 
 
 def _sqlite_indexes(instance_type: str, table: str, engine):
@@ -130,8 +136,8 @@ def _mysql_constraints(instance_type: str, table: str, engine):
     )
 
 
-def _postgres_constraints(instance_type: str, table: str, engine):
-    del instance_type
+def _postgres_constraints(instance_type: str, table: str, engine, schema: str = "public"):
+    del instance_type  # catalog is irrelevant; the schema binds into the query
     query = (
         "select con.conname, case con.contype when 'p' then 'PRIMARY KEY' "
         "when 'u' then 'UNIQUE' else 'FOREIGN KEY' end, a.attname, k.ord, "
@@ -144,10 +150,13 @@ def _postgres_constraints(instance_type: str, table: str, engine):
         "left join unnest(con.confkey) with ordinality as fk(attnum, ford) "
         "on fk.ford = k.ord "
         "left join pg_attribute ra on ra.attrelid = rt.oid and ra.attnum = fk.attnum "
-        "where n.nspname = 'public' and t.relname = :table_name "
+        "where n.nspname = :pg_schema and t.relname = :table_name "
         "and con.contype in ('p', 'u', 'f') order by con.conname, k.ord"
     )
-    return _rows_for_columns(CONSTRAINT_COLUMNS, _fetch(engine, query, {"table_name": table}))
+    return _rows_for_columns(
+        CONSTRAINT_COLUMNS,
+        _fetch(engine, query, {"pg_schema": schema, "table_name": table}),
+    )
 
 
 def _sqlite_unique_rows(connection, quoted: str) -> list[tuple]:
@@ -194,7 +203,7 @@ def _sqlite_constraints(instance_type: str, table: str, engine):
 def _trigger_query(dialect: str) -> str:
     """information_schema.triggers works for mysql and postgres alike."""
     where = (
-        "where trigger_catalog = :table_schema and trigger_schema = 'public' "
+        "where trigger_catalog = :table_catalog and trigger_schema = :pg_schema "
         "and event_object_table = :table_name"
         if dialect == "postgresql"
         else "where trigger_schema = :table_schema and event_object_table = :table_name"
@@ -205,15 +214,16 @@ def _trigger_query(dialect: str) -> str:
     )
 
 
-def _relational_triggers(instance_type: str, table: str, engine):
+def _relational_triggers(instance_type: str, table: str, engine, schema: str = "public"):
     dialect = getattr(getattr(engine, "dialect", None), "name", "")
+    params = (
+        {"table_catalog": instance_type, "pg_schema": schema, "table_name": table}
+        if dialect == "postgresql"
+        else {"table_schema": instance_type, "table_name": table}
+    )
     return _rows_for_columns(
         TRIGGER_COLUMNS,
-        _fetch(
-            engine,
-            _trigger_query(dialect),
-            {"table_schema": instance_type, "table_name": table},
-        ),
+        _fetch(engine, _trigger_query(dialect), params),
     )
 
 
@@ -273,13 +283,23 @@ _FETCHERS = {
 }
 
 
+def _schema_of(instance) -> str:
+    """Schema for postgres metadata queries (#135): the validated shared
+    pg_schema value or 'public'"""
+    schema = validated_pg_schema(getattr(instance.credentials, "schema", ""))
+    return schema or "public"
+
+
 def _fetch_kind_rows(instance, kind: str, table: str) -> list[tuple]:
     """Normalizes one side's schema objects to the fixed kind column set."""
     engine = instance.engine
     if engine is None or kind not in _FETCHERS:
         return []
     dialect = getattr(getattr(engine, "dialect", None), "name", "mysql")
-    return _FETCHERS[kind][dialect](instance.credentials.base, table, engine)
+    fetcher: Callable[..., list[tuple]] = _FETCHERS[kind][dialect]
+    if dialect == "postgresql":
+        return fetcher(instance.credentials.base, table, engine, _schema_of(instance))
+    return fetcher(instance.credentials.base, table, engine)
 
 
 class SchemaDiffResult:  # pylint: disable=too-few-public-methods
@@ -311,17 +331,19 @@ def get_schema_objects_diff(prod_instance, test_instance, table: str, kind: str,
 # --- views (database level, not per table) ----------------------------------
 
 
-def _relational_views(instance_type: str, engine):
+def _relational_views(instance_type: str, engine, schema: str = "public"):
     dialect = getattr(getattr(engine, "dialect", None), "name", "")
     if dialect == "postgresql":
-        where = "where table_catalog = :table_schema and table_schema = 'public'"
+        where = "where table_catalog = :table_catalog and table_schema = :pg_schema"
+        params = {"table_catalog": instance_type, "pg_schema": schema}
     else:
         where = "where table_schema = :table_schema"
+        params = {"table_schema": instance_type}
     query = (
         "select table_name, view_definition from information_schema.views "
         f"{where} order by table_name"
     )
-    return _fetch(engine, query, {"table_schema": instance_type})
+    return _fetch(engine, query, params)
 
 
 def _sqlite_views(_instance_type: str, engine):
@@ -342,7 +364,7 @@ def get_views_diff(prod_instance, test_instance, logger) -> tuple[list, list]:
         dialect = getattr(getattr(engine, "dialect", None), "name", "")
         if dialect == "sqlite":
             return _sqlite_views(instance.credentials.base, engine)
-        return _relational_views(instance.credentials.base, engine)
+        return _relational_views(instance.credentials.base, engine, _schema_of(instance))
 
     diff_rows = sorted(
         set(map(tuple, rows_of(prod_instance))) ^ set(map(tuple, rows_of(test_instance))),

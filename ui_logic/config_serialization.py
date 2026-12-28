@@ -6,7 +6,7 @@ from configuration.default_variables import DefaultValues
 from configuration.sql_variables import SqlVariables
 from configuration.system_config import SystemConfig
 from configuration.variables import Variables
-from helpers.sql_helper import SqlAlchemyHelper, normalize_engine
+from helpers.sql_helper import SqlAlchemyHelper, normalize_engine, validated_pg_schema
 
 
 def save_configuration(variables: Variables) -> Dict:
@@ -92,6 +92,7 @@ def variables_to_json(variables: Variables) -> Dict:
                 "table_timeout": default_values.constants.get("table_timeout"),
                 "workers": default_values.constants.get("workers"),
                 "csv_max_rows": default_values.constants.get("csv_max_rows"),
+                "pg_schema": default_values.constants.get("pg_schema"),
                 "schema_columns": default_values.selected_schema_columns,
                 "keys": default_values.keys,
                 "watermarks": default_values.watermarks,
@@ -126,6 +127,7 @@ CONSTANT_KEYS = frozenset(
         "table_timeout",
         "workers",
         "csv_max_rows",
+        "pg_schema",
     }
 )
 TABLE_KEYS = frozenset({"included", "excluded", "included_tables", "excluded_tables"})
@@ -181,6 +183,15 @@ def apply_logging_level(variables, value) -> None:
     variables.logger.setLevel(value)
 
 
+def mirror_pg_schema(variables, value) -> None:
+    """Mirrors the shared pg_schema constant onto both sides' credentials
+    so reflection and data queries use it (#135); invalid or empty values
+    store '' which keeps the default 'public' behavior"""
+    schema = validated_pg_schema(value, variables.logger)
+    for instance in (variables.sql_variables.prod, variables.sql_variables.test):
+        instance.credentials.schema = schema
+
+
 def apply_default_value(variables, key, value) -> None:
     """Applies keys that only write into default_values or system config"""
     default_values = variables.default_values
@@ -188,6 +199,8 @@ def apply_default_value(variables, key, value) -> None:
         default_values.checks_customization.update({key: value})
     elif key in CONSTANT_KEYS:
         default_values.constants.update({key: value})
+        if key == "pg_schema":
+            mirror_pg_schema(variables, value)
     elif key == "logging_level":
         apply_logging_level(variables, value)
     elif key == "schema_columns":

@@ -49,6 +49,7 @@ def result_dict(variables):
         "table_timeout": default_values.constants.get("table_timeout"),
         "workers": default_values.constants.get("workers"),
         "csv_max_rows": default_values.constants.get("csv_max_rows"),
+        "pg_schema": default_values.constants.get("pg_schema"),
         "test.base": sql_variables.test.credentials.base,
         "test.engine": sql_variables.test.credentials.engine,
         "test.host": sql_variables.test.credentials.host,

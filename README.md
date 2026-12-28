@@ -168,6 +168,7 @@ Comparison settings:
 | `table_timeout` | integer (minutes) | `5` | stop comparing a single table after this timeout |
 | `workers` | integer | `1` | tables compared in parallel, `1` = sequential |
 | `csv_max_rows` | integer | `0` | cap on rows written per CSV export, `0` = unlimited |
+| `pg_schema` | string | empty | **postgres only**: non-public schema compared on both sides; empty = `public` (#135). Must be a lowercase identifier (max 63 chars); tables compared in one run live in this schema (a table name should exist in only one of `<pg_schema>` / `public`); also drives the connection `search_path`, so tables appear without a schema prefix |
 | `schema_columns` | list | information_schema subset | columns compared during the schema check; do not change unless sure |
 | `keys` | object | `{}` | key columns per table (`{"orders": ["id"], "default": ["id"]}`) enabling row-level diff |
 | `watermarks` | object | `{}` | watermark column per table + optional `"default"` for incremental comparison (#131) |
