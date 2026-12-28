@@ -129,6 +129,18 @@ CONSTANT_KEYS = frozenset(
     }
 )
 TABLE_KEYS = frozenset({"included", "excluded", "included_tables", "excluded_tables"})
+SINGLE_VALUE_KEYS = frozenset(
+    {
+        "logging_level",
+        "excluded_columns",
+        "keys",
+        "watermarks",
+        "checksums",
+        "language",
+        "report_template",
+        "report_check_type",
+    }
+)
 INSTANCE_TYPES = frozenset({"prod", "test"})
 CREDENTIAL_FIELDS = frozenset(
     {
@@ -194,9 +206,32 @@ def apply_default_value(variables, key, value) -> None:
         default_values.mode = value
 
 
-def deserialize_config(variables, config: Dict) -> None:
-    """Loads variables from config to UI variables"""
+def known_config_key(key: str) -> bool:
+    """Returns True for every top-level config key the application
+    understands (issue #133)"""
+    return (
+        key in CHECK_BOX_KEYS
+        or key in CONSTANT_KEYS
+        or key in TABLE_KEYS
+        or key in SINGLE_VALUE_KEYS
+        or "schema_columns" in key
+        or is_credential_key(key)
+    )
+
+
+def unknown_config_keys(config: Dict) -> list:
+    """Returns the sorted top-level config keys that are not recognized;
+    unknown keys are ignored on load (issue #133)"""
+    return sorted(key for key in config if not known_config_key(key))
+
+
+def deserialize_config(variables, config: Dict) -> list:
+    """Loads variables from config to UI variables. Returns the list of
+    unknown top-level keys; they are ignored and warned about (issue #133)"""
     sql_variables = variables.sql_variables
+    unknown = unknown_config_keys(config)
+    if unknown:
+        variables.logger.warning("Unknown configuration keys are ignored: %s", ", ".join(unknown))
     for key, value in config.items():
         if value is None:
             continue
@@ -208,6 +243,7 @@ def deserialize_config(variables, config: Dict) -> None:
             sql_variables.columns.__dict__.update({"excluded": value})
         else:
             apply_default_value(variables, key, value)
+    return unknown
 
 
 TABLES_ATTR = {

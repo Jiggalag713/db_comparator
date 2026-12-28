@@ -312,10 +312,18 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
         try:
             with open(file_name, "r", encoding="utf-8") as file:
                 data = file.read()
-            config_serialization.deserialize_config(self.main_window.variables, json.loads(data))
+            unknown = config_serialization.deserialize_config(
+                self.main_window.variables, json.loads(data)
+            )
             self.main_window.variables.logger.debug(
                 "Configuration from file %s " "successfully loaded...", file_name
             )
+            if unknown:
+                QMessageBox.warning(
+                    self,
+                    "db_comparator",
+                    tr("Unknown configuration keys are ignored") + ": " + ", ".join(unknown),
+                )
         except FileNotFoundError as err:
             if file_name:
                 self.main_window.variables.logger.error(

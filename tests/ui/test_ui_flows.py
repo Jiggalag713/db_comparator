@@ -108,6 +108,27 @@ def test_open_file_cancel_is_silent(qtbot, monkeypatch, tmp_path):
     assert not warnings_box
 
 
+def test_open_file_unknown_keys_warn(qtbot, monkeypatch, tmp_path):
+    """A config with typo'd top-level keys loads but warns visibly (#133)"""
+    main_window = make_main_window(qtbot, tmp_path, monkeypatch)
+    config_file = tmp_path / "cfg.json"
+    config_file.write_text('{"check_schema": true, "comparing_stepp": 5}', encoding="utf-8")
+    warnings_box = patch_warning_recorder(monkeypatch, "main_file.QMessageBox.warning")
+    monkeypatch.setattr(
+        main_file.QFileDialog,
+        "getOpenFileName",
+        lambda *args, **kwargs: (str(config_file), ""),
+    )
+    monkeypatch.setattr(main_window.logic, "check_host", lambda *args, **kwargs: None)
+    main_window.open_file()
+    assert len(warnings_box) == 1
+    assert "comparing_stepp" in warnings_box[0][2]
+    assert "check_schema" not in warnings_box[0][2]
+    # the config still applies despite the unknown key
+    checks = main_window.main_window.variables.default_values.checks_customization
+    assert checks.get("check_schema") is True
+
+
 def test_write_to_file_os_error_warns(qtbot, monkeypatch, tmp_path):
     """Unwritable save target shows a warning and keeps the app alive (U11)"""
     main_window = make_main_window(qtbot, tmp_path, monkeypatch)

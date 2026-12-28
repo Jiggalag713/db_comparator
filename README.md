@@ -114,6 +114,60 @@ The configuration file is a JSON with `prod.*` and `test.*` sections
 (`host`, `port`, `user`, `password`, `base`) plus comparison settings.
 See example configs in `resources/properties/integration_tests`
 
+### Configuration reference
+
+Every top-level configuration key, its type and its default. Unknown keys
+produce a warning (in the log and in the GUI) and are ignored (#133);
+the comparison settings below are written by **File → Save**.
+
+Connection settings (both `prod.*` and `test.*`):
+
+| Key | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `prod.host` / `test.host` | string | empty | server host; for SQLite — path to the database file |
+| `prod.port` / `test.port` | integer | engine default | server port |
+| `prod.user` / `test.user` | string | empty | login; can be kept out of the file (see below) |
+| `prod.password` / `test.password` | string | empty | password; can be kept out of the file (see below) |
+| `prod.base` / `test.base` | string | empty | database name |
+| `prod.engine` / `test.engine` | string | empty | `mysql`, `postgres` or `sqlite` |
+| `prod.sslmode` / `test.sslmode` | string | empty | **postgres only**: `disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full` |
+| `prod.sslrootcert` / `test.sslrootcert` | string | empty | **postgres only**: path to the CA certificate |
+| `prod.ssl_ca` / `test.ssl_ca` | string | empty | **mysql only**: path to the CA certificate |
+| `prod.connect_timeout` / `test.connect_timeout` | integer | engine default | **postgres/mysql**: connection timeout, seconds |
+
+Comparison settings:
+
+| Key | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `included` / `included_tables` | object `{"table": ["col", ...]}` | `{}` | tables to compare, values are per-table excluded columns; a plain list of names is also accepted |
+| `excluded` / `excluded_tables` | object | `{}` | tables to skip; same formats as `included` |
+| `excluded_columns` | list | `[]` | columns excluded from data comparison everywhere |
+| `check_schema` | bool | `true` | compare table schemas (columns, types) |
+| `check_indexes` | bool | `true` | compare indexes (part of the schema check) |
+| `check_constraints` | bool | `true` | compare PK/UNIQUE/FOREIGN KEY constraints (part of the schema check) |
+| `check_triggers` | bool | `true` | compare triggers (part of the schema check) |
+| `check_views` | bool | `true` | compare views |
+| `check_reports` | bool | `true` | compare report tables |
+| `check_entities` | bool | `true` | compare entities and others |
+| `fail_fast` | bool | `false` | stop after the first error |
+| `export_csv` | bool | `false` | write CSV files with differing rows next to the HTML reports |
+| `report_check_type` | string | `detailed` | report granularity: `day-sum`, `section-sum` or `detailed` |
+| `comparing_step` | integer | `10000` | max records requested in one SQL query per iteration |
+| `table_timeout` | integer (minutes) | `5` | stop comparing a single table after this timeout |
+| `workers` | integer | `1` | tables compared in parallel, `1` = sequential |
+| `csv_max_rows` | integer | `0` | cap on rows written per CSV export, `0` = unlimited |
+| `schema_columns` | list | information_schema subset | columns compared during the schema check; do not change unless sure |
+| `keys` | object | `{}` | key columns per table (`{"orders": ["id"], "default": ["id"]}`) enabling row-level diff |
+| `watermarks` | object | `{}` | watermark column per table + optional `"default"` for incremental comparison (#131) |
+| `checksums` | object | `{}` | per-table `true`/`false` (+ `"default"`) enabling PK-range checksum mode (#131) |
+| `language` | string | `en` | UI language: `en` or `ru` (#142) |
+| `report_template` | string | built-in | path to a custom jinja2 report template (#111) |
+| `logging_level` | integer or level name | `DEBUG` | log level: `CRITICAL`, `ERROR`, `WARNING`, `INFO`, `DEBUG`, `NOTSET` (saved as the numeric level, e.g. `10` for `DEBUG`) |
+
+Legacy keys `depth_report_check`, `retry_attempts` and `strings_amount`
+are still read and written for backward compatibility but have no effect
+(issue #103 removed them from the UI).
+
 ### Connections are read-only
 
 The comparator never writes to the databases it compares, and this is
