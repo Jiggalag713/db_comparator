@@ -77,15 +77,15 @@ def table_status(schema_count, data_count, error) -> str:
 
 
 def build_index_rows(  # pylint: disable=too-many-arguments,too-many-positional-arguments
-    tables, schema_counts, data_counts, errors, export_csv=False, csv_limit_value=0
+    tables, schema_counts, data_counts, errors, export_csv=False, limit=0
 ) -> list:
     """Builds per-table index entries with statuses and relative report links.
 
     A report link is emitted only when the corresponding diff was written
     (write_to_file stores the report exactly when rows differ). The CSV link
     is added when the export is enabled and data rows differ (issue #104).
-    csv_limit_value is the effective csv_max_rows limit (0 = unlimited):
-    when the full diff exceeds it, the row carries csv_truncated (issue #132)."""
+    limit is the effective csv_max_rows value (0 = unlimited): when the full
+    diff exceeds it, the row carries csv_truncated (issue #132)."""
     rows: list = []
     for table in sorted(tables):
         schema_count = schema_counts.get(table)
@@ -105,9 +105,7 @@ def build_index_rows(  # pylint: disable=too-many-arguments,too-many-positional-
                     if export_csv and data_count
                     else None
                 ),
-                "csv_truncated": bool(
-                    export_csv and csv_limit_value and data_count and data_count > csv_limit_value
-                ),
+                "csv_truncated": bool(export_csv and limit and data_count and data_count > limit),
             }
         )
     return rows
@@ -122,17 +120,17 @@ def build_index_data(
     check_schema,
     comparing_time,
     export_csv=False,
-    csv_limit_value=0,
+    limit=0,
     views_diff_rows=None,
     views_link=None,
 ) -> dict:
     """Builds the data for the summary page (issue #102): run parameters,
     totals, per-table rows with links, errors and table composition.
     views_diff_rows/views_link carry the database-level views comparison
-    (issue #129); None disables the views section. csv_limit_value marks
-    truncated CSV exports (issue #132)."""
+    (issue #129); None disables the views section. limit marks truncated
+    CSV exports (issue #132)."""
     # pylint: disable=too-many-arguments,too-many-positional-arguments
-    rows = build_index_rows(tables, schema_counts, data_counts, errors, export_csv, csv_limit_value)
+    rows = build_index_rows(tables, schema_counts, data_counts, errors, export_csv, limit)
     with_diffs = sum(1 for row in rows if row["schema_diff_rows"] or row["data_diff_rows"])
     return {
         "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
@@ -170,12 +168,14 @@ def write_result_reports(
     progress_window,
     views_diff_rows=None,
     views_link=None,
+    limit=0,
 ) -> dict:
     """Writes inventory.html and index.html and publishes their links to the
     dedicated GUI labels (issues #101, #102). Returns the inventory dict for
     the comparing summary. views_diff_rows/views_link add the views section
-    to the summary page (issue #129)."""
-    # pylint: disable=too-many-arguments,too-many-positional-arguments
+    to the summary page (issue #129). limit is the csv_max_rows value
+    computed once per run (issue #132)."""
+    # pylint: disable=too-many-arguments,too-many-positional-arguments,too-many-locals
     logger: logging.Logger = variables.sql_variables.logger
     result_dir = variables.system_config.directories.result_dir
     inventory = build_inventory(variables.sql_variables.tables)
@@ -191,7 +191,7 @@ def write_result_reports(
         check_schema,
         comparing_time,
         variables.default_values.checks_customization.get("export_csv"),
-        csv_limit(variables),
+        limit,
         views_diff_rows,
         views_link,
     )
@@ -239,6 +239,7 @@ def start(variables, progress_window=None) -> dict:  # pylint: disable=too-many-
     tables = variables.sql_variables.tables.get_compare()
     check_schema = variables.default_values.checks_customization.get("check_schema")
     fail_fast = variables.default_values.checks_customization.get("fail_fast")
+    limit = csv_limit(variables)
     errors: dict = {}
     try:
         variables.default_values.report_template_rendered = load_report_template(
@@ -278,7 +279,7 @@ def start(variables, progress_window=None) -> dict:  # pylint: disable=too-many-
         data_comparing_time, data_counts, data_errors = timedelta(0), {}, {}
     else:
         data_comparing_time, data_counts, data_errors = check_tables_data(
-            variables, tables, progress_window, fail_fast
+            variables, tables, progress_window, fail_fast, limit
         )
     errors.update(data_errors)
     logger.info(f"Comparing task finished takes {metadata_comparing_time + data_comparing_time}")
@@ -292,6 +293,7 @@ def start(variables, progress_window=None) -> dict:  # pylint: disable=too-many-
         progress_window,
         views_diff_rows,
         views_link,
+        limit,
     )
     return {
         "tables": build_tables_summary(
@@ -299,7 +301,7 @@ def start(variables, progress_window=None) -> dict:  # pylint: disable=too-many-
             schema_counts,
             data_counts,
             variables.default_values.checks_customization.get("export_csv"),
-            csv_limit(variables),
+            limit,
         ),
         "views_diff_rows": views_diff_rows,
         "errors": errors,
@@ -512,11 +514,12 @@ def check_table_metadata(  # pylint: disable=too-many-arguments,too-many-positio
     return count
 
 
-def check_tables_data(variables, tables, progress_window, fail_fast=False):
+def check_tables_data(variables, tables, progress_window, fail_fast=False, limit=0):
     """Method compares table's data.
     Returns (elapsed timedelta, {table: diff rows count}, {table: error message}).
     With fail_fast the loop stops after the first failed table; a set
-    cancel_event stops the loop before the next table (issue #107)."""
+    cancel_event stops the loop before the next table (issue #107).
+    limit is the csv_max_rows value computed once per run (issue #132)."""
     logger: logging.Logger = variables.sql_variables.logger
     if not tables:
         logger.warning("Tables list is empty, there is nothing to compare...")
@@ -528,7 +531,7 @@ def check_tables_data(variables, tables, progress_window, fail_fast=False):
 
     def check_one(table, check_errors, percent_getter=None):
         return check_table_data(
-            table, tables, variables, progress_window, check_errors, percent_getter
+            table, tables, variables, progress_window, check_errors, percent_getter, limit
         )
 
     data_counts, errors = _run_table_checks(
@@ -546,16 +549,15 @@ def check_tables_data(variables, tables, progress_window, fail_fast=False):
     return data_comparing_time, data_counts, errors
 
 
-def make_csv_exporter(variables):
+def make_csv_exporter(variables, limit=0):
     """Returns a csv_writer callback when the export option is enabled,
     else None (issue #104). The writer puts CSV files next to the HTML
-    reports in the data directory; the csv_max_rows constant caps the
-    exported rows (issue #132)."""
+    reports in the data directory; the limit caps the exported rows
+    (issue #132) and is computed once per run in start()."""
     if not variables.default_values.checks_customization.get("export_csv"):
         return None
     data_dir = variables.system_config.directories.data_dir
     logger = variables.sql_variables.logger
-    limit = csv_limit(variables)
 
     def export_csv_writer(result, current_table):
         """Writes the CSV export of the diff rows; the truncated flag
@@ -593,11 +595,12 @@ def csv_limit(variables) -> int:
 
 
 def check_table_data(  # pylint: disable=too-many-arguments,too-many-positional-arguments
-    table, tables, variables, progress_window, errors, percent_getter=None
+    table, tables, variables, progress_window, errors, percent_getter=None, limit=0
 ) -> int:
     """Method compares data in one proper table, returns diff rows count.
     percent_getter overrides the index-based progress percent when tables
-    are compared in parallel (issue #130)."""
+    are compared in parallel (issue #130). limit is the csv_max_rows value
+    computed once per run (issue #132)."""
     excluded_columns = variables.sql_variables.columns.excluded
     default_values = variables.default_values
 
@@ -625,7 +628,7 @@ def check_table_data(  # pylint: disable=too-many-arguments,too-many-positional-
         variables.system_config.directories.data_dir,
         progress_window.set_data_progress if progress_window else None,
         progress_window.set_data_label if progress_window else None,
-        make_csv_exporter(variables),
+        make_csv_exporter(variables, limit),
         percent_getter=percent_getter,
     )
     if error is not None:

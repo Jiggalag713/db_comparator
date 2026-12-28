@@ -479,12 +479,12 @@ def test_csv_limit_constant_parsing(tmp_path):
 def test_build_index_rows_truncation_flag():
     """csv_truncated fires only when export is on, the limit is positive and
     the full diff exceeds it (issue #132)"""
-    rows = build_index_rows(["b", "a"], {"a": 1}, {"b": 5}, {}, export_csv=True, csv_limit_value=2)
+    rows = build_index_rows(["b", "a"], {"a": 1}, {"b": 5}, {}, export_csv=True, limit=2)
     assert rows[1]["csv_truncated"] is True
     assert rows[0]["csv_truncated"] is False
     unlimited = build_index_rows(["b"], {}, {"b": 5}, {}, export_csv=True)
     assert unlimited[0]["csv_truncated"] is False
-    no_export = build_index_rows(["b"], {}, {"b": 5}, {}, csv_limit_value=2)
+    no_export = build_index_rows(["b"], {}, {"b": 5}, {}, limit=2)
     assert no_export[0]["csv_truncated"] is False
     # Within the limit (and with no diff at all) the key must be absent, so
     # summary.json keeps its original shape for untruncated runs.

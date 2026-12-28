@@ -108,10 +108,10 @@ def test_write_table_csv_no_rows(tmp_path):
 
 
 def test_write_table_csv_truncates(tmp_path):
-    """A positive max_rows caps the data rows and appends a marker row (#132)"""
+    """A positive limit caps the data rows and appends a marker row (#132)"""
     result_dir = f"{tmp_path}{os.sep}"
     result = (["a"], [(1,), (2,), (3,), (4,), (5,)])
-    written, truncated = write_table_csv(result, "big", result_dir, LOGGER, max_rows=2)
+    written, truncated = write_table_csv(result, "big", result_dir, LOGGER, limit=2)
     assert written == f"{result_dir}big.csv"
     assert truncated is True
     with open(tmp_path / "big.csv", "r", encoding="utf-8-sig", newline="") as file:
@@ -123,7 +123,7 @@ def test_write_table_csv_limit_not_reached(tmp_path):
     """Diff rows within the limit are written fully without a marker (#132)"""
     result_dir = f"{tmp_path}{os.sep}"
     result = (["a"], [(1,), (2,)])
-    written, truncated = write_table_csv(result, "small", result_dir, LOGGER, max_rows=2)
+    written, truncated = write_table_csv(result, "small", result_dir, LOGGER, limit=2)
     assert written == f"{result_dir}small.csv"
     assert truncated is False
     with open(tmp_path / "small.csv", "r", encoding="utf-8-sig", newline="") as file:
@@ -132,11 +132,11 @@ def test_write_table_csv_limit_not_reached(tmp_path):
 
 
 def test_write_table_csv_zero_limit_is_unlimited(tmp_path):
-    """max_rows of 0 (or negative/None) keeps the unlimited behavior (#132)"""
+    """limit of 0 (or negative/None) keeps the unlimited behavior (#132)"""
     result_dir = f"{tmp_path}{os.sep}"
     result = (["a"], [(1,), (2,), (3,)])
     for limit in (0, -1, None):
-        written, truncated = write_table_csv(result, "t", result_dir, LOGGER, max_rows=limit)
+        written, truncated = write_table_csv(result, "t", result_dir, LOGGER, limit=limit)
         assert written == f"{result_dir}t.csv"
         assert truncated is False
         with open(tmp_path / "t.csv", "r", encoding="utf-8-sig", newline="") as file:

@@ -188,14 +188,14 @@ def escape_csv_formula(value):
     return value
 
 
-def write_table_csv(result, table, result_dir, logger, max_rows=0) -> tuple[str | None, bool]:
+def write_table_csv(result, table, result_dir, logger, limit=0) -> tuple[str | None, bool]:
     """Writes differing rows of one table to a utf-8-sig CSV next to the
     HTML report (issue #104): the file opens in Excel without manual
     encoding settings, None values become the literal NULL, and cell
     values starting with '=' are prefixed with an apostrophe so Excel
     does not execute them as formulas.
-    A positive max_rows caps the exported data rows (issue #132): when the
-    diff is larger, only the first max_rows rows are written and the file
+    A positive limit caps the exported data rows (issue #132): when the
+    diff is larger, only the first limit rows are written and the file
     ends with a truncation marker row.
     Returns (written path, or None when there are no differing rows,
     True when the export was truncated). Production callers derive the
@@ -204,7 +204,8 @@ def write_table_csv(result, table, result_dir, logger, max_rows=0) -> tuple[str 
     columns, rows = result
     if not rows:
         return None, False
-    limit = max_rows if max_rows and max_rows > 0 else 0
+    if not limit or limit < 0:
+        limit = 0
     truncated = 0 < limit < len(rows)
     csv_file = f"{result_dir}{safe_file_stem(table)}.csv"
     with open(csv_file, "w", encoding="utf-8-sig", newline="") as file:
