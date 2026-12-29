@@ -1,6 +1,6 @@
 [project]
 name = "dbcomparator"
-version = "0.10.0"
+version = "1.0.0"
 description = "Application is designed to compare relational databases"
 authors = [
     { name = "Pavel Kiselev", email = "pal_andreich@mail.ru"}]
