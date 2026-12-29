@@ -4,7 +4,7 @@ import ast
 from pathlib import Path
 
 from configuration import localization
-from configuration.localization import _RU  # pylint: disable=no-name-in-module
+from configuration.localization import RU_STRINGS
 
 
 def setup_function(_function):
@@ -89,9 +89,9 @@ def test_every_tr_literal_has_translation():
             literal = _fold_string(node.args[0])
             if literal is None:
                 continue
-            assert literal in _RU, (
+            assert literal in RU_STRINGS, (
                 f"{path.relative_to(root)}:{node.lineno}: tr() literal "
-                f"{literal!r} is missing from localization._RU"
+                f"{literal!r} is missing from localization.RU_STRINGS"
             )
             checked += 1
     assert checked > 40, "the guard should exercise a substantial number of call sites"

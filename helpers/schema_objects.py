@@ -10,7 +10,7 @@ table."""
 
 import re
 
-from typing import Callable
+from typing import Callable, NamedTuple
 
 from sqlalchemy import text
 
@@ -302,15 +302,14 @@ def _fetch_kind_rows(instance, kind: str, table: str) -> list[tuple]:
     return fetcher(instance.credentials.base, table, engine)
 
 
-class SchemaDiffResult:  # pylint: disable=too-few-public-methods
+class SchemaDiffResult(NamedTuple):
     """Per-table schema comparison result across kinds.
 
     kinds maps the kind name ('columns' plus enabled object kinds) to the
     usual (column names, difference rows) tuple. A value holder is all the
     report writer needs; total_rows is its only consumer-facing helper."""
 
-    def __init__(self, kinds: dict):
-        self.kinds: dict = kinds
+    kinds: dict
 
     def total_rows(self) -> int:
         """Total number of difference rows over all compared kinds."""

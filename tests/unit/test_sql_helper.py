@@ -11,7 +11,13 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.schema import MetaData
 
 from helpers import sql_helper
-from helpers.sql_helper import SqlAlchemyHelper, SqlCredentials, get_dialect, normalize_engine
+from helpers.sql_helper import (
+    ConnectionOptions,
+    SqlAlchemyHelper,
+    SqlCredentials,
+    get_dialect,
+    normalize_engine,
+)
 
 LOGGER = logging.getLogger("test_sql_helper")
 
@@ -101,7 +107,7 @@ def test_get_engine_postgres_search_path_connect_args(monkeypatch):
         user="u",
         password="p",
         base="db",
-        schema="analytics",
+        options=ConnectionOptions(schema="analytics"),
     )
     make_helper(credentials).get_engine()
     assert captured["kwargs"]["connect_args"] == {
@@ -125,7 +131,10 @@ def test_validated_pg_schema(caplog):
 
 def test_schema_search_path():
     """search_path is schema-first with public fallback; empty without schema"""
-    assert sql_helper.schema_search_path(SqlCredentials(schema="analytics")) == "analytics,public"
+    assert (
+        sql_helper.schema_search_path(SqlCredentials(options=ConnectionOptions(schema="analytics")))
+        == "analytics,public"
+    )
     assert sql_helper.schema_search_path(SqlCredentials()) == ""
 
 
@@ -145,8 +154,7 @@ def test_get_engine_mysql_tls_connect_args(monkeypatch):
         user="u",
         password="p",
         base="db",
-        ssl_ca="/ca.pem",
-        connect_timeout="7",
+        options=ConnectionOptions(ssl_ca="/ca.pem", connect_timeout="7"),
     )
     make_helper(credentials).get_engine()
     assert captured["kwargs"]["connect_args"] == {
@@ -174,9 +182,7 @@ def test_get_engine_postgres_tls_connect_args(monkeypatch):
         user="u",
         password="p",
         base="db",
-        sslmode="require",
-        sslrootcert="/ca.pem",
-        connect_timeout=10,
+        options=ConnectionOptions(sslmode="require", sslrootcert="/ca.pem", connect_timeout=10),
     )
     make_helper(credentials).get_engine()
     assert captured["kwargs"]["connect_args"] == {
@@ -190,13 +196,36 @@ def test_get_engine_postgres_tls_connect_args(monkeypatch):
 def test_connect_timeout_value(caplog):
     """connect_timeout parses ints and digit strings; invalid values are ignored (#127)"""
     assert sql_helper.connect_timeout_value(SqlCredentials()) is None
-    assert sql_helper.connect_timeout_value(SqlCredentials(connect_timeout="15")) == 15
-    assert sql_helper.connect_timeout_value(SqlCredentials(connect_timeout=10)) == 10
-    assert sql_helper.connect_timeout_value(SqlCredentials(connect_timeout=0)) is None
-    assert sql_helper.connect_timeout_value(SqlCredentials(connect_timeout=-3)) is None
+    assert (
+        sql_helper.connect_timeout_value(
+            SqlCredentials(options=ConnectionOptions(connect_timeout="15"))
+        )
+        == 15
+    )
+    assert (
+        sql_helper.connect_timeout_value(
+            SqlCredentials(options=ConnectionOptions(connect_timeout=10))
+        )
+        == 10
+    )
+    assert (
+        sql_helper.connect_timeout_value(
+            SqlCredentials(options=ConnectionOptions(connect_timeout=0))
+        )
+        is None
+    )
+    assert (
+        sql_helper.connect_timeout_value(
+            SqlCredentials(options=ConnectionOptions(connect_timeout=-3))
+        )
+        is None
+    )
     with caplog.at_level(logging.WARNING, logger="test_sql_helper"):
         assert (
-            sql_helper.connect_timeout_value(SqlCredentials(connect_timeout="soon"), LOGGER) is None
+            sql_helper.connect_timeout_value(
+                SqlCredentials(options=ConnectionOptions(connect_timeout="soon")), LOGGER
+            )
+            is None
         )
     assert "connect_timeout" in caplog.text
 
@@ -206,7 +235,9 @@ def test_get_engine_sqlite_ignores_tls(tmp_path):
     db_path = str(tmp_path / "x.db")
     Path(db_path).touch()
     credentials = SqlCredentials(
-        base=db_path, engine="sqlite", ssl_ca="/ca.pem", connect_timeout="5"
+        base=db_path,
+        engine="sqlite",
+        options=ConnectionOptions(ssl_ca="/ca.pem", connect_timeout="5"),
     )
     engine = make_helper(credentials).get_engine()
     assert isinstance(engine, Engine)

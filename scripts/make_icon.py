@@ -8,7 +8,10 @@ from pathlib import Path
 
 # Pillow is an optional tooling dependency (not part of the lint CI env);
 # missing stubs are handled by the mypy PIL override in pyproject.toml.
-from PIL import Image  # pylint: disable=import-error
+try:
+    from PIL import Image
+except ImportError as err:  # the lint environment ships without Pillow
+    raise SystemExit("Pillow is required for icon generation: py -3 -m pip install pillow") from err
 
 ICON_SIZES = [16, 24, 32, 48, 64, 128, 256]
 

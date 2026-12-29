@@ -32,7 +32,7 @@ SKIP_REASON = (
 )
 
 
-def _bundled_wheel_plugin_dir() -> str | None:
+def bundled_wheel_plugin_dir() -> str | None:
     """Returns the Qt plugin directory bundled in the installed PyQt5 wheel.
 
     Some wheel builds (e.g. PyQt5 5.15.11 with Python 3.14 on Windows) do not
@@ -56,7 +56,7 @@ def qapplication_supported() -> bool:
     and, for wheel installs that do not resolve their bundled plugins (some
     PyQt5 builds on Windows), QT_PLUGIN_PATH for the current process when
     they are not set explicitly."""
-    plugin_dir = _bundled_wheel_plugin_dir()
+    plugin_dir = bundled_wheel_plugin_dir()
     if plugin_dir:
         os.environ.setdefault("QT_PLUGIN_PATH", plugin_dir)
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")

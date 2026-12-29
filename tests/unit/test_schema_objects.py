@@ -36,8 +36,8 @@ def make_instance(engine):
     return SimpleNamespace(engine=engine, credentials=SimpleNamespace(base="base"))
 
 
-class FakeResult:  # pylint: disable=too-few-public-methods
-    """Canned fetchall answer."""
+class FakeResult:
+    """Canned fetchall/fetchone answers."""
 
     def __init__(self, rows):
         self._rows = rows
@@ -45,6 +45,10 @@ class FakeResult:  # pylint: disable=too-few-public-methods
     def fetchall(self):
         """Returns canned rows"""
         return self._rows
+
+    def fetchone(self):
+        """Returns the first canned row or None, mirroring cursor semantics"""
+        return self._rows[0] if self._rows else None
 
 
 class FakeConnection:
@@ -68,7 +72,7 @@ class FakeConnection:
         return False
 
 
-class FakeEngine:  # pylint: disable=too-few-public-methods
+class FakeEngine:
     """Engine stub with a fixed dialect name and one canned connection."""
 
     def __init__(self, dialect, rows):
@@ -78,6 +82,10 @@ class FakeEngine:  # pylint: disable=too-few-public-methods
     def connect(self):
         """Returns the shared fake connection"""
         return self.connection
+
+    def dispose(self):
+        """Mirrors the SQLAlchemy engine API"""
+        return None
 
 
 DDL = (

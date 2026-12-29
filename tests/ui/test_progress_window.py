@@ -1,19 +1,18 @@
 """Tests of ProgressWindow and ComparingThread interaction (V2 regression guards)"""
 
-import logging
 import os
 import threading
 from types import SimpleNamespace
 
 import pytest
 
-from PyQt5.QtGui import QCloseEvent
-from PyQt5.QtWidgets import QDialog, QLabel, QProgressBar
+from PyQt5.QtCore import QThread
 
 from qt_support import SKIP_REASON, qapplication_supported
 
 from configuration import localization
 from configuration.variables import Variables
+from custom_ui_elements import progress_window as progress_window_module
 from custom_ui_elements.progress_window import ComparingThread, ProgressWindow
 
 pytestmark = [
@@ -33,7 +32,7 @@ def make_variables(monkeypatch, tmp_path, compare_list):
     directories.metadata_dir = str(tmp_path) + os.sep
     directories.data_dir = str(tmp_path) + os.sep
     variables.default_values.checks_customization.update({"check_schema": True})
-    variables.default_values.selected_schema_columns = ["a"]
+    variables.default_values.schema.selected = ["a"]
     monkeypatch.setattr(variables.sql_variables.tables, "get_compare", lambda: compare_list)
     monkeypatch.setattr(
         variables.sql_variables,
@@ -97,12 +96,12 @@ def test_progress_window_updates_bars_and_enables_ok(qtbot, monkeypatch, tmp_pat
     variables = make_variables(monkeypatch, tmp_path, ["first"])
     window = ProgressWindow(variables, True)
     qtbot.addWidget(window)
-    qtbot.waitUntil(lambda: window.progress_schema.value() == 100)
-    qtbot.waitUntil(lambda: window.progress_data.value() == 100)
+    qtbot.waitUntil(lambda: window.widgets.progress_schema.value() == 100)
+    qtbot.waitUntil(lambda: window.widgets.progress_data.value() == 100)
     # OK is enabled by finish_comparing only after the thread fully returns;
     # bars reach 100% earlier (summary/index writes still pending), so wait.
     qtbot.waitUntil(window.btn_ok.isEnabled)
-    assert "wrote to" in window.result_label.text()
+    assert "wrote to" in window.widgets.result_label.text()
     assert (tmp_path / "first.html").exists()
 
 
@@ -114,50 +113,59 @@ def test_progress_window_schema_bar_hidden_without_check_schema(qtbot, monkeypat
     variables.default_values.checks_customization.update({"check_schema": False})
     window = ProgressWindow(variables, False)
     qtbot.addWidget(window)
-    qtbot.waitUntil(lambda: window.progress_data.value() == 100)
-    assert not window.progress_schema.isVisible()
-    assert window.progress_schema.value() <= 0
+    qtbot.waitUntil(lambda: window.widgets.progress_data.value() == 100)
+    assert not window.widgets.progress_schema.isVisible()
+    assert window.widgets.progress_schema.value() <= 0
 
 
-def test_close_cancels_running_comparison():
+def make_busy_window(qtbot, monkeypatch, variables):
+    """Builds a real ProgressWindow whose comparing thread idles blocked.
+
+    The product constructor starts real comparing immediately; the thread
+    factory is swapped for a blocked QThread, so the window stays 'running'
+    without executing any comparison (issue #148). The test releases the
+    thread via the returned event before it ends."""
+    release = threading.Event()
+
+    class BlockedComparingThread(QThread):
+        """QThread that idles until the test releases it"""
+
+        def __init__(self, _variables, _window):
+            super().__init__()
+
+        def run(self):
+            """Idles until the test releases the window"""
+            release.wait()
+
+    monkeypatch.setattr(progress_window_module, "ComparingThread", BlockedComparingThread)
+    window = ProgressWindow(variables, True)
+    qtbot.addWidget(window)
+    return window, release
+
+
+def test_close_cancels_running_comparison(qtbot, monkeypatch):
     """Closing the window while comparing runs requests cancellation (#107)"""
-    window = ProgressWindow.__new__(ProgressWindow)  # pylint: disable=no-value-for-parameter
-    window.comparing_thread = type("FakeThread", (), {"isRunning": lambda self: True})()
-    # type stub instead of real Variables; closeEvent only reads cancel_event
-    window.variables = SimpleNamespace(cancel_event=threading.Event())  # type: ignore[assignment]
-    window.logger = logging.getLogger("test_progress_window")
-    event = QCloseEvent()
-    window.closeEvent(event)
-    assert event.isAccepted()
+    window, release = make_busy_window(qtbot, monkeypatch, Variables())
+    assert window.comparing_thread.isRunning()
+    window.reject()
     assert window.variables.cancel_event.is_set()
-    window.comparing_thread = type("FakeThread", (), {"isRunning": lambda self: False})()
-    window.variables.cancel_event.clear()
-    event = QCloseEvent()
-    window.closeEvent(event)
-    assert event.isAccepted()
+    release.set()
+    qtbot.waitUntil(lambda: not window.comparing_thread.isRunning())
+
+
+def test_close_while_idle_keeps_cancel_clear(qtbot, monkeypatch):
+    """Closing the window after comparing finished does not set the flag (#107)"""
+    window, release = make_busy_window(qtbot, monkeypatch, Variables())
+    release.set()
+    qtbot.waitUntil(lambda: not window.comparing_thread.isRunning())
+    window.reject()
     assert not window.variables.cancel_event.is_set()
 
 
-def test_progress_setters_translate_at_boundary(qtbot):
+def test_progress_setters_translate_at_boundary(qtbot, monkeypatch):
     """Setters wrap incoming text with tr(), so known strings land
     translated on the labels; unknown dynamic strings stay as-is (#142)"""
-    window = ProgressWindow.__new__(ProgressWindow)  # pylint: disable=no-value-for-parameter
-    QDialog.__init__(window)  # initialize the Qt part without running the product constructor
-    window.progress_schema = QProgressBar()
-    window.progress_data = QProgressBar()
-    window.schema_label = QLabel()
-    window.data_label = QLabel()
-    window.result_label = QLabel()
-    window.inventory_label = QLabel()
-    window.index_label = QLabel()
-    window.connect_signals()
-    qtbot.addWidget(window.progress_schema)
-    qtbot.addWidget(window.progress_data)
-    qtbot.addWidget(window.schema_label)
-    qtbot.addWidget(window.data_label)
-    qtbot.addWidget(window.result_label)
-    qtbot.addWidget(window.inventory_label)
-    qtbot.addWidget(window.index_label)
+    window, release = make_busy_window(qtbot, monkeypatch, Variables())
     localization.set_language("ru")
     try:
         window.set_schema_label("Schema checking")
@@ -166,7 +174,9 @@ def test_progress_setters_translate_at_boundary(qtbot):
         window.set_inventory_label("Dynamic inventory text", True)
     finally:
         localization.set_language("en")
-    assert window.schema_label.text() == "Проверка схемы"
-    assert window.data_label.text() == "Проверка данных"
-    assert window.result_label.text() == "Сравнение не удалось, смотрите логи..."
-    assert window.inventory_label.text() == "Dynamic inventory text"
+        release.set()
+    assert window.widgets.schema_label.text() == "Проверка схемы"
+    assert window.widgets.data_label.text() == "Проверка данных"
+    assert window.widgets.result_label.text() == "Сравнение не удалось, смотрите логи..."
+    assert window.widgets.inventory_label.text() == "Dynamic inventory text"
+    qtbot.waitUntil(lambda: not window.comparing_thread.isRunning())

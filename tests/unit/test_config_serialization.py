@@ -169,43 +169,43 @@ def test_deserialize_legacy_dict_format(fresh_variables):
 
 def test_keys_round_trip(fresh_variables):
     """keys dict survives save→deserialize→save; non-dict values are ignored (#107)"""
-    fresh_variables.default_values.keys = {"orders": ["order_id"], "default": ["id"]}
+    fresh_variables.default_values.stores.keys = {"orders": ["order_id"], "default": ["id"]}
     saved = config_serialization.save_configuration(fresh_variables)
     restored = fresh_variables.__class__()
     config_serialization.deserialize_config(restored, saved)
-    assert restored.default_values.keys == {"orders": ["order_id"], "default": ["id"]}
+    assert restored.default_values.stores.keys == {"orders": ["order_id"], "default": ["id"]}
     config_serialization.deserialize_config(restored, {"keys": "nope"})
-    assert restored.default_values.keys == {"orders": ["order_id"], "default": ["id"]}
+    assert restored.default_values.stores.keys == {"orders": ["order_id"], "default": ["id"]}
 
 
 def test_tls_credentials_round_trip(fresh_variables):
     """TLS options survive save→deserialize→save on both instances (#127)"""
-    fresh_variables.sql_variables.prod.credentials.sslmode = "require"
-    fresh_variables.sql_variables.prod.credentials.sslrootcert = "C:/ca/prod.pem"
-    fresh_variables.sql_variables.prod.credentials.connect_timeout = 10
-    fresh_variables.sql_variables.test.credentials.ssl_ca = "C:/ca/test.pem"
+    fresh_variables.sql_variables.prod.credentials.options.sslmode = "require"
+    fresh_variables.sql_variables.prod.credentials.options.sslrootcert = "C:/ca/prod.pem"
+    fresh_variables.sql_variables.prod.credentials.options.connect_timeout = 10
+    fresh_variables.sql_variables.test.credentials.options.ssl_ca = "C:/ca/test.pem"
     saved = config_serialization.save_configuration(fresh_variables)
     restored = fresh_variables.__class__()
     config_serialization.deserialize_config(restored, saved)
     actual = config_serialization.save_configuration(restored)
     assert actual == saved, get_error_text(actual, saved)
-    assert restored.sql_variables.prod.credentials.sslmode == "require"
-    assert restored.sql_variables.prod.credentials.sslrootcert == "C:/ca/prod.pem"
-    assert restored.sql_variables.prod.credentials.connect_timeout == 10
-    assert restored.sql_variables.test.credentials.ssl_ca == "C:/ca/test.pem"
+    assert restored.sql_variables.prod.credentials.options.sslmode == "require"
+    assert restored.sql_variables.prod.credentials.options.sslrootcert == "C:/ca/prod.pem"
+    assert restored.sql_variables.prod.credentials.options.connect_timeout == 10
+    assert restored.sql_variables.test.credentials.options.ssl_ca == "C:/ca/test.pem"
 
 
 def test_report_template_round_trip(fresh_variables):
     """report_template path survives save→deserialize→save; non-str values are ignored (#111)"""
-    fresh_variables.default_values.report_template = "C:/templates/report.html"
+    fresh_variables.default_values.report.template = "C:/templates/report.html"
     saved = config_serialization.save_configuration(fresh_variables)
     restored = fresh_variables.__class__()
     config_serialization.deserialize_config(restored, saved)
     actual = config_serialization.save_configuration(restored)
     assert actual == saved, get_error_text(actual, saved)
-    assert restored.default_values.report_template == "C:/templates/report.html"
+    assert restored.default_values.report.template == "C:/templates/report.html"
     config_serialization.deserialize_config(restored, {"report_template": 123})
-    assert restored.default_values.report_template == "C:/templates/report.html"
+    assert restored.default_values.report.template == "C:/templates/report.html"
 
 
 def test_deserialize_report_check_type(fresh_variables):
@@ -255,15 +255,15 @@ def test_pg_schema_mirrored_to_both_sides(fresh_variables):
     """The shared pg_schema constant lands on both prod and test credentials (#135)"""
     config_serialization.deserialize_config(fresh_variables, {"pg_schema": "analytics"})
     assert fresh_variables.default_values.constants.get("pg_schema") == "analytics"
-    assert fresh_variables.sql_variables.prod.credentials.schema == "analytics"
-    assert fresh_variables.sql_variables.test.credentials.schema == "analytics"
+    assert fresh_variables.sql_variables.prod.credentials.options.schema == "analytics"
+    assert fresh_variables.sql_variables.test.credentials.options.schema == "analytics"
 
 
 def test_pg_schema_invalid_falls_back_to_public(fresh_variables):
     """An invalid pg_schema is not mirrored; both sides keep the public default (#135)"""
     config_serialization.deserialize_config(fresh_variables, {"pg_schema": "1bad"})
-    assert fresh_variables.sql_variables.prod.credentials.schema == ""
-    assert fresh_variables.sql_variables.test.credentials.schema == ""
+    assert fresh_variables.sql_variables.prod.credentials.options.schema == ""
+    assert fresh_variables.sql_variables.test.credentials.options.schema == ""
 
 
 def test_unknown_keys_reported_and_logged(fresh_variables, caplog):
@@ -283,12 +283,12 @@ def test_unknown_keys_reported_and_logged(fresh_variables, caplog):
 def test_schema_columns_extra_is_unknown_and_not_applied(fresh_variables):
     """Only the exact schema_columns key is recognized; look-alikes are
     reported as unknown and must not overwrite the stored columns (#133)"""
-    fresh_variables.default_values.selected_schema_columns = ["COLUMN_NAME"]
+    fresh_variables.default_values.schema.selected = ["COLUMN_NAME"]
     unknown = config_serialization.deserialize_config(
         fresh_variables, {"schema_columns_extra": ["X"]}
     )
     assert unknown == ["schema_columns_extra"]
-    assert fresh_variables.default_values.selected_schema_columns == ["COLUMN_NAME"]
+    assert fresh_variables.default_values.schema.selected == ["COLUMN_NAME"]
 
 
 def test_config_of_only_unknown_keys_applies_nothing(fresh_variables):
