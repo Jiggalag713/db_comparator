@@ -104,4 +104,8 @@ class UIElements:
                 radio_button.setText(tr(english))
         if self.positions.schema_group is not None:
             self.positions.schema_group.setTitle(tr("Schema comparison"))
+        if self.positions.source_group is not None:
+            self.positions.source_group.setTitle(tr("Source"))
+        if self.positions.target_group is not None:
+            self.positions.target_group.setTitle(tr("Target"))
         self.set_checkboxes_tooltips()

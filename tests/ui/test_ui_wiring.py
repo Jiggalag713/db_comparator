@@ -14,6 +14,7 @@ from configuration.main_config import Configuration
 from configuration.ui_config import UIElements
 from configuration.variables import Variables
 from helpers.helper import max_parallel_workers
+from ui_elements.elements_position import CONNECTION_FIELDS
 
 pytestmark = [
     pytest.mark.ui,
@@ -144,7 +145,7 @@ def test_uielements_smoke_and_hidden_options():
     assert group is not None
     grid = elements.positions.grid
     assert grid.indexOf(group) != -1
-    assert grid.getItemPosition(grid.indexOf(group)) == (11, 0, 3, 2)
+    assert grid.getItemPosition(grid.indexOf(group)) == (6, 0, 3, 2)
     kind_boxes = tuple(
         elements.checkboxes.get(key)
         for key in (
@@ -162,6 +163,29 @@ def test_uielements_smoke_and_hidden_options():
         assert check_box.isChecked()
         assert check_box.parent() is group
         assert group_layout.indexOf(check_box) != -1
+
+
+def test_connection_inputs_grouped_by_side():
+    """Connection labels and line edits live in per-side QGroupBoxes:
+    Source (prod) at (0, 0), Target (test) at (0, 1) (issue #149)"""
+    elements = UIElements()
+    grid = elements.positions.grid
+    for name, position in (("source_group", (0, 0, 1, 1)), ("target_group", (0, 1, 1, 1))):
+        group = getattr(elements.positions, name)
+        assert group is not None
+        assert grid.indexOf(group) != -1
+        assert grid.getItemPosition(grid.indexOf(group)) == position
+    for group, line_edits in (
+        (elements.positions.source_group, elements.line_edits.prod),
+        (elements.positions.target_group, elements.line_edits.test),
+    ):
+        assert group is not None
+        group_layout = group.layout()
+        assert group_layout is not None
+        for field in CONNECTION_FIELDS:
+            edit = getattr(line_edits, field)
+            assert edit.parent() is group
+            assert group_layout.indexOf(edit) != -1
 
 
 def test_schema_kinds_disabled_without_schema():
@@ -225,7 +249,7 @@ def test_workers_combo_in_grid_and_wiring():
     combo = configuration.ui_elements.line_edits.workers
     grid = configuration.ui_elements.positions.grid
     assert grid.indexOf(combo) != -1
-    assert grid.getItemPosition(grid.indexOf(combo)) == (12, 3, 1, 1)
+    assert grid.getItemPosition(grid.indexOf(combo)) == (7, 3, 1, 1)
     assert combo.count() == max_parallel_workers()
     assert combo.itemText(0) == "1"
     combo.setCurrentIndex(2)
@@ -289,6 +313,12 @@ def test_retranslate_switches_texts():
             ui.labels.prod.host.toolTip()
             == "Введите хост, где расположена база-источник.\nПример: db.example.com"
         )
+        source_group = ui.positions.source_group
+        assert source_group is not None
+        assert source_group.title() == "Источник"
+        target_group = ui.positions.target_group
+        assert target_group is not None
+        assert target_group.title() == "Цель"
         assert ui.buttons.btn_clear_all.text() == "Очистить всё"
         assert ui.buttons.btn_advanced.text() == "Дополнительно"
         check_schema = ui.checkboxes.get("check_schema")
