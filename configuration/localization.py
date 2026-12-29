@@ -25,6 +25,9 @@ _RU: dict[str, str] = {
     "Number of tables compared in parallel (1 = sequential)": "Число таблиц, сравниваемых параллельно (1 = последовательно)",
     "Select type of checking": "Выберите тип проверки",
     "Number of tables compared in parallel": "Число таблиц, сравниваемых параллельно",
+    # Connection group titles (issue #149)
+    "Source": "Источник",
+    "Target": "Цель",
     # SqlLabels composed labels (source)
     "Source host": "Хост источника",
     "Source port": "Порт источника",
