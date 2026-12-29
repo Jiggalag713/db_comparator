@@ -3,7 +3,7 @@
 import logging
 from types import SimpleNamespace
 
-from configuration.sql_variables import SqlVariables, Tables
+from configuration.sql_variables import CompareOptions, SqlVariables, Tables
 
 LOGGER = logging.getLogger("test_sql_variables")
 
@@ -155,8 +155,15 @@ def test_compare_data_pk_path(monkeypatch):
     """Key columns route the diff through get_pk_tables_diff and prepend Change (#107)"""
     actual: dict = {}
 
-    def fake_pk(_prod, _test, table, columns, key_columns, _logger, **kwargs):
-        actual.update(table=table, columns=columns, keys=key_columns, **kwargs)
+    def fake_pk(run, limits):
+        actual.update(
+            table=run.table,
+            columns=run.columns,
+            keys=run.key_columns,
+            batch_size=limits.batch_size,
+            timeout_seconds=limits.timeout_seconds,
+            is_cancelled=limits.is_cancelled,
+        )
         return [("missing in test", 1, "a")]
 
     monkeypatch.setattr("configuration.sql_variables.df_compare_helper.get_pk_tables_diff", fake_pk)
@@ -164,7 +171,9 @@ def test_compare_data_pk_path(monkeypatch):
     for side in (sql_variables.prod, sql_variables.test):
         side.engine = SimpleNamespace()  # type: ignore[assignment]
     sql_variables.tables.all = {"first": ["id", "a"]}
-    names, rows = sql_variables.compare_data("first", keys={"first": ["id"]}, batch_size=50)
+    names, rows = sql_variables.compare_data(
+        "first", options=CompareOptions(keys={"first": ["id"]}, batch_size=50)
+    )
     assert names == ["Change", "id", "a"]
     assert rows == [("missing in test", 1, "a")]
     assert actual["table"] == "first" and actual["keys"] == ["id"]
@@ -187,5 +196,7 @@ def test_compare_data_without_applicable_keys_uses_plain_diff(monkeypatch):
     for side in (sql_variables.prod, sql_variables.test):
         side.engine = SimpleNamespace()  # type: ignore[assignment]
     sql_variables.tables.all = {"first": ["id", "a"]}
-    names, rows = sql_variables.compare_data("first", keys={"first": ["ghost"]})
+    names, rows = sql_variables.compare_data(
+        "first", options=CompareOptions(keys={"first": ["ghost"]})
+    )
     assert names == ["id", "a"] and not rows

@@ -5,6 +5,8 @@
 import json
 import os
 import sys
+from os import _exit as hard_exit  # os._exit: skips interpreter finalization (see __main__)
+from types import SimpleNamespace
 from typing import Any
 
 import PyQt5
@@ -42,7 +44,7 @@ def _ensure_qt_plugin_path() -> None:
 _ensure_qt_plugin_path()
 
 
-class MainUI(QWidget):  # pylint: disable=too-few-public-methods
+class MainUI(QWidget):
     """Class, contained almost all application UI elements"""
 
     def __init__(self, status_bar):
@@ -58,8 +60,20 @@ class MainUI(QWidget):  # pylint: disable=too-few-public-methods
         self.setWindowTitle("db_comparator")
         self.setWindowIcon(QIcon(ICON_PATH))
 
+    def retranslate(self) -> None:
+        """Re-translates the main window UI elements after a language switch"""
+        ui = self.configuration.ui_elements
+        ui.labels.retranslate()
+        ui.buttons.retranslate()
+        ui.line_edits.retranslate()
+        ui.retranslate()
+        # The advanced settings window is a singleton created at startup,
+        # so it needs an explicit retranslation too (issue #142 review).
+        self.advanced_settings.setWindowTitle(tr("Advanced settings"))
+        self.advanced_settings.main_ui.retranslate()
 
-class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
+
+class MainWindow(QMainWindow):
     """MainWindow class contains all UI elements"""
 
     def __init__(self):
@@ -75,15 +89,20 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
         self.logic = ButtonsLogic(self.main_window, table_calculation)
         self.line_edits_logic = LineEditsLogic(self.main_window.configuration.variables)
         self.recent_configs = RecentConfigs()
-        self.recent_menu: QMenu | Any | None = None
-        self.open_action: QAction | None = None
-        self.compare_action: QAction | None = None
-        self.save_action: QAction | None = None
-        self.exit_action: QAction | None = None
-        self.language_menu: QMenu | Any | None = None
-        self.lang_en_action: QAction | None = None
-        self.lang_ru_action: QAction | None = None
-        self.menu: QMenu | Any | None = self.get_menu()
+        # The File menu and its actions/submenus are only used together, so
+        # they share one bundle attribute (issue #148).
+        self.menus = SimpleNamespace(
+            menu=None,
+            recent_menu=None,
+            open_action=None,
+            compare_action=None,
+            save_action=None,
+            exit_action=None,
+            language_menu=None,
+            lang_en_action=None,
+            lang_ru_action=None,
+        )
+        self.menus.menu = self.get_menu()
         self.add_connects(table_calculation)
 
         self.setGeometry(300, 300, 900, 600)
@@ -143,42 +162,42 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
             file_menu = self.menu_bar.addMenu(tr("&File"))
             if file_menu:
                 file_menu.addAction(open_action)
-                self.recent_menu = file_menu.addMenu(tr("&Open Recent"))
+                self.menus.recent_menu = file_menu.addMenu(tr("&Open Recent"))
                 self.rebuild_recent_menu()
                 file_menu.addAction(save_action)
                 file_menu.addAction(compare_action)
                 self.add_language_menu(file_menu)
                 file_menu.addAction(exit_action)
-            self.open_action = open_action
-            self.compare_action = compare_action
-            self.save_action = save_action
-            self.exit_action = exit_action
+            self.menus.open_action = open_action
+            self.menus.compare_action = compare_action
+            self.menus.save_action = save_action
+            self.menus.exit_action = exit_action
             return file_menu
         return None
 
     def add_language_menu(self, file_menu: QMenu) -> None:
         """Adds the File → Language submenu; language names stay native (#142)"""
-        self.language_menu = file_menu.addMenu(tr("&Language"))
-        if self.language_menu:
+        self.menus.language_menu = file_menu.addMenu(tr("&Language"))
+        if self.menus.language_menu:
             en_action = QAction("English", self.main_window)
             en_action.setCheckable(True)
             en_action.triggered.connect(lambda: self.apply_language("en"))
             ru_action = QAction("Русский", self.main_window)
             ru_action.setCheckable(True)
             ru_action.triggered.connect(lambda: self.apply_language("ru"))
-            self.language_menu.addAction(en_action)
-            self.language_menu.addAction(ru_action)
-            self.lang_en_action = en_action
-            self.lang_ru_action = ru_action
+            self.menus.language_menu.addAction(en_action)
+            self.menus.language_menu.addAction(ru_action)
+            self.menus.lang_en_action = en_action
+            self.menus.lang_ru_action = ru_action
             self.sync_language_actions()
 
     def sync_language_actions(self) -> None:
         """Keeps the Language menu checkmarks in sync with the active language"""
         current = localization.current_language()
-        if self.lang_en_action is not None:
-            self.lang_en_action.setChecked(current == "en")
-        if self.lang_ru_action is not None:
-            self.lang_ru_action.setChecked(current == "ru")
+        if self.menus.lang_en_action is not None:
+            self.menus.lang_en_action.setChecked(current == "en")
+        if self.menus.lang_ru_action is not None:
+            self.menus.lang_ru_action.setChecked(current == "ru")
 
     def apply_language(self, lang: str) -> None:
         """Switches the UI language from the menu or a loaded configuration
@@ -186,39 +205,30 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
         if localization.current_language() != lang:
             localization.set_language(lang)
             self.main_window.variables.default_values.language = lang
-            ui = self.main_window.configuration.ui_elements
-            ui.labels.retranslate()
-            ui.buttons.retranslate()
-            ui.line_edits.retranslate()
-            ui.retranslate()
-            # The advanced settings window is a singleton created at startup,
-            # so it needs an explicit retranslation too (issue #142 review).
-            advanced = self.main_window.advanced_settings
-            advanced.setWindowTitle(tr("Advanced settings"))
-            advanced.main_ui.retranslate()
+            self.main_window.retranslate()
             self.retranslate_ui()
         self.sync_language_actions()
 
     def retranslate_ui(self) -> None:
         """Re-sets menu texts after a language switch (issue #142)"""
-        if self.open_action is not None:
-            self.open_action.setText(tr("&Open"))
-            self.open_action.setStatusTip(tr("Open custom file with cmp_properties"))
-        if self.compare_action is not None:
-            self.compare_action.setText(tr("&Compare"))
-            self.compare_action.setStatusTip(tr("Run comparing"))
-        if self.save_action is not None:
-            self.save_action.setText(tr("&Save"))
-            self.save_action.setStatusTip(tr("Save current configuration to file"))
-        if self.exit_action is not None:
-            self.exit_action.setText(tr("&Exit"))
-            self.exit_action.setStatusTip(tr("Exit application"))
-        if self.menu is not None:
-            self.menu.setTitle(tr("&File"))
-        if self.recent_menu is not None:
-            self.recent_menu.setTitle(tr("&Open Recent"))
-        if self.language_menu is not None:
-            self.language_menu.setTitle(tr("&Language"))
+        if self.menus.open_action is not None:
+            self.menus.open_action.setText(tr("&Open"))
+            self.menus.open_action.setStatusTip(tr("Open custom file with cmp_properties"))
+        if self.menus.compare_action is not None:
+            self.menus.compare_action.setText(tr("&Compare"))
+            self.menus.compare_action.setStatusTip(tr("Run comparing"))
+        if self.menus.save_action is not None:
+            self.menus.save_action.setText(tr("&Save"))
+            self.menus.save_action.setStatusTip(tr("Save current configuration to file"))
+        if self.menus.exit_action is not None:
+            self.menus.exit_action.setText(tr("&Exit"))
+            self.menus.exit_action.setStatusTip(tr("Exit application"))
+        if self.menus.menu is not None:
+            self.menus.menu.setTitle(tr("&File"))
+        if self.menus.recent_menu is not None:
+            self.menus.recent_menu.setTitle(tr("&Open Recent"))
+        if self.menus.language_menu is not None:
+            self.menus.language_menu.setTitle(tr("&Language"))
         self.rebuild_recent_menu()
         self.sync_language_actions()
 
@@ -282,19 +292,19 @@ class MainWindow(QMainWindow):  # pylint: disable=too-many-instance-attributes
 
     def rebuild_recent_menu(self) -> None:
         """Rebuilds the Open Recent submenu from the stored list (issue #109)"""
-        if self.recent_menu is None:
+        if self.menus.recent_menu is None:
             return
-        self.recent_menu.clear()
+        self.menus.recent_menu.clear()
         paths = self.recent_configs.paths()
         if not paths:
             empty = QAction(tr("&No recent configs"), self.main_window)
             empty.setEnabled(False)
-            self.recent_menu.addAction(empty)
+            self.menus.recent_menu.addAction(empty)
             return
         for path in paths:
             action = QAction(path, self.main_window)
             action.triggered.connect(lambda _checked=False, name=path: self.open_recent(name))
-            self.recent_menu.addAction(action)
+            self.menus.recent_menu.addAction(action)
 
     def open_file(self) -> str:
         """Loads the configuration selected in the dialog; returns its path
@@ -409,8 +419,8 @@ if __name__ == "__main__":
         main_window = MainWindow()
     except RuntimeError as err:
         QMessageBox.critical(None, "db_comparator", f"Application failed to start: {err}")
-        os._exit(1)  # pylint: disable=protected-access
+        hard_exit(1)
     exit_code = app.exec_()
     # Qt 5.15.2 teardown access-violates during interpreter finalization
-    # (0xC0000005 after the event loop) — skip finalization entirely.
-    os._exit(exit_code)  # pylint: disable=protected-access
+    # (0xC0000005 after the event loop) — hard_exit skips finalization entirely.
+    hard_exit(exit_code)

@@ -61,10 +61,10 @@ def host_properties_to_json(instance_type: str, instance: SqlVariables) -> Dict:
         f"{instance_type}.password": example.credentials.password,
         f"{instance_type}.base": example.credentials.base,
         f"{instance_type}.engine": example.credentials.engine,
-        f"{instance_type}.sslmode": example.credentials.sslmode,
-        f"{instance_type}.sslrootcert": example.credentials.sslrootcert,
-        f"{instance_type}.ssl_ca": example.credentials.ssl_ca,
-        f"{instance_type}.connect_timeout": example.credentials.connect_timeout,
+        f"{instance_type}.sslmode": example.credentials.options.sslmode,
+        f"{instance_type}.sslrootcert": example.credentials.options.sslrootcert,
+        f"{instance_type}.ssl_ca": example.credentials.options.ssl_ca,
+        f"{instance_type}.connect_timeout": example.credentials.options.connect_timeout,
     }
 
 
@@ -93,12 +93,12 @@ def variables_to_json(variables: Variables) -> Dict:
                 "workers": default_values.constants.get("workers"),
                 "csv_max_rows": default_values.constants.get("csv_max_rows"),
                 "pg_schema": default_values.constants.get("pg_schema"),
-                "schema_columns": default_values.selected_schema_columns,
-                "keys": default_values.keys,
-                "watermarks": default_values.watermarks,
-                "checksums": default_values.checksums,
+                "schema_columns": default_values.schema.selected,
+                "keys": default_values.stores.keys,
+                "watermarks": default_values.stores.watermarks,
+                "checksums": default_values.stores.checksums,
                 "language": default_values.language,
-                "report_template": default_values.report_template,
+                "report_template": default_values.report.template,
             }
         )
         return property_dict
@@ -158,6 +158,9 @@ CREDENTIAL_FIELDS = frozenset(
         "connect_timeout",
     }
 )
+# Optional-connection keys (issue #127) live in the nested ConnectionOptions
+# bundle instead of the flat SqlCredentials fields.
+CREDENTIAL_OPTION_FIELDS = frozenset({"sslmode", "sslrootcert", "ssl_ca", "connect_timeout"})
 
 
 def is_credential_key(key: str) -> bool:
@@ -174,7 +177,10 @@ def apply_credential_value(sql_variables, key, value) -> None:
         return
     if field == "engine" and isinstance(value, str):
         value = normalize_engine(value) or value
-    instance.credentials.__dict__.update({field: value})
+    target = instance.credentials
+    if field in CREDENTIAL_OPTION_FIELDS:
+        target = target.options
+    target.__dict__.update({field: value})
 
 
 def apply_logging_level(variables, value) -> None:
@@ -189,7 +195,7 @@ def mirror_pg_schema(variables, value) -> None:
     store '' which keeps the default 'public' behavior"""
     schema = validated_pg_schema(value, variables.logger)
     for instance in (variables.sql_variables.prod, variables.sql_variables.test):
-        instance.credentials.schema = schema
+        instance.credentials.options.schema = schema
 
 
 def apply_default_value(variables, key, value) -> None:
@@ -204,17 +210,17 @@ def apply_default_value(variables, key, value) -> None:
     elif key == "logging_level":
         apply_logging_level(variables, value)
     elif key == "schema_columns":
-        default_values.selected_schema_columns = value
+        default_values.schema.selected = value
     elif key == "keys" and isinstance(value, dict):
-        default_values.keys = value
+        default_values.stores.keys = value
     elif key == "watermarks" and isinstance(value, dict):
-        default_values.watermarks = value
+        default_values.stores.watermarks = value
     elif key == "checksums" and isinstance(value, dict):
-        default_values.checksums = value
+        default_values.stores.checksums = value
     elif key == "language" and value in ("en", "ru"):
         default_values.language = value
     elif key == "report_template" and isinstance(value, str):
-        default_values.report_template = value
+        default_values.report.template = value
     elif key == "report_check_type":
         default_values.mode = value
 

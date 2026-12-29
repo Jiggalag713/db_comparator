@@ -8,7 +8,7 @@ from PyQt5.QtWidgets import QComboBox
 from configuration.localization import tr
 from ui_elements.advanced_elements_position import ElementPositions
 from ui_elements.advanced_labels import Labels
-from ui_elements.advanced_line_edits import LineEdits
+from ui_elements.advanced_line_edits import apply_tooltips, make_line_edits
 
 
 class UIElements:
@@ -16,7 +16,7 @@ class UIElements:
 
     def __init__(self):
         self.labels: Labels = Labels()
-        self.line_edits: LineEdits = LineEdits()
+        self.line_edits = make_line_edits()
         self.combo_boxes: QComboBox = self.get_combo_boxes()
         self.buttons: Dict = {
             "btn_ok": QPushButton("OK"),
@@ -47,7 +47,7 @@ class UIElements:
     def retranslate(self) -> None:
         """Re-applies localized texts after a language switch (issue #142)"""
         self.labels.retranslate()
-        self.line_edits.set_tooltip()
+        apply_tooltips(self.line_edits)
         self.combo_boxes.setToolTip(
             tr("Messages with this label and higher " "will be written to logs")
         )

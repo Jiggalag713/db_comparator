@@ -2,7 +2,7 @@
 
 import logging
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Dict
 import sqlalchemy
@@ -34,7 +34,7 @@ def connect_timeout_value(credentials, logger=None) -> int | None:
 
     The option only shortens the connect wait, so an invalid value is
     ignored with a warning instead of disabling the comparison."""
-    raw = getattr(credentials, "connect_timeout", "")
+    raw = credential_options(credentials).connect_timeout
     if raw is None or raw == "":
         return None
     if isinstance(raw, int) and not isinstance(raw, bool):
@@ -55,14 +55,15 @@ def tls_connect_args(credentials, dialect: str, logger=None) -> dict:
     Keys are optional: credentials without them produce an empty dict,
     so existing configs keep working unchanged."""
     args: dict = {}
+    options = credential_options(credentials)
     if dialect.startswith("postgresql"):
-        if getattr(credentials, "sslmode", ""):
-            args["sslmode"] = credentials.sslmode
-        if getattr(credentials, "sslrootcert", ""):
-            args["sslrootcert"] = credentials.sslrootcert
+        if options.sslmode:
+            args["sslmode"] = options.sslmode
+        if options.sslrootcert:
+            args["sslrootcert"] = options.sslrootcert
     elif dialect.startswith("mysql"):
-        if getattr(credentials, "ssl_ca", ""):
-            args["ssl_ca"] = credentials.ssl_ca
+        if options.ssl_ca:
+            args["ssl_ca"] = options.ssl_ca
             args["ssl_verify_cert"] = True
     timeout = connect_timeout_value(credentials, logger)
     if timeout is not None:
@@ -264,11 +265,34 @@ class SqlAlchemyHelper:
 
 
 @dataclass
-class SqlCredentials:  # pylint: disable=too-many-instance-attributes
+class ConnectionOptions:
+    """Optional connection options (TLS keys, connect_timeout, pg_schema).
+
+    Empty values keep the connection strings exactly as they were before
+    the optional-features landed (issue #127 for TLS, #135 for pg_schema)."""
+
+    sslmode: str = ""
+    sslrootcert: str = ""
+    ssl_ca: str = ""
+    connect_timeout: str | int = ""
+    schema: str = ""
+
+
+def credential_options(credentials) -> ConnectionOptions:
+    """Returns the option bundle of the credentials.
+
+    Plain stub credentials (SimpleNamespace in tests) may omit the bundle;
+    reading through this helper then yields the all-empty defaults."""
+    return getattr(credentials, "options", None) or ConnectionOptions()
+
+
+@dataclass
+class SqlCredentials:
     """Class intended for storing SQL credentials
 
-    A plain configuration holder: one attribute per optional connection
-    option (TLS keys, connect_timeout) keeps config keys self-describing."""
+    A plain configuration holder: connection identity stays flat, while the
+    optional TLS / connect-timeout / pg_schema settings (issue #127, #135)
+    live in one nested ConnectionOptions bundle."""
 
     host: str = ""
     port: str | int = ""
@@ -276,15 +300,7 @@ class SqlCredentials:  # pylint: disable=too-many-instance-attributes
     password: str = ""
     base: str = ""
     engine: str = "mysql"
-    # Optional TLS and connect-timeout options (issue #127); empty values
-    # keep the connection strings exactly as they were before the feature.
-    sslmode: str = ""
-    sslrootcert: str = ""
-    ssl_ca: str = ""
-    connect_timeout: str | int = ""
-    # Shared pg_schema constant (issue #135) mirrored onto both sides;
-    # empty value keeps the default 'public' schema behavior.
-    schema: str = ""
+    options: ConnectionOptions = field(default_factory=ConnectionOptions)
 
 
 def validated_pg_schema(value, logger=None) -> str:
@@ -313,7 +329,7 @@ def schema_search_path(credentials, logger=None) -> str:
 
     Returns an empty string when no schema is configured (default public
     behavior) or when the value is not a plain identifier."""
-    schema = validated_pg_schema(getattr(credentials, "schema", ""), logger)
+    schema = validated_pg_schema(credential_options(credentials).schema, logger)
     return f"{schema},public" if schema else ""
 
 
