@@ -14,6 +14,7 @@ from configuration.main_config import Configuration
 from configuration.ui_config import UIElements
 from configuration.variables import Variables
 from helpers.helper import max_parallel_workers
+from ui_elements.elements_position import CONNECTION_FIELDS
 
 pytestmark = [
     pytest.mark.ui,
@@ -181,7 +182,7 @@ def test_connection_inputs_grouped_by_side():
         assert group is not None
         group_layout = group.layout()
         assert group_layout is not None
-        for field in ("host", "port", "user", "base", "engine"):
+        for field in CONNECTION_FIELDS:
             edit = getattr(line_edits, field)
             assert edit.parent() is group
             assert group_layout.indexOf(edit) != -1
@@ -312,6 +313,12 @@ def test_retranslate_switches_texts():
             ui.labels.prod.host.toolTip()
             == "Введите хост, где расположена база-источник.\nПример: db.example.com"
         )
+        source_group = ui.positions.source_group
+        assert source_group is not None
+        assert source_group.title() == "Источник"
+        target_group = ui.positions.target_group
+        assert target_group is not None
+        assert target_group.title() == "Цель"
         assert ui.buttons.btn_clear_all.text() == "Очистить всё"
         assert ui.buttons.btn_advanced.text() == "Дополнительно"
         check_schema = ui.checkboxes.get("check_schema")

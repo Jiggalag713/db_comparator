@@ -4,6 +4,8 @@ from PyQt5.QtWidgets import QGridLayout, QGroupBox
 
 from configuration.localization import tr
 
+# Field names shared by the labels and line edits of one connection side
+# (bare 'password' is an attribute name, not a credential value).
 CONNECTION_FIELDS = ("host", "port", "user", "password", "base", "engine")
 
 
