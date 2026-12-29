@@ -11,6 +11,7 @@ from configuration.default_variables import DefaultValues
 from configuration.advanced_ui_config import UIElements
 from configuration.localization import tr
 from custom_ui_elements.clickable_item_view import ClickableItemsView
+from helpers.guards import LoggedSuppress
 from helpers.sql_helper import SqlCredentials, SqlAlchemyHelper
 
 
@@ -40,7 +41,7 @@ class AdvancedWindowLogic:
             raw_value = getattr(self.main_ui.line_edits, key).text()
             constants.update({key: self.parse_int(raw_value, constants, key)})
         schema_columns = self.main_ui.line_edits.schema_columns.text().split(",")
-        self.default_values.selected_schema_columns = [
+        self.default_values.schema.selected = [
             column.strip() for column in schema_columns if column.strip()
         ]
         path_to_logs = self.main_ui.line_edits.path_to_logs.text()
@@ -91,7 +92,7 @@ class AdvancedWindowLogic:
             ),
             (
                 self.main_ui.line_edits.schema_columns,
-                ",".join(default_values.selected_schema_columns),
+                ",".join(default_values.schema.selected),
             ),
             (
                 self.main_ui.line_edits.retry_attempts,
@@ -115,31 +116,34 @@ class AdvancedWindowLogic:
 
     def set_schema_columns(self):
         """Sets schema columns"""
-        if not self.default_values.schema_columns:
+        if not self.default_values.schema.columns:
             QApplication.setOverrideCursor(Qt.WaitCursor)  # type: ignore[attr-defined]
+            guard = LoggedSuppress(
+                self.logger, "Could not load information_schema columns", Exception
+            )
             try:
-                self.default_values.schema_columns = self.get_schema_columns()
-            except Exception:  # pylint: disable=broad-exception-caught
-                self.logger.exception("Could not load information_schema columns")
+                with guard:
+                    self.default_values.schema.columns = self.get_schema_columns()
+            finally:
+                QApplication.restoreOverrideCursor()
+            if guard.failed():
                 QMessageBox.warning(
                     self.advanced_window,
                     "db_comparator",
                     tr("Could not load schema columns, see logs"),
                 )
                 return
-            finally:
-                QApplication.restoreOverrideCursor()
-        if self.default_values.selected_schema_columns:
-            selected_schema_columns = self.default_values.selected_schema_columns
+        if self.default_values.schema.selected:
+            selected_schema_columns = self.default_values.schema.selected
         else:
-            selected_schema_columns = self.default_values.schema_columns
+            selected_schema_columns = self.default_values.schema.columns
         schema_columns = ClickableItemsView(
-            self.default_values.schema_columns, selected_schema_columns
+            self.default_values.schema.columns, selected_schema_columns
         )
         schema_columns.exec_()
         selected_items_text = ",".join(schema_columns.selected_items)
         self.main_ui.line_edits.schema_columns.setText(selected_items_text)
-        self.default_values.selected_schema_columns = schema_columns.selected_items
+        self.default_values.schema.selected = schema_columns.selected_items
         tooltip_text = self.main_ui.line_edits.schema_columns.text().replace(",", ",\n")
         self.main_ui.line_edits.schema_columns.setToolTip(tooltip_text)
 

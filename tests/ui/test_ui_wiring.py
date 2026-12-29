@@ -10,7 +10,7 @@ from qt_support import SKIP_REASON, qapplication_supported
 
 from configuration import localization
 from configuration.advanced_ui_config import UIElements as AdvancedUIElements
-from configuration.main_config import Configuration
+from configuration.main_config import Configuration, ConfigurationLoader
 from configuration.ui_config import UIElements
 from configuration.variables import Variables
 from helpers.helper import max_parallel_workers
@@ -263,7 +263,7 @@ def test_workers_combo_loads_from_constants():
     variables.default_values.constants["workers"] = 2
     configuration = make_configuration(variables)
     configuration.ui_elements = UIElements()  # type: ignore[assignment]
-    configuration.load_another_line_edits()
+    ConfigurationLoader(configuration).load_another_line_edits()
     assert configuration.ui_elements.line_edits.workers.currentIndex() == 1
 
 

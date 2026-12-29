@@ -140,63 +140,63 @@ def test_check_host_sqlite_file_connects(qtbot, tmp_path, monkeypatch):
         prod.engine.dispose()
 
 
+class StubProgress:
+    """Callable ProgressWindow stub: construction is recorded, exec() no-ops (#148)"""
+
+    def __init__(self):
+        self.created = []
+
+    def __call__(self, variables, schema_checking):
+        self.created.append((variables, schema_checking))
+        return self
+
+    def exec(self):
+        """No-op: window auto-closed"""
+
+
+class StubLineEditsLogic:
+    """Callable LineEditsLogic stub returning a canned set_db() selection (#148)"""
+
+    def __init__(self, selection):
+        self.selection = selection
+
+    def __call__(self, _variables):
+        return self
+
+    def set_db(self, _databases, _base):
+        """Returns the canned selection; '' imitates a cancelled dialog"""
+        return self.selection
+
+
 def test_start_work_without_tables_skips_progress(qtbot, tmp_path, monkeypatch):
     """Empty reflection on either side prevents progress window from opening"""
     window = make_main_window(qtbot, tmp_path, monkeypatch)
-    created = []
+    progress = StubProgress()
 
-    class FakeProgress:  # pylint: disable=too-few-public-methods
-        """ProgressWindow stub"""
-
-        def __init__(self, variables, schema_checking):
-            created.append((variables, schema_checking))
-
-        def exec(self):
-            """No-op: window auto-closed"""
-
-    monkeypatch.setattr(ui_logic.buttons, "ProgressWindow", FakeProgress)
+    monkeypatch.setattr(ui_logic.buttons, "ProgressWindow", progress)
     window.logic.start_work(True)
 
-    assert not created
+    assert not progress.created
 
 
 def test_start_work_with_tables_runs_progress(qtbot, tmp_path, monkeypatch):
     """Both sides reflected — progress window opens in the requested mode"""
     window = make_main_window(qtbot, tmp_path, monkeypatch)
-    created = []
     window.logic.variables.sql_variables.prod.tables = {"t1": ["c1"]}
     window.logic.variables.sql_variables.test.tables = {"t1": ["c1"]}
+    progress = StubProgress()
 
-    class FakeProgress:  # pylint: disable=too-few-public-methods
-        """ProgressWindow stub"""
-
-        def __init__(self, variables, schema_checking):
-            created.append((variables, schema_checking))
-
-        def exec(self):
-            """No-op: window auto-closed"""
-
-    monkeypatch.setattr(ui_logic.buttons, "ProgressWindow", FakeProgress)
+    monkeypatch.setattr(ui_logic.buttons, "ProgressWindow", progress)
     window.logic.start_work(True)
 
-    assert created == [(window.logic.variables, True)]
+    assert progress.created == [(window.logic.variables, True)]
 
 
 def test_set_db_cancelled_keeps_base_empty(qtbot, tmp_path, monkeypatch):
     """Cancelled selection logs and leaves the base line edit unchanged"""
     window = make_main_window(qtbot, tmp_path, monkeypatch)
 
-    class FakeLineEditsLogic:  # pylint: disable=too-few-public-methods
-        """LineEditsLogic stub with cancelled selection"""
-
-        def __init__(self, _variables):
-            pass
-
-        def set_db(self, _databases, _base):
-            """Imitates cancelled dialog"""
-            return ""
-
-    monkeypatch.setattr(ui_logic.buttons, "LineEditsLogic", FakeLineEditsLogic)
+    monkeypatch.setattr(ui_logic.buttons, "LineEditsLogic", StubLineEditsLogic(""))
     prod = window.logic.variables.sql_variables.prod
     monkeypatch.setattr(prod, "warming_up", lambda: None)
 
@@ -209,17 +209,7 @@ def test_set_db_updates_base_and_status(qtbot, tmp_path, monkeypatch):
     """Selected database is written to the line edit and reported in the bar"""
     window = make_main_window(qtbot, tmp_path, monkeypatch)
 
-    class FakeLineEditsLogic:  # pylint: disable=too-few-public-methods
-        """LineEditsLogic stub with canned selection"""
-
-        def __init__(self, _variables):
-            pass
-
-        def set_db(self, _databases, _base):
-            """Returns the canned selection"""
-            return "chosen"
-
-    monkeypatch.setattr(ui_logic.buttons, "LineEditsLogic", FakeLineEditsLogic)
+    monkeypatch.setattr(ui_logic.buttons, "LineEditsLogic", StubLineEditsLogic("chosen"))
     prod = window.logic.variables.sql_variables.prod
     prod.credentials.host = "127.0.0.1"
 

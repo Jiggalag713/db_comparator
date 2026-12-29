@@ -11,7 +11,7 @@ import duckdb
 import pytest
 from sqlalchemy import create_engine
 
-from configuration.sql_variables import SqlVariables
+from configuration.sql_variables import CompareOptions, SqlVariables
 from helpers import df_compare_helper, incremental_helper
 
 LOGGER = logging.getLogger("test_incremental")
@@ -126,7 +126,7 @@ def test_resolve_watermark_column():
 def test_checksum_enabled_flag():
     """Per-table switch overrides the 'default' entry"""
     sql_variables = SqlVariables(LOGGER)
-    enabled = sql_variables._checksum_enabled  # pylint: disable=protected-access
+    enabled = sql_variables.checksum_enabled
     assert enabled("t1", {"default": True})
     assert not enabled("t1", {"t1": False, "default": True})
     assert not enabled("t1", {})
@@ -148,8 +148,8 @@ def test_compare_data_watermark_mode(tmp_path, monkeypatch):
     marks_path = str(tmp_path / "marks.json")
     incremental_helper.update_mark(marks_path, "t1", 5, LOGGER)
 
-    def fake_incremental(_prod, _test, _table, _cols, keys, wm, mark, _logger, **_kwargs):
-        assert keys == ["id"]
+    def fake_incremental(run, wm, mark, _limits):
+        assert run.key_columns == ["id"]
         assert wm == "id"
         assert mark == 5
         return [("missing in test", 7, "x")], 9
@@ -157,9 +157,11 @@ def test_compare_data_watermark_mode(tmp_path, monkeypatch):
     monkeypatch.setattr(df_compare_helper, "get_incremental_diff", fake_incremental)
     columns, rows = sql_variables.compare_data(
         "t1",
-        keys={"default": ["id"]},
-        watermarks={"default": "id"},
-        marks_path=marks_path,
+        options=CompareOptions(
+            keys={"default": ["id"]},
+            watermarks={"default": "id"},
+            marks_path=marks_path,
+        ),
     )
     assert columns == ["Change", "id", "value"]
     assert rows == [("missing in test", 7, "x")]
@@ -179,9 +181,11 @@ def test_compare_data_checksum_equal_skips_full(tmp_path, monkeypatch):
     monkeypatch.setattr(df_compare_helper, "get_bucket_diff", fail_full)
     columns, rows = sql_variables.compare_data(
         "t1",
-        keys={"default": ["id"]},
-        checksums={"default": True},
-        marks_path=marks_path,
+        options=CompareOptions(
+            keys={"default": ["id"]},
+            checksums={"default": True},
+            marks_path=marks_path,
+        ),
     )
     assert columns == ["Change", "id", "value"]
     assert not rows
@@ -205,8 +209,10 @@ def test_compare_data_checksum_needs_keys(tmp_path, monkeypatch, caplog):
     with caplog.at_level(logging.WARNING):
         columns, rows = sql_variables.compare_data(
             "t1",
-            checksums={"default": True},
-            marks_path=marks_path,
+            options=CompareOptions(
+                checksums={"default": True},
+                marks_path=marks_path,
+            ),
         )
     assert columns == ["id", "value"]
     assert rows == [(1, "a")]
@@ -231,10 +237,12 @@ def test_compare_data_watermark_wins_over_checksum(tmp_path, monkeypatch):
     )
     _columns, rows = sql_variables.compare_data(
         "t1",
-        keys={"default": ["id"]},
-        watermarks={"default": "id"},
-        checksums={"default": True},
-        marks_path=marks_path,
+        options=CompareOptions(
+            keys={"default": ["id"]},
+            watermarks={"default": "id"},
+            checksums={"default": True},
+            marks_path=marks_path,
+        ),
     )
     assert rows == [("missing in test", 7, "x")]
     assert incremental_helper.load_marks(marks_path, LOGGER) == {"t1": 6}
@@ -258,10 +266,12 @@ def test_compare_data_checksum_used_without_mark(tmp_path, monkeypatch):
     )
     _columns, rows = sql_variables.compare_data(
         "t1",
-        keys={"default": ["id"]},
-        watermarks={"default": "id"},
-        checksums={"default": True},
-        marks_path=marks_path,
+        options=CompareOptions(
+            keys={"default": ["id"]},
+            watermarks={"default": "id"},
+            checksums={"default": True},
+            marks_path=marks_path,
+        ),
     )
     assert rows == [("updated", 3, "b")]
 
@@ -275,9 +285,11 @@ def test_compare_data_drift_skip_keeps_mark(tmp_path, monkeypatch):
     monkeypatch.setattr(df_compare_helper, "get_incremental_diff", lambda *_a, **_k: ([], 5))
     _columns, rows = sql_variables.compare_data(
         "t1",
-        keys={"default": ["id"]},
-        watermarks={"default": "id"},
-        marks_path=marks_path,
+        options=CompareOptions(
+            keys={"default": ["id"]},
+            watermarks={"default": "id"},
+            marks_path=marks_path,
+        ),
     )
     assert not rows
     assert incremental_helper.load_marks(marks_path, LOGGER) == {"t1": 5}
@@ -303,9 +315,11 @@ def test_compare_data_first_run_updates_mark(tmp_path, monkeypatch):
     monkeypatch.setattr(df_compare_helper, "max_watermark", lambda *_args: 42)
     _columns, rows = sql_variables.compare_data(
         "t1",
-        keys={"default": ["id"]},
-        watermarks={"default": "id"},
-        marks_path=marks_path,
+        options=CompareOptions(
+            keys={"default": ["id"]},
+            watermarks={"default": "id"},
+            marks_path=marks_path,
+        ),
     )
     assert rows == [("missing in test", 4, "d")]
     assert incremental_helper.load_marks(marks_path, LOGGER) == {"t1": 42}
@@ -316,7 +330,7 @@ def _skip_without_sqlite_extension():
     connection = duckdb.connect()
     try:
         connection.execute("LOAD sqlite")
-    except Exception:  # pylint: disable=broad-exception-caught
+    except duckdb.Error:
         pytest.skip("duckdb sqlite extension not available")
     finally:
         connection.close()
@@ -350,7 +364,7 @@ def test_incremental_diff_watermark_end_to_end(tmp_path):
     )
     prod, test = _sqlite_credentials(paths)
     rows, mark = df_compare_helper.get_incremental_diff(
-        prod, test, "t1", ["id", "value"], ["id"], "id", 0, LOGGER
+        df_compare_helper.DiffRun(prod, test, "t1", ["id", "value"], ["id"], LOGGER), "id", 0
     )
     assert not rows
     assert mark == 3
@@ -359,7 +373,7 @@ def test_incremental_diff_watermark_end_to_end(tmp_path):
     connection.commit()
     connection.close()
     rows, mark = df_compare_helper.get_incremental_diff(
-        prod, test, "t1", ["id", "value"], ["id"], "id", 3, LOGGER
+        df_compare_helper.DiffRun(prod, test, "t1", ["id", "value"], ["id"], LOGGER), "id", 3
     )
     assert sorted(rows) == [("missing in test", 4, "d"), ("missing in test", 5, "e")]
     assert mark == 5
@@ -376,7 +390,7 @@ def test_incremental_diff_watermark_misses_old_updates(tmp_path):
     connection.commit()
     connection.close()
     rows, mark = df_compare_helper.get_incremental_diff(
-        prod, test, "t1", ["id", "value"], ["id"], "id", 2, LOGGER
+        df_compare_helper.DiffRun(prod, test, "t1", ["id", "value"], ["id"], LOGGER), "id", 2
     )
     assert not rows
     assert mark == 2
@@ -389,7 +403,7 @@ def test_differing_buckets_end_to_end(tmp_path):
     paths = _make_sqlite_pair(tmp_path, [(1, "a"), (2, "b")], [(1, "a"), (2, "b")])
     prod, test = _sqlite_credentials(paths)
     buckets, ranges = df_compare_helper.get_differing_buckets(
-        prod, test, "t1", ["id", "value"], ["id"], LOGGER
+        df_compare_helper.DiffRun(prod, test, "t1", ["id", "value"], ["id"], LOGGER)
     )
     assert buckets == []
     connection = sqlite3.connect(paths[1])
@@ -397,12 +411,14 @@ def test_differing_buckets_end_to_end(tmp_path):
     connection.commit()
     connection.close()
     buckets, ranges = df_compare_helper.get_differing_buckets(
-        prod, test, "t1", ["id", "value"], ["id"], LOGGER
+        df_compare_helper.DiffRun(prod, test, "t1", ["id", "value"], ["id"], LOGGER)
     )
     assert len(buckets) == 1
     assert ranges >= 4
     rows = df_compare_helper.get_bucket_diff(
-        prod, test, "t1", ["id", "value"], ["id"], ranges, buckets, LOGGER
+        df_compare_helper.DiffRun(prod, test, "t1", ["id", "value"], ["id"], LOGGER),
+        ranges,
+        buckets,
     )
     assert sorted(rows) == [("updated", 2, "b")]
 

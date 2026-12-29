@@ -1,7 +1,5 @@
 """Unit tests for comparison helpers."""
 
-# pylint: disable=redefined-outer-name
-
 import logging
 import sqlite3
 from types import SimpleNamespace
@@ -237,8 +235,7 @@ def test_attach_string_mysql_tls():
         user="u",
         password="p",
         base="db",
-        ssl_ca="/ca dir/server.pem",
-        connect_timeout="7",
+        options=SimpleNamespace(ssl_ca="/ca dir/server.pem", connect_timeout="7"),
     )
     attach = df_compare_helper.attach_string(credentials)
     # connect_timeout is not rendered: the duckdb mysql extension has no
@@ -265,9 +262,7 @@ def test_attach_string_postgres_tls():
         user="u",
         password="p",
         base="db",
-        sslmode="require",
-        sslrootcert="/ca.pem",
-        connect_timeout=10,
+        options=SimpleNamespace(sslmode="require", sslrootcert="/ca.pem", connect_timeout=10),
     )
     attach = df_compare_helper.attach_string(credentials)
     assert "sslmode='require'" in attach
@@ -284,7 +279,7 @@ def test_attach_string_invalid_connect_timeout_skipped():
         user="u",
         password="p",
         base="db",
-        connect_timeout="soon",
+        options=SimpleNamespace(sslmode="", sslrootcert="", connect_timeout="soon"),
     )
     assert "connect_timeout" not in df_compare_helper.attach_string(credentials)
 
@@ -699,7 +694,10 @@ def test_get_pk_tables_diff_streams_batches(monkeypatch):
     connection = PkFakeConnection([("id", "INTEGER"), ("name", "VARCHAR")], cursor)
     monkeypatch.setattr(duckdb, "connect", lambda: connection)
     rows = df_compare_helper.get_pk_tables_diff(
-        make_pk_creds(), make_pk_creds(), "t1", ["id", "name"], ["id"], LOGGER, batch_size=10
+        df_compare_helper.DiffRun(
+            make_pk_creds(), make_pk_creds(), "t1", ["id", "name"], ["id"], LOGGER
+        ),
+        df_compare_helper.RunLimits(batch_size=10),
     )
     assert rows == [(1, "a"), (2, "b")]
     assert connection.closed
@@ -715,11 +713,15 @@ def test_get_pk_tables_diff_validates_identifiers(monkeypatch):
     monkeypatch.setattr(duckdb, "connect", fail_connect)
     with pytest.raises(ValueError, match="Unsafe SQL identifier"):
         df_compare_helper.get_pk_tables_diff(
-            make_pk_creds(), make_pk_creds(), "bad`name", ["id"], ["id"], LOGGER
+            df_compare_helper.DiffRun(
+                make_pk_creds(), make_pk_creds(), "bad`name", ["id"], ["id"], LOGGER
+            )
         )
     with pytest.raises(ValueError, match="Unsafe SQL identifier"):
         df_compare_helper.get_pk_tables_diff(
-            make_pk_creds(), make_pk_creds(), "t1", ["id"], ["bad`key"], LOGGER
+            df_compare_helper.DiffRun(
+                make_pk_creds(), make_pk_creds(), "t1", ["id"], ["bad`key"], LOGGER
+            )
         )
 
 
@@ -729,7 +731,10 @@ def test_get_pk_tables_diff_nonpositive_timeout_disabled(monkeypatch):
     connection = PkFakeConnection([("id", "INTEGER"), ("name", "VARCHAR")], cursor)
     monkeypatch.setattr(duckdb, "connect", lambda: connection)
     rows = df_compare_helper.get_pk_tables_diff(
-        make_pk_creds(), make_pk_creds(), "t1", ["id", "name"], ["id"], LOGGER, timeout_seconds=-5
+        df_compare_helper.DiffRun(
+            make_pk_creds(), make_pk_creds(), "t1", ["id", "name"], ["id"], LOGGER
+        ),
+        df_compare_helper.RunLimits(timeout_seconds=-5),
     )
     assert rows == [(1, "a")]
     assert connection.closed
@@ -741,13 +746,10 @@ def test_get_pk_tables_diff_string_timeout_from_config(monkeypatch):
     connection = PkFakeConnection([("id", "INTEGER"), ("name", "VARCHAR")], cursor)
     monkeypatch.setattr(duckdb, "connect", lambda: connection)
     rows = df_compare_helper.get_pk_tables_diff(
-        make_pk_creds(),
-        make_pk_creds(),
-        "t1",
-        ["id", "name"],
-        ["id"],
-        LOGGER,
-        timeout_seconds="10000",
+        df_compare_helper.DiffRun(
+            make_pk_creds(), make_pk_creds(), "t1", ["id", "name"], ["id"], LOGGER
+        ),
+        df_compare_helper.RunLimits(timeout_seconds="10000"),
     )
     assert rows == [(1, "a")]
     assert connection.closed
@@ -768,14 +770,10 @@ def test_get_pk_tables_diff_timeout(monkeypatch):
     monkeypatch.setattr(df_compare_helper.time, "monotonic", fake_monotonic)
     with pytest.raises(TimeoutError):
         df_compare_helper.get_pk_tables_diff(
-            make_pk_creds(),
-            make_pk_creds(),
-            "t1",
-            ["id", "name"],
-            ["id"],
-            LOGGER,
-            batch_size=10,
-            timeout_seconds=5,
+            df_compare_helper.DiffRun(
+                make_pk_creds(), make_pk_creds(), "t1", ["id", "name"], ["id"], LOGGER
+            ),
+            df_compare_helper.RunLimits(batch_size=10, timeout_seconds=5),
         )
     assert connection.closed
 
@@ -786,13 +784,10 @@ def test_get_pk_tables_diff_cancelled(monkeypatch):
     monkeypatch.setattr(duckdb, "connect", lambda: connection)
     with pytest.raises(df_compare_helper.ComparisonCancelled):
         df_compare_helper.get_pk_tables_diff(
-            make_pk_creds(),
-            make_pk_creds(),
-            "t1",
-            ["id", "name"],
-            ["id"],
-            LOGGER,
-            is_cancelled=lambda: True,
+            df_compare_helper.DiffRun(
+                make_pk_creds(), make_pk_creds(), "t1", ["id", "name"], ["id"], LOGGER
+            ),
+            df_compare_helper.RunLimits(is_cancelled=lambda: True),
         )
     assert connection.closed
 
@@ -803,7 +798,9 @@ def test_get_pk_tables_diff_skips_missing_columns(monkeypatch, caplog):
     monkeypatch.setattr(duckdb, "connect", lambda: connection)
     with caplog.at_level(logging.WARNING):
         rows = df_compare_helper.get_pk_tables_diff(
-            make_pk_creds(), make_pk_creds(), "t1", ["id", "name"], ["id"], LOGGER
+            df_compare_helper.DiffRun(
+                make_pk_creds(), make_pk_creds(), "t1", ["id", "name"], ["id"], LOGGER
+            )
         )
     assert not rows
     assert connection.closed
@@ -847,9 +844,9 @@ def test_get_differing_buckets_threads_schema(monkeypatch):
         [QueuedResult([("id",), ("value",)]), QueuedResult([(2,)]), QueuedResult([])]
     )
     monkeypatch.setattr(df_compare_helper, "_attach_databases", lambda _prod, _test: connection)
-    prod = SimpleNamespace(engine="postgres", schema="analytics")
+    prod = SimpleNamespace(engine="postgres", options=SimpleNamespace(schema="analytics"))
     buckets, _ranges = df_compare_helper.get_differing_buckets(
-        prod, prod, "t1", ["id", "value"], ["id"], LOGGER
+        df_compare_helper.DiffRun(prod, prod, "t1", ["id", "value"], ["id"], LOGGER)
     )
     assert buckets == []
     assert 'prod_ref."analytics"."t1"' in connection.queries[1]
@@ -864,7 +861,9 @@ def test_get_differing_buckets_defaults_to_public(monkeypatch):
     )
     monkeypatch.setattr(df_compare_helper, "_attach_databases", lambda _prod, _test: connection)
     prod = SimpleNamespace(engine="postgres")
-    df_compare_helper.get_differing_buckets(prod, prod, "t1", ["id", "value"], ["id"], LOGGER)
+    df_compare_helper.get_differing_buckets(
+        df_compare_helper.DiffRun(prod, prod, "t1", ["id", "value"], ["id"], LOGGER)
+    )
     assert 'prod_ref."public"."t1"' in connection.queries[1]
 
 
@@ -874,9 +873,9 @@ def test_get_incremental_diff_threads_schema(monkeypatch):
         [QueuedResult([("id",), ("value",)]), QueuedResult([]), QueuedResult([(7,)])]
     )
     monkeypatch.setattr(df_compare_helper, "_attach_databases", lambda _prod, _test: connection)
-    prod = SimpleNamespace(engine="postgres", schema="analytics")
+    prod = SimpleNamespace(engine="postgres", options=SimpleNamespace(schema="analytics"))
     rows, mark = df_compare_helper.get_incremental_diff(
-        prod, prod, "t1", ["id", "value"], [], "id", 0, LOGGER
+        df_compare_helper.DiffRun(prod, prod, "t1", ["id", "value"], [], LOGGER), "id", 0
     )
     assert not rows
     assert mark == 7
@@ -889,9 +888,9 @@ def test_get_bucket_diff_threads_schema(monkeypatch):
     """Bucket-restricted diff query uses the configured schema (#135)"""
     connection = QueuedConnection([QueuedResult([("id",), ("value",)]), QueuedResult([])])
     monkeypatch.setattr(df_compare_helper, "_attach_databases", lambda _prod, _test: connection)
-    prod = SimpleNamespace(engine="postgres", schema="analytics")
+    prod = SimpleNamespace(engine="postgres", options=SimpleNamespace(schema="analytics"))
     rows = df_compare_helper.get_bucket_diff(
-        prod, prod, "t1", ["id", "value"], ["id"], 4, [1], LOGGER
+        df_compare_helper.DiffRun(prod, prod, "t1", ["id", "value"], ["id"], LOGGER), 4, [1]
     )
     assert not rows
     assert 'prod_ref."analytics"."t1"' in connection.queries[1]
@@ -921,7 +920,7 @@ def _skip_without_sqlite_extension():
     connection = duckdb.connect()
     try:
         connection.execute("LOAD sqlite")
-    except Exception:  # pylint: disable=broad-exception-caught
+    except duckdb.Error:
         pytest.skip("duckdb sqlite extension not available")
     finally:
         connection.close()
@@ -946,7 +945,9 @@ def test_get_pk_tables_diff_sqlite_end_to_end(tmp_path):
     prod_path, test_path = _make_sqlite_pair(tmp_path, [(1, "x"), (2, "y")], [(1, "x2"), (2, "y")])
     prod = SimpleNamespace(engine="sqlite", base=prod_path)
     test = SimpleNamespace(engine="sqlite", base=test_path)
-    rows = df_compare_helper.get_pk_tables_diff(prod, test, "t1", ["id", "value"], ["id"], LOGGER)
+    rows = df_compare_helper.get_pk_tables_diff(
+        df_compare_helper.DiffRun(prod, test, "t1", ["id", "value"], ["id"], LOGGER)
+    )
     assert sorted(rows) == [("updated", 1, "x")]
 
 
