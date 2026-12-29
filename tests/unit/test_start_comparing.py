@@ -11,8 +11,9 @@ from types import SimpleNamespace
 from helpers.schema_objects import INDEX_COLUMNS, SchemaDiffResult
 from logic import start_comparing as start_comparing_module
 from logic.start_comparing import (
-    _ParallelProgress,
     _as_int,
+    CsvOptions,
+    PhaseContext,
     build_index_rows,
     build_tables_summary,
     check_table_data,
@@ -21,6 +22,7 @@ from logic.start_comparing import (
     check_tables_metadata,
     completed_percent,
     csv_limit,
+    make_parallel_progress,
     resolve_workers,
     start,
     table_status,
@@ -73,25 +75,23 @@ def make_variables(result_dir, result, tables=None):
     """Builds variables mock with predefined comparison result"""
     return SimpleNamespace(
         default_values=SimpleNamespace(
-            selected_schema_columns=["column_name"],
+            schema=SimpleNamespace(selected=["column_name"]),
             checks_customization={"check_schema": True, "fail_fast": False, "export_csv": False},
-            keys={},
-            watermarks={},
-            checksums={},
+            stores=SimpleNamespace(keys={}, watermarks={}, checksums={}),
+            report=SimpleNamespace(template=None, rendered=None),
             constants={"comparing_step": None, "table_timeout": None},
         ),
         sql_variables=SimpleNamespace(
             logger=LOGGER,
             tables=SimpleNamespace(
                 get_compare=lambda: tables if tables is not None else ["first"],
-                missing_in_prod=[],
-                missing_in_test=[],
+                missing={},
                 hard_excluded={},
                 structure_drift={},
             ),
             columns=SimpleNamespace(excluded=[]),
             compare_table_metadata=lambda table, columns: result,
-            compare_data=lambda table, excluded_columns=None, **_kwargs: result,
+            compare_data=lambda table, *args, **_kwargs: result,
         ),
         system_config=SimpleNamespace(
             directories=SimpleNamespace(
@@ -141,7 +141,7 @@ def test_check_table_metadata(tmp_path):
     variables = make_variables(tmp_path, diff)
     progress = FakeProgressWindow()
     errors: dict = {}
-    check_table_metadata("first", ["first"], variables, progress, errors)
+    check_table_metadata(PhaseContext(["first"], variables, progress), "first", errors)
     assert (tmp_path / "first.html").exists()
     assert ("schema_progress", 100) in progress.calls
     assert ("result_label", True) in progress.calls
@@ -154,7 +154,7 @@ def test_check_table_data(tmp_path):
     variables = make_variables(tmp_path, diff)
     progress = FakeProgressWindow()
     errors: dict = {}
-    check_table_data("first", ["first"], variables, progress, errors)
+    check_table_data(PhaseContext(["first"], variables, progress), "first", errors)
     assert (tmp_path / "first.html").exists()
     assert ("data_progress", 100) in progress.calls
     assert ("result_label", True) in progress.calls
@@ -166,7 +166,7 @@ def test_check_table_data_captures_failure(tmp_path):
     variables = make_failing_variables(tmp_path, RuntimeError("boom"))
     progress = FakeProgressWindow()
     errors: dict = {}
-    count = check_table_data("first", ["first"], variables, progress, errors)
+    count = check_table_data(PhaseContext(["first"], variables, progress), "first", errors)
     assert count == 0
     assert "first" in errors
     assert "boom" in errors["first"]
@@ -179,7 +179,7 @@ def test_check_table_metadata_captures_failure(tmp_path):
     variables = make_failing_variables(tmp_path, ValueError("bad identifier"))
     progress = FakeProgressWindow()
     errors: dict = {}
-    count = check_table_metadata("first", ["first"], variables, progress, errors)
+    count = check_table_metadata(PhaseContext(["first"], variables, progress), "first", errors)
     assert count == 0
     assert "first" in errors
     assert not (tmp_path / "first.html").exists()
@@ -189,7 +189,7 @@ def test_check_table_data_no_diff(tmp_path):
     """check_table_data does not write file when tables are equal"""
     variables = make_variables(tmp_path, ([], []))
     progress = FakeProgressWindow()
-    check_table_data("first", ["first"], variables, progress, {})
+    check_table_data(PhaseContext(["first"], variables, progress), "first", {})
     assert not (tmp_path / "first.html").exists()
     assert ("result_label", True) not in progress.calls
 
@@ -198,7 +198,7 @@ def test_check_table_metadata_no_diff(tmp_path):
     """check_table_metadata does not write file when schemas are equal"""
     variables = make_variables(tmp_path, ([], []))
     progress = FakeProgressWindow()
-    check_table_metadata("first", ["first"], variables, progress, {})
+    check_table_metadata(PhaseContext(["first"], variables, progress), "first", {})
     assert not (tmp_path / "first.html").exists()
     assert ("result_label", True) not in progress.calls
 
@@ -275,8 +275,8 @@ def test_start_summary_empty_diff(tmp_path):
 def test_start_returns_inventory(tmp_path):
     """start() exposes composition mismatches in the inventory section (#101)"""
     variables = make_variables(tmp_path, ([], []))
-    variables.sql_variables.tables.missing_in_prod = ["only_on_test_side"]
-    variables.sql_variables.tables.missing_in_test = ["only_on_prod_side"]
+    variables.sql_variables.tables.missing["prod"] = ["only_on_test_side"]
+    variables.sql_variables.tables.missing["test"] = ["only_on_prod_side"]
     variables.sql_variables.tables.hard_excluded = {"drifted": "Uniq columns for table drifted"}
     variables.sql_variables.tables.structure_drift = {"inc": "Uniq columns for table inc"}
     summary = start(variables, None)
@@ -291,7 +291,7 @@ def test_start_returns_inventory(tmp_path):
 def test_start_writes_inventory_report(tmp_path):
     """start() writes inventory.html next to the reports (#101)"""
     variables = make_variables(tmp_path, ([], []))
-    variables.sql_variables.tables.missing_in_prod = ["ghost"]
+    variables.sql_variables.tables.missing["prod"] = ["ghost"]
     start(variables, None)
     content = (tmp_path / "inventory.html").read_text(encoding="utf-8")
     assert "Missing in prod" in content
@@ -398,7 +398,7 @@ def test_start_fail_fast_stops_schema_phase(tmp_path):
     variables.default_values.checks_customization["fail_fast"] = True
     data_calls: list = []
 
-    def counting_data(table, _excluded_columns=None, **_kwargs):
+    def counting_data(table, *_args, **_kwargs):
         data_calls.append(table)
         return ([], [])
 
@@ -420,7 +420,7 @@ def test_start_fail_fast_stops_data_phase(tmp_path):
     variables = make_variables(tmp_path, (["column_name"], []), tables=["a", "b"])
     variables.default_values.checks_customization["fail_fast"] = True
 
-    def fail_data(_table, _excluded_columns=None, **_kwargs):
+    def fail_data(_table, *_args, **_kwargs):
         """Simulate a broken data comparison"""
         raise RuntimeError("attach failed")
 
@@ -479,18 +479,18 @@ def test_csv_limit_constant_parsing(tmp_path):
 def test_build_index_rows_truncation_flag():
     """csv_truncated fires only when export is on, the limit is positive and
     the full diff exceeds it (issue #132)"""
-    rows = build_index_rows(["b", "a"], {"a": 1}, {"b": 5}, {}, export_csv=True, limit=2)
+    rows = build_index_rows(["b", "a"], {"a": 1}, {"b": 5}, {}, CsvOptions(True, 2))
     assert rows[1]["csv_truncated"] is True
     assert rows[0]["csv_truncated"] is False
-    unlimited = build_index_rows(["b"], {}, {"b": 5}, {}, export_csv=True)
+    unlimited = build_index_rows(["b"], {}, {"b": 5}, {}, CsvOptions(True))
     assert unlimited[0]["csv_truncated"] is False
-    no_export = build_index_rows(["b"], {}, {"b": 5}, {}, limit=2)
+    no_export = build_index_rows(["b"], {}, {"b": 5}, {}, CsvOptions(False, 2))
     assert no_export[0]["csv_truncated"] is False
     # Within the limit (and with no diff at all) the key must be absent, so
     # summary.json keeps its original shape for untruncated runs.
-    below = build_tables_summary(["a"], {"a": 0}, {"a": 2}, export_csv=True, limit=2)
+    below = build_tables_summary(["a"], {"a": 0}, {"a": 2}, CsvOptions(True, 2))
     assert "csv_truncated" not in below["a"]
-    empty = build_tables_summary(["a"], {"a": 0}, {"a": 0}, export_csv=True, limit=2)
+    empty = build_tables_summary(["a"], {"a": 0}, {"a": 0}, CsvOptions(True, 2))
     assert "csv_truncated" not in empty["a"]
 
 
@@ -549,7 +549,7 @@ def test_start_cancelled_mid_run(tmp_path):
     variables = make_variables(tmp_path, ([], []), tables=["a", "b", "c"])
     data_calls: list = []
 
-    def cancelling_data(table, _excluded_columns=None, **_kwargs):
+    def cancelling_data(table, *_args, **_kwargs):
         data_calls.append(table)
         if table == "b":
             variables.cancel_event.set()
@@ -594,8 +594,12 @@ def test_data_constants_coerced_from_config_strings(tmp_path):
     variables = make_variables(tmp_path, ([], []), tables=["a"])
     kwargs_record: dict = {}
 
-    def recording_data(_table, _excluded_columns=None, **kwargs):
+    def recording_data(_table, *args, **kwargs):
         kwargs_record.update(kwargs)
+        for item in args:
+            if hasattr(item, "batch_size"):
+                kwargs_record["batch_size"] = item.batch_size
+                kwargs_record["timeout_seconds"] = item.timeout_seconds
         return ([], [])
 
     variables.sql_variables.compare_data = recording_data
@@ -622,7 +626,7 @@ def test_start_invalid_report_template_aborts(tmp_path):
     broken = tmp_path / "broken.html"
     broken.write_text("{% if %}", encoding="utf-8")
     variables = make_variables(tmp_path, (["id"], [(1,)]), tables=["a"])
-    variables.default_values.report_template = str(broken)
+    variables.default_values.report.template = str(broken)
     summary = start(variables, None)
     assert "syntax" in summary["errors"]["report_template"]
     assert summary["tables"]["a"] == {"schema_diff_rows": None, "data_diff_rows": None}
@@ -633,7 +637,7 @@ def test_start_custom_template_used(tmp_path):
     template_path = tmp_path / "custom.tpl"
     template_path.write_text("MARKER-{{ table }}", encoding="utf-8")
     variables = make_variables(tmp_path, (["id"], [(1,)]), tables=["first"])
-    variables.default_values.report_template = str(template_path)
+    variables.default_values.report.template = str(template_path)
     start(variables, None)
     report = (tmp_path / "first.html").read_text(encoding="utf-8")
     assert report == "MARKER-first"
@@ -650,7 +654,7 @@ def test_check_table_metadata_with_kinds(tmp_path):
         }
     )
     errors: dict = {}
-    count = check_table_metadata("first", ["first"], variables, None, errors)
+    count = check_table_metadata(PhaseContext(["first"], variables, None), "first", errors)
     assert count == 2
     assert not errors
     assert (tmp_path / "first.html").exists()
@@ -740,7 +744,7 @@ def test_parallel_fail_fast_stops_submission(tmp_path):
     """A failing table sets the stop flag; the parallel run still completes (#130)"""
     variables = make_variables(tmp_path, (["A"], [("x",)]), ["a", "b", "c"])
 
-    def flaky_data(table, _excluded_columns=None, **_kwargs):
+    def flaky_data(table, *_args, **_kwargs):
         """Only table 'a' fails"""
         if table == "a":
             raise RuntimeError("boom")
@@ -758,21 +762,21 @@ def test_parallel_fail_fast_stops_submission(tmp_path):
 
 
 def test_parallel_progress_counts_monotonically():
-    """_ParallelProgress derives the percent from the done counter (#130)"""
-    progress = _ParallelProgress(4)
-    assert [progress.next_percent() for _ in range(3)] == [25, 50, 75]
-    assert progress.next_percent() == 100
+    """make_parallel_progress derives the percent from the done counter (#130)"""
+    next_percent = make_parallel_progress(4)
+    assert [next_percent() for _ in range(3)] == [25, 50, 75]
+    assert next_percent() == 100
 
 
 def test_parallel_progress_thread_safe():
     """Concurrent next_percent calls never lose a count (#130)"""
-    progress = _ParallelProgress(2000)
+    next_percent = make_parallel_progress(2000)
     results: list = []
     lock = threading.Lock()
 
     def worker():
         """Registers 250 finished tables"""
-        local = [progress.next_percent() for _ in range(250)]
+        local = [next_percent() for _ in range(250)]
         with lock:
             results.extend(local)
 
@@ -783,4 +787,4 @@ def test_parallel_progress_thread_safe():
         thread.join()
     assert len(results) == 2000
     assert max(results) <= 100
-    assert progress.next_percent() == 100
+    assert next_percent() == 100

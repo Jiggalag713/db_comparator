@@ -1,9 +1,5 @@
 """Module contains tests for advanced settings window pure logic"""
 
-# Fakes in this module mimic the Qt widget API, so camelCase method names and
-# single-public-method classes are intentional.
-# pylint: disable=invalid-name,too-few-public-methods
-
 import logging
 from types import SimpleNamespace
 
@@ -21,41 +17,32 @@ def make_self():
     return SimpleNamespace(logger=LOGGER)
 
 
-class FakeLineEdit:
+def fake_line_edit(text):
     """Line edit stub with canned text"""
-
-    def __init__(self, text):
-        self._text = text
-
-    def text(self):
-        """Returns canned text"""
-        return self._text
+    return SimpleNamespace(text=lambda: text)
 
 
-class FakeCombo:
+def fake_combo():
     """Combo box stub with canned current text"""
-
-    def currentText(self):
-        """Returns canned text"""
-        return "DEBUG"
+    return SimpleNamespace(currentText=lambda: "DEBUG")
 
 
 def make_ok_self(constants, comparing_step="5"):
     """Returns self stub for ok_pressed with given constants store"""
     line_edits = SimpleNamespace(
-        comparing_step=FakeLineEdit(comparing_step),
-        depth_report_check=FakeLineEdit("3"),
-        retry_attempts=FakeLineEdit("2"),
-        table_timeout=FakeLineEdit("10"),
-        strings_amount=FakeLineEdit("100"),
-        schema_columns=FakeLineEdit("a, b ,c"),
-        path_to_logs=FakeLineEdit("/logs"),
+        comparing_step=fake_line_edit(comparing_step),
+        depth_report_check=fake_line_edit("3"),
+        retry_attempts=fake_line_edit("2"),
+        table_timeout=fake_line_edit("10"),
+        strings_amount=fake_line_edit("100"),
+        schema_columns=fake_line_edit("a, b ,c"),
+        path_to_logs=fake_line_edit("/logs"),
     )
     closed = []
     self_stub = SimpleNamespace(
-        main_ui=SimpleNamespace(combo_boxes=FakeCombo(), line_edits=line_edits),
+        main_ui=SimpleNamespace(combo_boxes=fake_combo(), line_edits=line_edits),
         system_config=SimpleNamespace(logging_level=0, path_to_logs=""),
-        default_values=SimpleNamespace(constants=constants, selected_schema_columns=[]),
+        default_values=SimpleNamespace(constants=constants, schema=SimpleNamespace(selected=[])),
         advanced_window=SimpleNamespace(close=lambda: closed.append(True)),
         logger=LOGGER,
     )
@@ -114,7 +101,7 @@ def test_ok_pressed_saves_values_and_closes():
     }
     assert self_stub.system_config.logging_level == logging.DEBUG
     assert self_stub.system_config.path_to_logs == "/logs"
-    assert self_stub.default_values.selected_schema_columns == ["a", "b", "c"]
+    assert self_stub.default_values.schema.selected == ["a", "b", "c"]
     assert closed == [True]
 
 
@@ -148,38 +135,28 @@ def test_set_default_value_sets_text_and_cursor():
 def test_set_default_fills_widgets_with_defaults():
     """Reset fills all line edits from fresh defaults and selects combo index 4"""
 
-    class IndexCombo:
-        """Combo stub storing selected index"""
+    def fake_index_combo():
+        """Combo stub whose setCurrentIndex stores the picked index"""
+        stub = SimpleNamespace(index=0)
+        stub.setCurrentIndex = lambda index: setattr(stub, "index", index)
+        return stub
 
-        index = 0
-
-        def setCurrentIndex(self, index):
-            """Stores the index"""
-            self.index = index
-
-    class StoreLineEdit:
-        """Line edit stub storing its text"""
-
-        def __init__(self):
-            self.value = ""
-
-        def setText(self, value):
-            """Stores the text"""
-            self.value = value
-
-        def setCursorPosition(self, position):
-            """Ignores cursor position"""
+    def fake_store_line_edit():
+        """Line edit stub whose setText stores the text"""
+        stub = SimpleNamespace(value="", setCursorPosition=lambda position: None)
+        stub.setText = lambda value: setattr(stub, "value", value)
+        return stub
 
     line_edits = SimpleNamespace(
-        comparing_step=StoreLineEdit(),
-        depth_report_check=StoreLineEdit(),
-        schema_columns=StoreLineEdit(),
-        retry_attempts=StoreLineEdit(),
-        table_timeout=StoreLineEdit(),
-        strings_amount=StoreLineEdit(),
-        path_to_logs=StoreLineEdit(),
+        comparing_step=fake_store_line_edit(),
+        depth_report_check=fake_store_line_edit(),
+        schema_columns=fake_store_line_edit(),
+        retry_attempts=fake_store_line_edit(),
+        table_timeout=fake_store_line_edit(),
+        strings_amount=fake_store_line_edit(),
+        path_to_logs=fake_store_line_edit(),
     )
-    combo = IndexCombo()
+    combo = fake_index_combo()
     self_stub = SimpleNamespace(
         main_ui=SimpleNamespace(line_edits=line_edits, combo_boxes=combo),
         system_config=SimpleNamespace(path_to_logs="/logs"),
@@ -189,7 +166,7 @@ def test_set_default_fills_widgets_with_defaults():
     fresh = DefaultValues()
     assert combo.index == 4
     assert line_edits.comparing_step.value == str(fresh.constants.get("comparing_step"))
-    assert line_edits.schema_columns.value == ",".join(fresh.selected_schema_columns)
+    assert line_edits.schema_columns.value == ",".join(fresh.schema.selected)
     assert line_edits.path_to_logs.value == "/logs"
 
 

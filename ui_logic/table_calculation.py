@@ -27,13 +27,13 @@ class TableCalculation:
         """Returns dictionary of common tables with columns.
 
         Composition is stored for the inventory report (#101): prod-only
-        tables go to tables.missing_in_test, test-only — to missing_in_prod."""
+        tables go to tables.missing['test'], test-only — to missing['prod']."""
         prod_tables = set(prod.keys())
         test_tables = set(test.keys())
-        self.sql_variables.tables.missing_in_test = self.find_unique_tables(
+        self.sql_variables.tables.missing["test"] = self.find_unique_tables(
             prod_tables, test_tables, self.sql_variables.prod
         )
-        self.sql_variables.tables.missing_in_prod = self.find_unique_tables(
+        self.sql_variables.tables.missing["prod"] = self.find_unique_tables(
             test_tables, prod_tables, self.sql_variables.test
         )
         common_tables = {}

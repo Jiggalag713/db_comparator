@@ -24,24 +24,38 @@ def make_logic():
     return logic
 
 
+class StubDialog:
+    """Dialog class stub: records constructor args; exec_() auto-confirms (#148).
+
+    Patched over the real view class, so isinstance checks keep working.
+    Class attributes carry the canned outcome (what the user would pick)."""
+
+    instances: list["StubDialog"] = []
+    selected_items: list[str] = []
+    selected_db = ""
+
+    def __init__(self, *args):
+        self.args = args
+        StubDialog.instances.append(self)
+
+    def exec_(self):
+        """No-op: the canned outcome is already set"""
+
+    def clear_all(self):
+        """Resets the canned outcome, mirroring the real dialog API"""
+        StubDialog.selected_items = []
+        StubDialog.selected_db = ""
+
+
 def test_get_selected_excluded_tables_opens_dialog(monkeypatch):
     """Excluded tables dialog is opened with all tables and unchecked selection"""
     logic = make_logic()
-    init_args = []
+    StubDialog.instances.clear()
+    StubDialog.selected_items = ["t1"]
 
-    class FakeTablesView:  # pylint: disable=too-few-public-methods
-        """ClickableItemsView stub with canned selection"""
-
-        def __init__(self, tables, selected, hard_excluded, mode):
-            init_args.append((tables, selected, hard_excluded, mode))
-            self.selected_items = ["t1"]
-
-        def exec_(self):
-            """No-op: dialog auto-confirmed"""
-
-    monkeypatch.setattr(line_edits, "ClickableItemsView", FakeTablesView)
+    monkeypatch.setattr(line_edits, "ClickableItemsView", StubDialog)
     assert logic.get_selected_excluded_tables() == ["t1"]
-    tables, selected, _hard_excluded, mode = init_args[0]
+    tables, selected, _hard_excluded, mode = StubDialog.instances[0].args
     assert tables == {"t1": ["c1"], "t2": ["c2"]}
     assert selected == []
     assert mode is False
@@ -51,21 +65,12 @@ def test_get_selected_included_tables_opens_dialog(monkeypatch):
     """Included tables dialog is opened with include mode enabled"""
     logic = make_logic()
     logic.sql_variables.tables.included = {"t2": ["c2"]}
-    init_args = []
+    StubDialog.instances.clear()
+    StubDialog.selected_items = ["t2"]
 
-    class FakeTablesView:  # pylint: disable=too-few-public-methods
-        """ClickableItemsView stub with canned selection"""
-
-        def __init__(self, tables, selected, hard_excluded, mode):
-            init_args.append((tables, selected, hard_excluded, mode))
-            self.selected_items = ["t2"]
-
-        def exec_(self):
-            """No-op: dialog auto-confirmed"""
-
-    monkeypatch.setattr(line_edits, "ClickableItemsView", FakeTablesView)
+    monkeypatch.setattr(line_edits, "ClickableItemsView", StubDialog)
     assert logic.get_selected_included_tables() == ["t2"]
-    _tables, selected, _hard_excluded, mode = init_args[0]
+    _tables, selected, _hard_excluded, mode = StubDialog.instances[0].args
     assert selected == ["t2"]
     assert mode is True
 
@@ -73,40 +78,22 @@ def test_get_selected_included_tables_opens_dialog(monkeypatch):
 def test_get_selected_excluded_columns_opens_dialog(monkeypatch):
     """Excluded columns dialog receives prefixed columns of all tables"""
     logic = make_logic()
-    init_args = []
+    StubDialog.instances.clear()
+    StubDialog.selected_items = ["t1.c1"]
 
-    class FakeColumnsView:  # pylint: disable=too-few-public-methods
-        """ClickableItemsView stub with canned selection"""
-
-        def __init__(self, columns, selected):
-            init_args.append((columns, selected))
-            self.selected_items = ["t1.c1"]
-
-        def exec_(self):
-            """No-op: dialog auto-confirmed"""
-
-    monkeypatch.setattr(line_edits, "ClickableItemsView", FakeColumnsView)
+    monkeypatch.setattr(line_edits, "ClickableItemsView", StubDialog)
     logic.sql_variables.columns.excluded = ["t2.c2"]
     assert logic.get_selected_excluded_columns() == ["t1.c1"]
-    columns, selected = init_args[0]
+    columns, selected = StubDialog.instances[0].args
     assert columns == ["t1.c1", "t2.c2"]
     assert selected == ["t2.c2"]
 
 
 def test_set_db_opens_radiobutton_dialog(monkeypatch):
     """Database selection dialog is opened and its choice is returned"""
-    init_args = []
+    StubDialog.instances.clear()
+    StubDialog.selected_db = "db2"
 
-    class FakeDbView:  # pylint: disable=too-few-public-methods
-        """RadiobuttonItemsView stub with canned choice"""
-
-        def __init__(self, dbs, selected_db):
-            init_args.append((dbs, selected_db))
-            self.selected_db = "db2"
-
-        def exec_(self):
-            """No-op: dialog auto-confirmed"""
-
-    monkeypatch.setattr(line_edits, "RadiobuttonItemsView", FakeDbView)
+    monkeypatch.setattr(line_edits, "RadiobuttonItemsView", StubDialog)
     assert LineEditsLogic.set_db(["db1", "db2"], "db1") == "db2"
-    assert init_args == [(["db1", "db2"], "db1")]
+    assert StubDialog.instances[0].args == (["db1", "db2"], "db1")

@@ -10,6 +10,7 @@ from configuration.default_variables import DefaultValues
 from configuration.localization import tr
 from configuration.main_config import set_value
 from configuration.system_config import SystemConfig
+from ui_elements.advanced_line_edits import apply_tooltips
 from ui_logic.advanced_window_logic import AdvancedWindowLogic
 
 
@@ -68,9 +69,9 @@ class AdvancedSettingsItem(QDialog):
             lambda: set_value(path_to_logs, system_config, "path_to_logs", str)
         )
         schema_columns = line_edits.schema_columns
-        default_values = self.default_values.__dict__
+        schema_settings = self.default_values.schema.__dict__
         schema_columns.textChanged.connect(
-            lambda: set_value(schema_columns, default_values, "selected_schema_columns", list)
+            lambda: set_value(schema_columns, schema_settings, "selected", list)
         )
 
     def set_combo_boxes_variables(self) -> None:
@@ -103,7 +104,7 @@ class AdvancedSettingsItem(QDialog):
                 value = int(text)
                 self.default_values.constants.update({key: value})
                 line_edit.setStyleSheet("color: black;")
-                self.main_ui.line_edits.set_tooltip()
+                apply_tooltips(self.main_ui.line_edits)
             except ValueError as exception:
                 self.logger.warn(f"{exception}")
                 line_edit.setStyleSheet("color: red;")

@@ -17,25 +17,32 @@ pytestmark = [
 ]
 
 
+class StubSchemaView:
+    """Callable ClickableItemsView stub: construction is recorded, exec_() auto-confirms (#148)"""
+
+    def __init__(self, instances):
+        self.instances = instances
+        self.selected_items = []
+
+    def __call__(self, columns, selected):
+        self.instances.append({"columns": columns, "selected": selected})
+        self.selected_items = list(selected)
+        return self
+
+    def exec_(self):
+        """No-op: dialog auto-confirmed"""
+
+
 def make_logic(qtbot, monkeypatch, instances):
-    """Returns real AdvancedSettingsItem logic with ClickableItemsView faked"""
+    """Returns real AdvancedSettingsItem logic with ClickableItemsView stubbed"""
     variables = Variables()
     configuration = SimpleNamespace(variables=variables, logger=variables.system_config.logger)
     dialog = AdvancedSettingsItem(configuration)
     qtbot.addWidget(dialog)
     logic = dialog.advanced_logic
 
-    class FakeSchemaView:  # pylint: disable=too-few-public-methods
-        """ClickableItemsView stub with canned selection"""
-
-        def __init__(self, columns, selected):
-            instances.append({"columns": columns, "selected": selected})
-            self.selected_items = list(selected)
-
-        def exec_(self):
-            """No-op: dialog auto-confirmed"""
-
-    monkeypatch.setattr(advanced_window_logic, "ClickableItemsView", FakeSchemaView)
+    view = StubSchemaView(instances)
+    monkeypatch.setattr(advanced_window_logic, "ClickableItemsView", view)
     return logic
 
 
@@ -44,37 +51,37 @@ def test_set_schema_columns_uses_cached_columns_and_selection(qtbot, monkeypatch
     tooltip reflect the dialog result"""
     instances: list = []
     logic = make_logic(qtbot, monkeypatch, instances)
-    logic.default_values.schema_columns = ["col1", "col2"]
-    logic.default_values.selected_schema_columns = ["col1"]
+    logic.default_values.schema.columns = ["col1", "col2"]
+    logic.default_values.schema.selected = ["col1"]
 
     logic.set_schema_columns()
 
     assert instances == [{"columns": ["col1", "col2"], "selected": ["col1"]}]
     assert logic.main_ui.line_edits.schema_columns.text() == "col1"
     assert logic.main_ui.line_edits.schema_columns.toolTip() == "col1"
-    assert logic.default_values.selected_schema_columns == ["col1"]
+    assert logic.default_values.schema.selected == ["col1"]
 
 
 def test_set_schema_columns_without_selection_shows_all(qtbot, monkeypatch):
     """Empty selection falls back to the full column list in the dialog"""
     instances: list = []
     logic = make_logic(qtbot, monkeypatch, instances)
-    logic.default_values.schema_columns = ["col1", "col2"]
-    logic.default_values.selected_schema_columns = []
+    logic.default_values.schema.columns = ["col1", "col2"]
+    logic.default_values.schema.selected = []
 
     logic.set_schema_columns()
 
     assert instances == [{"columns": ["col1", "col2"], "selected": ["col1", "col2"]}]
     assert logic.main_ui.line_edits.schema_columns.text() == "col1,col2"
-    assert logic.default_values.selected_schema_columns == ["col1", "col2"]
+    assert logic.default_values.schema.selected == ["col1", "col2"]
 
 
 def test_set_schema_columns_fetch_failure_warns(qtbot, monkeypatch):
     """Failed schema columns load warns the user and keeps the line edit empty"""
     instances: list = []
     logic = make_logic(qtbot, monkeypatch, instances)
-    logic.default_values.schema_columns = []
-    logic.default_values.selected_schema_columns = []
+    logic.default_values.schema.columns = []
+    logic.default_values.schema.selected = []
     text_before = logic.main_ui.line_edits.schema_columns.text()
 
     warnings = []

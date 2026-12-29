@@ -21,19 +21,12 @@ pytestmark = [
 
 
 def make_stub_line_edits_logic(selection):
-    """Returns a LineEditsLogic stub whose set_db always returns the selection"""
+    """Returns a LineEditsLogic stub whose set_db always returns the selection (#148)"""
 
-    class StubLineEditsLogic:  # pylint: disable=too-few-public-methods
-        """Stub for LineEditsLogic with a canned selection"""
+    def stub(_variables):
+        return SimpleNamespace(set_db=lambda _databases, _base: selection)
 
-        def __init__(self, _variables):
-            pass
-
-        def set_db(self, _databases, _base):
-            """Returns the canned selection"""
-            return selection
-
-    return StubLineEditsLogic
+    return stub
 
 
 def test_set_default_restores_fresh_defaults(qtbot, tmp_path, monkeypatch):
