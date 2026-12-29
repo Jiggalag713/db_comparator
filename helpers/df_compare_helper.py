@@ -1,16 +1,23 @@
 """Comparison helpers: schema diff via SQLAlchemy, data diff via DuckDB."""
 
+import logging
 import math
 import re
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from urllib.parse import quote
 
 import duckdb
 from sqlalchemy import text
 
 from helpers.credentials import expand_password, sanitize_message
-from helpers.sql_helper import connect_timeout_value, normalize_engine, validated_pg_schema
+from helpers.sql_helper import (
+    connect_timeout_value,
+    credential_options,
+    normalize_engine,
+    validated_pg_schema,
+)
 
 IDENTIFIER_PATTERN = r"^[^\x00\r\n`]+$"
 
@@ -64,20 +71,22 @@ def _mysql_tls_query(credentials) -> str:
     turns on server certificate verification (verify_ca). The extension
     has no connect-timeout URI attribute, so connect_timeout does not
     apply to the mysql ATTACH string."""
-    options = []
-    if getattr(credentials, "ssl_ca", ""):
-        options.append("ssl-mode=verify_ca")
-        options.append("ssl-ca=" + quote(str(credentials.ssl_ca), safe=""))
-    return ("?" + "&".join(options)) if options else ""
+    options = credential_options(credentials)
+    tls_options = []
+    if options.ssl_ca:
+        tls_options.append("ssl-mode=verify_ca")
+        tls_options.append("ssl-ca=" + quote(str(options.ssl_ca), safe=""))
+    return ("?" + "&".join(tls_options)) if tls_options else ""
 
 
 def _postgres_tls_conninfo(credentials) -> str:
     """Renders optional libpq TLS parameters (issue #127)"""
     parts = []
-    if getattr(credentials, "sslmode", ""):
-        parts.append(f"sslmode={_quote_libpq(credentials.sslmode)}")
-    if getattr(credentials, "sslrootcert", ""):
-        parts.append(f"sslrootcert={_quote_libpq(credentials.sslrootcert)}")
+    options = credential_options(credentials)
+    if options.sslmode:
+        parts.append(f"sslmode={_quote_libpq(options.sslmode)}")
+    if options.sslrootcert:
+        parts.append(f"sslrootcert={_quote_libpq(options.sslrootcert)}")
     timeout = connect_timeout_value(credentials)
     if timeout is not None:
         parts.append(f"connect_timeout={_quote_libpq(timeout)}")
@@ -117,7 +126,7 @@ def _diff_schema(credentials) -> str:
     mysql/sqlite: '' — two-part names as before."""
     if normalize_engine(getattr(credentials, "engine", "mysql")) != "postgres":
         return ""
-    schema = validated_pg_schema(getattr(credentials, "schema", ""))
+    schema = validated_pg_schema(credential_options(credentials).schema)
     return schema or "public"
 
 
@@ -169,7 +178,43 @@ class ComparisonCancelled(RuntimeError):
     """Raised when the user requested cancellation mid-comparison (issue #107)."""
 
 
-def build_pk_diff_query(  # pylint: disable=too-many-locals
+@dataclass
+class DiffRun:
+    """Target of one data diff: both credential sides plus the table
+    identity (columns, key columns) and the logger for progress messages."""
+
+    prod_credentials: object
+    test_credentials: object
+    table: str
+    columns: list
+    key_columns: list
+    logger: logging.Logger
+
+
+@dataclass
+class RunLimits:
+    """Optional batch streaming settings shared by the diff entry points:
+    fetch batch size, per-table timeout in seconds and the cancellation
+    probe (issues #107, #132)."""
+
+    batch_size: object = None
+    timeout_seconds: object = None
+    is_cancelled: Callable | None = None
+
+
+def _changed_values_condition(columns: list[str], key_columns: list[str]) -> str:
+    """IS DISTINCT FROM disjunction over the non-key columns; rows matched
+    by keys where it is true are reported as 'updated'."""
+    non_key_columns = [column for column in columns if column not in key_columns]
+    if not non_key_columns:
+        return ""
+    return " OR ".join(
+        f"p.{_quote_identifier(column)} IS DISTINCT FROM t.{_quote_identifier(column)}"
+        for column in non_key_columns
+    )
+
+
+def build_pk_diff_query(
     table: str,
     columns: list[str],
     key_columns: list[str],
@@ -213,12 +258,8 @@ def build_pk_diff_query(  # pylint: disable=too-many-locals
         f"(SELECT 1 FROM {prod_table} p WHERE {keys_join})"
     )
     branches = [missing_in_test, missing_in_prod]
-    non_key_columns = [column for column in columns if column not in key_columns]
-    if non_key_columns:
-        differ = " OR ".join(
-            f"p.{_quote_identifier(column)} IS DISTINCT FROM t.{_quote_identifier(column)}"
-            for column in non_key_columns
-        )
+    differ = _changed_values_condition(columns, key_columns)
+    if differ:
         branches.append(
             f"SELECT {_sql_string(CHANGE_UPDATED)} AS change, {prod_selected} "
             f"FROM {prod_table} p JOIN {test_table} t ON {keys_join} "
@@ -295,25 +336,26 @@ def _skip_on_missing_columns(connection, table: str, columns: list[str], logger,
     return bool(missing)
 
 
-def _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_cancelled):
+def _fetch_pk_rows(cursor, table: str, limits: RunLimits) -> list[tuple]:
     """Streams classified diff rows honoring cancellation and deadline.
 
-    Raises ComparisonCancelled when is_cancelled() turns True and
-    TimeoutError when the deadline passes (checks happen between batches)."""
-    # pylint: disable=too-many-arguments,too-many-positional-arguments
+    Raises ComparisonCancelled when limits.is_cancelled() turns True and
+    TimeoutError when the deadline (derived from limits.timeout_seconds)
+    passes (checks happen between batches)."""
+    deadline = _deadline_from_timeout(limits.timeout_seconds)
     rows: list[tuple] = []
     while True:
-        if is_cancelled is not None and is_cancelled():
+        if limits.is_cancelled is not None and limits.is_cancelled():
             raise ComparisonCancelled(f"data comparison of table {table} cancelled by user")
         if deadline is not None and time.monotonic() > deadline:
             raise TimeoutError(
-                f"data comparison of table {table} exceeded {timeout_seconds} seconds"
+                f"data comparison of table {table} exceeded {limits.timeout_seconds} seconds"
             )
-        batch = cursor.fetchmany(batch_size) if batch_size else cursor.fetchall()
+        batch = cursor.fetchmany(limits.batch_size) if limits.batch_size else cursor.fetchall()
         if not batch:
             break
         rows.extend(batch)
-        if not batch_size:
+        if not limits.batch_size:
             break
     return rows
 
@@ -328,40 +370,31 @@ def _deadline_from_timeout(timeout_seconds) -> float | None:
     return time.monotonic() + timeout_value if timeout_value > 0 else None
 
 
-def get_pk_tables_diff(
-    prod_credentials,
-    test_credentials,
-    table: str,
-    columns: list[str],
-    key_columns: list[str],
-    logger,
-    batch_size=None,
-    timeout_seconds=None,
-    is_cancelled=None,
-) -> list[tuple]:
+def get_pk_tables_diff(run: DiffRun, limits: RunLimits | None = None) -> list[tuple]:
     """Compare table rows by key columns and return classified diff rows.
 
-    Same attach/skip semantics as get_tables_diff. With batch_size the
-    result is streamed via fetchmany and timeout_seconds (checked between
+    Same attach/skip semantics as get_tables_diff. With limits.batch_size the
+    result is streamed via fetchmany and limits.timeout_seconds (checked between
     batches, non-positive values disable the deadline) or cancellation
-    (is_cancelled callable) abort the comparison with TimeoutError /
+    (limits.is_cancelled callable) abort the comparison with TimeoutError /
     ComparisonCancelled; without batch_size everything
     is fetched at once and the checks degenerate to a pre-fetch test."""
-    # pylint: disable=too-many-arguments,too-many-positional-arguments
-    validate_identifier(table)
-    for column in columns:
+    settings = limits if limits is not None else RunLimits()
+    validate_identifier(run.table)
+    for column in run.columns:
         validate_identifier(column)
-    for key in key_columns:
+    for key in run.key_columns:
         validate_identifier(key)
-    logger.debug("DuckDB key-based data diff for table %s", table)
-    connection = _attach_databases(prod_credentials, test_credentials)
-    schema = _diff_schema(prod_credentials)
+    run.logger.debug("DuckDB key-based data diff for table %s", run.table)
+    connection = _attach_databases(run.prod_credentials, run.test_credentials)
+    schema = _diff_schema(run.prod_credentials)
     try:
-        if _skip_on_missing_columns(connection, table, columns, logger, schema):
+        if _skip_on_missing_columns(connection, run.table, run.columns, run.logger, schema):
             return []
-        deadline = _deadline_from_timeout(timeout_seconds)
-        cursor = connection.execute(build_pk_diff_query(table, columns, key_columns, schema=schema))
-        return _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_cancelled)
+        cursor = connection.execute(
+            build_pk_diff_query(run.table, run.columns, run.key_columns, schema=schema)
+        )
+        return _fetch_pk_rows(cursor, run.table, settings)
     finally:
         connection.close()
 
@@ -415,14 +448,7 @@ def checksum_ranges(row_count: int) -> int:
     return min(BUCKET_MAX, max(BUCKET_MIN, needed))
 
 
-def get_differing_buckets(  # pylint: disable=too-many-locals
-    prod_credentials,
-    test_credentials,
-    table: str,
-    columns: list[str],
-    key_columns: list[str],
-    logger,
-) -> tuple[list[int], int]:
+def get_differing_buckets(run: DiffRun) -> tuple[list[int], int]:
     """Checksum pass of the incremental mode (#131).
 
     Computes per-bucket row counts and hash sums for both sides inside one
@@ -430,24 +456,23 @@ def get_differing_buckets(  # pylint: disable=too-many-locals
     differ, together with the bucket count that was used. An empty result
     means both sides are byte-equal per bucket, so a full comparison can
     be skipped entirely."""
-    # pylint: disable=too-many-arguments,too-many-positional-arguments
-    validate_identifier(table)
-    for column in columns:
+    validate_identifier(run.table)
+    for column in run.columns:
         validate_identifier(column)
-    for key in key_columns:
+    for key in run.key_columns:
         validate_identifier(key)
-    logger.debug("DuckDB checksum pass for table %s", table)
-    connection = _attach_databases(prod_credentials, test_credentials)
-    schema = _diff_schema(prod_credentials)
+    run.logger.debug("DuckDB checksum pass for table %s", run.table)
+    connection = _attach_databases(run.prod_credentials, run.test_credentials)
+    schema = _diff_schema(run.prod_credentials)
     try:
-        if _skip_on_missing_columns(connection, table, columns, logger, schema=schema):
+        if _skip_on_missing_columns(connection, run.table, run.columns, run.logger, schema=schema):
             return [], 0
         row_count = connection.execute(
-            f"SELECT count(*) FROM {_table_ref(PROD_REF, schema, table)}"
+            f"SELECT count(*) FROM {_table_ref(PROD_REF, schema, run.table)}"
         ).fetchone()
         ranges = checksum_ranges(int(row_count[0]) if row_count else 0)
-        hashed_keys = ", ".join(_quote_identifier(key) for key in key_columns)
-        hashed_columns = ", ".join(_quote_identifier(column) for column in columns)
+        hashed_keys = ", ".join(_quote_identifier(key) for key in run.key_columns)
+        hashed_columns = ", ".join(_quote_identifier(column) for column in run.columns)
         aggregate = (
             "SELECT (hash({keys}) % {ranges}) AS bucket, count(*) AS cnt, "
             "sum(hash({cols})) AS chk FROM {table} GROUP BY 1"
@@ -456,13 +481,13 @@ def get_differing_buckets(  # pylint: disable=too-many-locals
             keys=hashed_keys,
             ranges=ranges,
             cols=hashed_columns,
-            table=_table_ref(PROD_REF, schema, table),
+            table=_table_ref(PROD_REF, schema, run.table),
         )
         test_side = aggregate.format(
             keys=hashed_keys,
             ranges=ranges,
             cols=hashed_columns,
-            table=_table_ref(TEST_REF, schema, table),
+            table=_table_ref(TEST_REF, schema, run.table),
         )
         buckets = connection.execute(
             f"WITH p AS ({prod_side}), t AS ({test_side}) "
@@ -475,18 +500,11 @@ def get_differing_buckets(  # pylint: disable=too-many-locals
         connection.close()
 
 
-def get_incremental_diff(  # pylint: disable=too-many-locals
-    prod_credentials,
-    test_credentials,
-    table: str,
-    columns: list[str],
-    key_columns: list[str],
+def get_incremental_diff(
+    run: DiffRun,
     wm_column: str,
     stored_mark,
-    logger,
-    batch_size=None,
-    timeout_seconds=None,
-    is_cancelled=None,
+    limits: RunLimits | None = None,
 ) -> tuple[list[tuple], object]:
     """Watermark pass of the incremental mode (#131).
 
@@ -498,30 +516,31 @@ def get_incremental_diff(  # pylint: disable=too-many-locals
     the README: only the rows inside the watermark window are visible,
     so UPDATEs/DELETEs of older rows are missed while the mark does not
     move backwards."""
-    # pylint: disable=too-many-arguments,too-many-positional-arguments
-    validate_identifier(table)
-    for column in columns:
+    settings = limits if limits is not None else RunLimits()
+    validate_identifier(run.table)
+    for column in run.columns:
         validate_identifier(column)
-    for key in key_columns:
+    for key in run.key_columns:
         validate_identifier(key)
     validate_identifier(wm_column)
-    logger.debug("DuckDB watermark data diff for table %s", table)
+    run.logger.debug("DuckDB watermark data diff for table %s", run.table)
     condition_of = watermark_condition(wm_column, stored_mark)
-    connection = _attach_databases(prod_credentials, test_credentials)
-    schema = _diff_schema(prod_credentials)
+    connection = _attach_databases(run.prod_credentials, run.test_credentials)
+    schema = _diff_schema(run.prod_credentials)
     try:
-        if _skip_on_missing_columns(connection, table, columns, logger, schema=schema):
+        if _skip_on_missing_columns(connection, run.table, run.columns, run.logger, schema=schema):
             return [], stored_mark
-        deadline = _deadline_from_timeout(timeout_seconds)
-        if key_columns:
-            query = build_pk_diff_query(table, columns, key_columns, condition_of, schema=schema)
+        if run.key_columns:
+            query = build_pk_diff_query(
+                run.table, run.columns, run.key_columns, condition_of, schema=schema
+            )
         else:
-            query = build_diff_query(table, columns, condition_of, schema=schema)
+            query = build_diff_query(run.table, run.columns, condition_of, schema=schema)
         cursor = connection.execute(query)
-        rows = _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_cancelled)
+        rows = _fetch_pk_rows(cursor, run.table, settings)
         mark_row = connection.execute(
             f"SELECT max({_quote_identifier(wm_column)}) "
-            f"FROM {_table_ref(PROD_REF, schema, table)}"
+            f"FROM {_table_ref(PROD_REF, schema, run.table)}"
         ).fetchone()
         new_mark = mark_row[0] if mark_row else None
         return rows, new_mark
@@ -529,39 +548,33 @@ def get_incremental_diff(  # pylint: disable=too-many-locals
         connection.close()
 
 
-def get_bucket_diff(  # pylint: disable=too-many-locals
-    prod_credentials,
-    test_credentials,
-    table: str,
-    columns: list[str],
-    key_columns: list[str],
+def get_bucket_diff(
+    run: DiffRun,
     ranges: int,
     buckets: list[int],
-    logger,
-    batch_size=None,
-    timeout_seconds=None,
-    is_cancelled=None,
+    limits: RunLimits | None = None,
 ) -> list[tuple]:
     """Full classified comparison restricted to the differing checksum
     buckets of the incremental mode (#131)."""
-    # pylint: disable=too-many-arguments,too-many-positional-arguments
-    validate_identifier(table)
-    for column in columns:
+    settings = limits if limits is not None else RunLimits()
+    validate_identifier(run.table)
+    for column in run.columns:
         validate_identifier(column)
-    for key in key_columns:
+    for key in run.key_columns:
         validate_identifier(key)
-    logger.debug("DuckDB bucket-restricted data diff for table %s", table)
-    condition_of = bucket_condition(key_columns, ranges, buckets)
-    connection = _attach_databases(prod_credentials, test_credentials)
-    schema = _diff_schema(prod_credentials)
+    run.logger.debug("DuckDB bucket-restricted data diff for table %s", run.table)
+    condition_of = bucket_condition(run.key_columns, ranges, buckets)
+    connection = _attach_databases(run.prod_credentials, run.test_credentials)
+    schema = _diff_schema(run.prod_credentials)
     try:
-        if _skip_on_missing_columns(connection, table, columns, logger, schema=schema):
+        if _skip_on_missing_columns(connection, run.table, run.columns, run.logger, schema=schema):
             return []
-        deadline = _deadline_from_timeout(timeout_seconds)
         cursor = connection.execute(
-            build_pk_diff_query(table, columns, key_columns, condition_of, schema=schema)
+            build_pk_diff_query(
+                run.table, run.columns, run.key_columns, condition_of, schema=schema
+            )
         )
-        return _fetch_pk_rows(cursor, table, batch_size, deadline, timeout_seconds, is_cancelled)
+        return _fetch_pk_rows(cursor, run.table, settings)
     finally:
         connection.close()
 

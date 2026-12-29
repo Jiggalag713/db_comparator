@@ -27,13 +27,13 @@ def test_get_common_tables(table_calculation):
 
 
 def test_get_common_tables_stores_missing(table_calculation):
-    """Unique tables land in missing_in_test / missing_in_prod stores (#101)"""
+    """Unique tables land in the missing['test'] / missing['prod'] stores (#101)"""
     table_calculation.get_common_tables(
         table_calculation.sql_variables.prod.tables, table_calculation.sql_variables.test.tables
     )
     tables = table_calculation.sql_variables.tables
-    assert tables.missing_in_test == ["first"], get_error_text(tables.missing_in_test, ["first"])
-    assert tables.missing_in_prod == ["fourth"], get_error_text(tables.missing_in_prod, ["fourth"])
+    assert tables.missing["test"] == ["first"], get_error_text(tables.missing["test"], ["first"])
+    assert tables.missing["prod"] == ["fourth"], get_error_text(tables.missing["prod"], ["fourth"])
 
 
 def test_find_unique_tables(table_calculation, caplog):

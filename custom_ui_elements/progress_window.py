@@ -1,12 +1,14 @@
 """Module intended to store progress window class"""
 
 import logging
+from types import SimpleNamespace
 
 from PyQt5.QtCore import QThread, pyqtSignal
 from PyQt5.QtWidgets import QDialog, QGridLayout, QLabel, QProgressBar, QPushButton
 from configuration.sql_variables import SqlVariables
 from configuration.localization import tr
 from configuration.variables import Variables
+from helpers.guards import LoggedSuppress
 from logic.start_comparing import start, write_summary
 
 
@@ -24,17 +26,20 @@ class ComparingThread(QThread):
         cancel_event = getattr(self.variables, "cancel_event", None)
         if cancel_event is not None:
             cancel_event.clear()
-        try:
+        guard = LoggedSuppress(
+            self.variables.sql_variables.logger, "Comparing failed in UI thread", Exception
+        )
+        summary = None
+        with guard:
             summary = start(self.variables, self.progress_window)
-        except Exception:  # pylint: disable=broad-exception-caught
-            self.variables.sql_variables.logger.exception("Comparing failed in UI thread")
+        if guard.failed():
             self.progress_window.set_result_label("Comparing failed, see logs...", False)
             return
         if summary is not None:
             write_summary(self.variables, summary)
 
 
-class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
+class ProgressWindow(QDialog):
     """Class contained implementation of progress window"""
 
     title_changed = pyqtSignal(str)
@@ -57,13 +62,17 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
         self.setLayout(grid)
         self.sql_variables: SqlVariables = variables.sql_variables
         self.variables: Variables = variables
-        self.progress_schema: QProgressBar = QProgressBar(self)
-        self.progress_data: QProgressBar = QProgressBar(self)
-        self.schema_label: QLabel = QLabel()
-        self.data_label: QLabel = QLabel()
-        self.result_label: QLabel = QLabel()
-        self.inventory_label: QLabel = QLabel()
-        self.index_label: QLabel = QLabel()
+        # The seven progress widgets live in one bundle, so the window object
+        # keeps a small surface; the setters address them via signals only.
+        self.widgets = SimpleNamespace(
+            progress_schema=QProgressBar(self),
+            progress_data=QProgressBar(self),
+            schema_label=QLabel(),
+            data_label=QLabel(),
+            result_label=QLabel(),
+            inventory_label=QLabel(),
+            index_label=QLabel(),
+        )
         self.btn_ok: QPushButton = QPushButton("OK")
         self.btn_ok.setEnabled(False)
         if isinstance(self.btn_ok, QPushButton):
@@ -72,14 +81,14 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
         schema_checking: QLabel = QLabel(tr("Schema checking"))
         data_checking: QLabel = QLabel(tr("Data checking"))
         grid.addWidget(schema_checking, 0, 0, 1, 1)
-        grid.addWidget(self.progress_schema, 0, 1, 1, 1)
-        grid.addWidget(self.schema_label, 1, 0, 1, 2)
+        grid.addWidget(self.widgets.progress_schema, 0, 1, 1, 1)
+        grid.addWidget(self.widgets.schema_label, 1, 0, 1, 2)
         grid.addWidget(data_checking, 2, 0, 1, 1)
-        grid.addWidget(self.progress_data, 2, 1, 1, 1)
-        grid.addWidget(self.data_label, 3, 0, 1, 2)
-        grid.addWidget(self.result_label, 4, 0, 1, 2)
-        grid.addWidget(self.inventory_label, 5, 0, 1, 2)
-        grid.addWidget(self.index_label, 6, 0, 1, 2)
+        grid.addWidget(self.widgets.progress_data, 2, 1, 1, 1)
+        grid.addWidget(self.widgets.data_label, 3, 0, 1, 2)
+        grid.addWidget(self.widgets.result_label, 4, 0, 1, 2)
+        grid.addWidget(self.widgets.inventory_label, 5, 0, 1, 2)
+        grid.addWidget(self.widgets.index_label, 6, 0, 1, 2)
         grid.addWidget(self.btn_ok, 7, 1, 1, 2)
         self.visible_schema_progress_bar(check_schema, schema_checking)
         self.connect_signals()
@@ -91,23 +100,23 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
     def connect_signals(self) -> None:
         """Connects thread-safe signals to widget slots"""
         self.title_changed.connect(self.setWindowTitle)
-        self.schema_progress_changed.connect(self.progress_schema.setValue)
-        self.data_progress_changed.connect(self.progress_data.setValue)
-        self.schema_label_changed.connect(self.schema_label.setText)
-        self.data_label_changed.connect(self.data_label.setText)
-        self.result_label_changed.connect(self.result_label.setText)
-        self.result_label_linkified.connect(self.result_label.setOpenExternalLinks)
-        self.inventory_label_changed.connect(self.inventory_label.setText)
-        self.inventory_label_linkified.connect(self.inventory_label.setOpenExternalLinks)
-        self.index_label_changed.connect(self.index_label.setText)
-        self.index_label_linkified.connect(self.index_label.setOpenExternalLinks)
+        self.schema_progress_changed.connect(self.widgets.progress_schema.setValue)
+        self.data_progress_changed.connect(self.widgets.progress_data.setValue)
+        self.schema_label_changed.connect(self.widgets.schema_label.setText)
+        self.data_label_changed.connect(self.widgets.data_label.setText)
+        self.result_label_changed.connect(self.widgets.result_label.setText)
+        self.result_label_linkified.connect(self.widgets.result_label.setOpenExternalLinks)
+        self.inventory_label_changed.connect(self.widgets.inventory_label.setText)
+        self.inventory_label_linkified.connect(self.widgets.inventory_label.setOpenExternalLinks)
+        self.index_label_changed.connect(self.widgets.index_label.setText)
+        self.index_label_linkified.connect(self.widgets.index_label.setOpenExternalLinks)
 
     def visible_schema_progress_bar(self, check_schema, schema_checking) -> None:
         """Make visible schema label and progress bar"""
         if not check_schema:
             schema_checking.setVisible(False)
-            self.progress_schema.setVisible(False)
-            self.schema_label.setVisible(False)
+            self.widgets.progress_schema.setVisible(False)
+            self.widgets.schema_label.setVisible(False)
 
     def finish_comparing(self) -> None:
         """Slot enables OK button after comparing thread is finished"""
@@ -152,13 +161,16 @@ class ProgressWindow(QDialog):  # pylint: disable=too-many-instance-attributes
         """Method closes progress window by pressing button"""
         self.close()
 
-    def closeEvent(self, event) -> None:  # pylint: disable=invalid-name
+    def done(self, result) -> None:
         """Cancels the comparison when the window is closed while running.
 
-        The cancel flag is checked between tables and between result
-        batches, so the run stops at the next safe point; the window
-        hides and the partial summary is still written (issue #107)."""
+        Overrides QDialog.done, so every close path is covered: the OK
+        button, the window-manager close box and the Esc key (the plain
+        closeEvent override used to miss the Esc path). The cancel flag
+        is checked between tables and between result batches, so the run
+        stops at the next safe point; the window hides and the partial
+        summary is still written (issue #107)."""
         if self.comparing_thread.isRunning():
             self.variables.cancel_event.set()
             self.logger.warning("Progress window closed while comparing, cancellation requested")
-        event.accept()
+        super().done(result)

@@ -36,6 +36,8 @@ Release history and notable changes are documented in [CHANGELOG.md](CHANGELOG.m
 - The database engine (`mysql` / `postgres`) is selected per side (prod/test)
   directly in the main window; the choice round-trips through saved configs.
   Configs without an `engine` field default to `mysql`.
+- Connection inputs of each side are grouped into `Source` and `Target`
+  blocks on the main window (issue #149).
 - `File → Open Recent` remembers the last opened configuration files
   (deduplicated, most recent first, capped at 6) between application runs.
 - Schema check goes beyond columns: indexes, PK/UNIQUE/FOREIGN KEY

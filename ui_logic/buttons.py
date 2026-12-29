@@ -11,6 +11,7 @@ from configuration.ui_config import UIElements
 from configuration.variables import Variables
 from custom_ui_elements.advanced_settings import AdvancedSettingsItem
 from custom_ui_elements.progress_window import ProgressWindow
+from helpers.guards import LoggedSuppress
 from helpers.sql_helper import SqlAlchemyHelper
 from ui_elements.line_edits import SqlLineEdits
 from ui_logic.line_edits import LineEditsLogic
@@ -123,38 +124,41 @@ class ButtonsLogic:
     def check_host(self, is_prod: bool, sql_instance: SqlAlchemyHelper) -> None:
         """Method implements common checking of connection"""
         QApplication.setOverrideCursor(Qt.WaitCursor)  # type: ignore[attr-defined]
+        guard = LoggedSuppress(
+            self.logger, f"Connection to {sql_instance.credentials.host} failed", Exception
+        )
         try:
-            sql_instance.warming_up()
-            engine = sql_instance.engine
-            if is_prod:
-                self.main_ui.labels.prod.base.show()
-                self.main_ui.line_edits.prod.base.show()
-            else:
-                self.main_ui.labels.test.base.show()
-                self.main_ui.line_edits.test.base.show()
-            if isinstance(engine, Engine):
-                with engine.connect():
-                    pass
-                self.logger.info(
-                    f"Connection to {sql_instance.credentials.host}:"
-                    f"{sql_instance.credentials.port} "
-                    f"established successfully!"
-                )
-                self.change_bar_message(is_prod, True, sql_instance)
-            else:
-                self.logger.error("Engine type is %s. Expected type is Engine", type(engine))
-        except Exception as err:  # pylint: disable=broad-exception-caught
-            self.logger.exception("Connection to %s failed", sql_instance.credentials.host)
+            with guard:
+                sql_instance.warming_up()
+                engine = sql_instance.engine
+                if is_prod:
+                    self.main_ui.labels.prod.base.show()
+                    self.main_ui.line_edits.prod.base.show()
+                else:
+                    self.main_ui.labels.test.base.show()
+                    self.main_ui.line_edits.test.base.show()
+                if isinstance(engine, Engine):
+                    with engine.connect():
+                        pass
+                    self.logger.info(
+                        f"Connection to {sql_instance.credentials.host}:"
+                        f"{sql_instance.credentials.port} "
+                        f"established successfully!"
+                    )
+                    self.change_bar_message(is_prod, True, sql_instance)
+                else:
+                    self.logger.error("Engine type is %s. Expected type is Engine", type(engine))
+        finally:
+            QApplication.restoreOverrideCursor()
+        if guard.failed():
             self.change_bar_message(is_prod, False, sql_instance)
             QMessageBox.warning(
                 QMessageBox(),
                 tr("Warning"),
-                f"Connection to {sql_instance.credentials.host} " f"failed\n\n{err}",
+                f"Connection to {sql_instance.credentials.host} " f"failed\n\n{guard.error_text()}",
                 QMessageBox.Ok,
                 QMessageBox.Ok,
             )
-        finally:
-            QApplication.restoreOverrideCursor()
 
     def set_db(self, instance_type) -> None:
         """Method sets prod database"""

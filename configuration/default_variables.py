@@ -1,9 +1,9 @@
 """Module contains class intended for storing default variables"""
 
-from typing import List
+from types import SimpleNamespace
 
 
-class DefaultValues:  # pylint: disable=too-many-instance-attributes
+class DefaultValues:
     """Class intended for storing default variables"""
 
     def __init__(self):
@@ -30,31 +30,34 @@ class DefaultValues:  # pylint: disable=too-many-instance-attributes
             # Non-public PostgreSQL schema for both sides; '' = 'public' (issue #135)
             "pg_schema": "",
         }
-        self.schema_columns: List[str] = []
+        # Schema reflection column selection: fixed information_schema
+        # projection plus the user-picked subset.
+        self.schema = SimpleNamespace(
+            columns=[],
+            selected=[
+                "COLUMN_NAME",
+                "ORDINAL_POSITION",
+                "COLUMN_DEFAULT",
+                "IS_NULLABLE",
+                "DATA_TYPE",
+                "CHARACTER_MAXIMUM_LENGTH",
+                "CHARACTER_OCTET_LENGTH",
+                "NUMERIC_PRECISION",
+                "NUMERIC_SCALE",
+                "DATETIME_PRECISION",
+                "CHARACTER_SET_NAME",
+                "COLLATION_NAME",
+                "GENERATION_EXPRESSION",
+            ],
+        )
         self.language = "en"
         self.mode = "detailed"
-        self.keys: dict = {}
-        self.watermarks: dict = {}
-        self.checksums: dict = {}
-        # Path to a custom jinja2 report template (issue #111); the loaded
-        # Template is stored next to it by start() after validation.
-        self.report_template: str | None = None
-        self.report_template_rendered: object | None = None
-        self.selected_schema_columns: List[str] = [
-            "COLUMN_NAME",
-            "ORDINAL_POSITION",
-            "COLUMN_DEFAULT",
-            "IS_NULLABLE",
-            "DATA_TYPE",
-            "CHARACTER_MAXIMUM_LENGTH",
-            "CHARACTER_OCTET_LENGTH",
-            "NUMERIC_PRECISION",
-            "NUMERIC_SCALE",
-            "DATETIME_PRECISION",
-            "CHARACTER_SET_NAME",
-            "COLLATION_NAME",
-            "GENERATION_EXPRESSION",
-        ]
+        # Runtime caches for incremental comparing (per-table unique keys,
+        # high-water marks, checksums).
+        self.stores = SimpleNamespace(keys={}, watermarks={}, checksums={})
+        # Custom jinja2 report template (issue #111); the loaded Template is
+        # stored next to the path by start() after validation.
+        self.report = SimpleNamespace(template=None, rendered=None)
 
     def set_default_values(self, checkboxes, radio_buttons) -> None:
         """Method sets default values to some UI elements on main window."""
