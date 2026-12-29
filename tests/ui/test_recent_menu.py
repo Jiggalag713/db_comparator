@@ -42,7 +42,7 @@ def write_config(window, tmp_path) -> str:
 def test_recent_menu_empty_shows_disabled_hint(qtbot, tmp_path, monkeypatch):
     """Without stored paths the submenu shows one disabled hint action"""
     window = make_window(qtbot, tmp_path, monkeypatch)
-    actions = window.recent_menu.actions()
+    actions = window.menus.recent_menu.actions()
     assert len(actions) == 1
     assert not actions[0].isEnabled()
 
@@ -53,9 +53,9 @@ def test_recent_menu_lists_stored_paths(qtbot, tmp_path, monkeypatch):
     window.recent_configs.remember("C:/b.json")
     window.recent_configs.remember("C:/a.json")
     window.rebuild_recent_menu()
-    texts = [action.text() for action in window.recent_menu.actions()]
+    texts = [action.text() for action in window.menus.recent_menu.actions()]
     assert texts == ["C:/a.json", "C:/b.json"]
-    assert all(action.isEnabled() for action in window.recent_menu.actions())
+    assert all(action.isEnabled() for action in window.menus.recent_menu.actions())
 
 
 def test_open_recent_loads_config_and_remembers(qtbot, tmp_path, monkeypatch):
@@ -74,7 +74,7 @@ def test_open_recent_loads_config_and_remembers(qtbot, tmp_path, monkeypatch):
     credentials = window.main_window.configuration.variables.sql_variables.prod.credentials
     assert credentials.engine == "postgres"
     assert window.recent_configs.paths() == [config_path, "C:/older.json"]
-    texts = [action.text() for action in window.recent_menu.actions()]
+    texts = [action.text() for action in window.menus.recent_menu.actions()]
     assert texts == [config_path, "C:/older.json"]
 
 
@@ -94,7 +94,7 @@ def test_load_properties_remembers_dialog_choice(qtbot, tmp_path, monkeypatch):
     line_edits = window.main_window.configuration.ui_elements.line_edits
     assert line_edits.prod.host.text() == "engine-host"
     assert window.recent_configs.paths() == [config_path]
-    assert [action.text() for action in window.recent_menu.actions()] == [config_path]
+    assert [action.text() for action in window.menus.recent_menu.actions()] == [config_path]
 
 
 def test_open_recent_invalid_file_does_not_remember(qtbot, tmp_path, monkeypatch):

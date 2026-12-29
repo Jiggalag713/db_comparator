@@ -42,7 +42,7 @@ class Labels:
         self.set_tooltips()
 
 
-class SqlLabels:  # pylint: disable=too-few-public-methods,too-many-instance-attributes
+class SqlLabels:
     """Intended for specific labels, related to sql variables"""
 
     DISPLAY_WORDS = {"prod": "Source", "test": "Target"}

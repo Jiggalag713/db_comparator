@@ -8,6 +8,7 @@ from pathlib import Path
 from xml.etree.ElementTree import Element, SubElement, ElementTree
 
 from configuration.variables import Variables
+from helpers.guards import LoggedSuppress
 from logic.start_comparing import start, write_summary
 from ui_logic import config_serialization
 from ui_logic.table_calculation import TableCalculation
@@ -170,23 +171,8 @@ def _inventory_suite(root, summary):
     return 2, failures
 
 
-def write_junit_report(summary, junit_path, logger) -> None:  # pylint: disable=too-many-locals
-    """Writes a JUnit XML report for CI dashboards (issue #134).
-
-    Every compared table becomes a testsuite with two testcases (schema,
-    data): differences and per-table errors are reported as failures,
-    checks that did not run as skipped. Missing-table inventories and
-    errors not bound to a table (connection, configuration, per-table
-    errors for tables that never entered the summary) become failures of
-    `db_comparator.inventory` and `db_comparator` suites. A write failure
-    is logged and does not affect the run."""
-    if not junit_path:
-        if junit_path == "":
-            logger.warning("Empty --junit-out path, JUnit XML report is not written")
-        return
-    tables = summary.get("tables") or {}
-    errors = summary.get("errors") or {}
-    root = Element("testsuites", {"name": "db_comparator"})
+def _append_table_suites(root, tables, errors) -> tuple[int, int]:
+    """Adds one testsuite per compared table; returns (tests, failures) totals"""
     total_tests = total_failures = 0
     for table in sorted(tables):
         counts = tables.get(table) or {}
@@ -204,6 +190,27 @@ def write_junit_report(summary, junit_path, logger) -> None:  # pylint: disable=
             suite.append(case)
         total_tests += len(cases)
         total_failures += failures
+    return total_tests, total_failures
+
+
+def write_junit_report(summary, junit_path, logger) -> None:
+    """Writes a JUnit XML report for CI dashboards (issue #134).
+
+    Every compared table becomes a testsuite with two testcases (schema,
+    data): differences and per-table errors are reported as failures,
+    checks that did not run as skipped. Missing-table inventories and
+    errors not bound to a table (connection, configuration, per-table
+    errors for tables that never entered the summary) become failures of
+    `db_comparator.inventory` and `db_comparator` suites. A write failure
+    is logged and does not affect the run."""
+    if not junit_path:
+        if junit_path == "":
+            logger.warning("Empty --junit-out path, JUnit XML report is not written")
+        return
+    tables = summary.get("tables") or {}
+    errors = summary.get("errors") or {}
+    root = Element("testsuites", {"name": "db_comparator"})
+    total_tests, total_failures = _append_table_suites(root, tables, errors)
     suite_tests, suite_failures = _leftover_suite(root, tables, errors)
     total_tests += suite_tests
     total_failures += suite_failures
@@ -250,13 +257,15 @@ def main() -> int:
             common_variables.sql_variables.prod.credentials.password = prod_password
         if test_password:
             common_variables.sql_variables.test.credentials.password = test_password
-    try:
+    guard = LoggedSuppress(
+        console_logger, "Connection check failed, comparing aborted...", Exception
+    )
+    with guard:
         common_variables.sql_variables.prod.warming_up()
         common_variables.sql_variables.test.warming_up()
-    except Exception as err:  # pylint: disable=broad-exception-caught
-        console_logger.exception("Connection check failed, comparing aborted...")
+    if guard.failed():
         persist(
-            {"tables": {}, "errors": {"connection": f"{type(err).__name__}: {err}"}},
+            {"tables": {}, "errors": {"connection": guard.error_text()}},
         )
         return 1
     update_variables(common_variables)

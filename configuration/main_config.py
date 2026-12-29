@@ -10,7 +10,7 @@ from helpers.sql_helper import SqlAlchemyHelper
 
 
 @dataclass
-class Configuration:  # pylint: disable=too-many-public-methods
+class Configuration:
     """Class intended to make together some different variables
     in purposes throwing of this to different methods"""
 
@@ -189,12 +189,40 @@ class Configuration:  # pylint: disable=too-many-public-methods
 
     def load_from_internal(self):
         """Loads values from internal objects to ui elements"""
+        ConfigurationLoader(self).load_from_internal()
+
+    def disable_exclude(self) -> None:
+        """Disables excluded_table in case of included_tables is not empty"""
+        if self.ui_elements.line_edits.included_tables.text():
+            self.ui_elements.line_edits.excluded_tables.setEnabled(False)
+        else:
+            self.ui_elements.line_edits.excluded_tables.setEnabled(True)
+
+
+class ConfigurationLoader:
+    """Loads stored values into the main window UI widgets (issue #148).
+
+    Split from Configuration to keep both classes within the public-method
+    limit; reads only the shared variables/ui_elements/logger objects."""
+
+    def __init__(self, configuration: Configuration):
+        self.configuration = configuration
+        self.variables = configuration.variables
+        self.ui_elements = configuration.ui_elements
+
+    @property
+    def logger(self):
+        """Read late: tests may replace configuration attributes after init"""
+        return self.configuration.logger
+
+    def load_from_internal(self):
+        """Loads values from internal objects to ui elements"""
         self.load_line_edits()
         self.load_check_boxes()
         self.load_radio_buttons()
         # A config may load with Compare schema off — the dependent
         # schema-kind boxes must start disabled (issue #141).
-        self.apply_schema_kind_dependency()
+        self.configuration.apply_schema_kind_dependency()
 
     def load_line_edits(self):
         """Loads values from internal objects to line edits"""

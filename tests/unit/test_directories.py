@@ -21,7 +21,7 @@ def test_set_result_dir_env_override(tmp_path, monkeypatch):
     assert os.path.isdir(result_dir)
 
 
-def test_mkdir_failure_raises(tmp_path, monkeypatch):
+def test_mkdir_failure_raises(monkeypatch):
     """Directory creation failure is reported as RuntimeError"""
 
     def boom(self, *args, **kwargs):
@@ -29,4 +29,4 @@ def test_mkdir_failure_raises(tmp_path, monkeypatch):
 
     monkeypatch.setattr(Path, "mkdir", boom)
     with pytest.raises(RuntimeError, match="Cannot create directory"):
-        Directories._mkdir(str(tmp_path / "unreachable"))  # pylint: disable=protected-access
+        Directories("Windows")
